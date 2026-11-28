@@ -5,6 +5,7 @@
 // come from BOQ Flow's own generators when its table is open. Everything is made in the
 // browser; nothing is uploaded.
 
+import { recordDeck, deckToPdfBlob } from '../../utils/slideDeckPdf.js';
 import { extractImageUrl, loadExportImageData } from '../../utils/urlUtils.js';
 import { fixArabic, hasArabic, loadArabicFont } from '../../utils/arabicPdfUtils.js';
 import { offerColumns } from './designBuildStore.js';
@@ -26,7 +27,7 @@ export const SUITE_GROUPS = [
     { key: 'submittals', folder: 'Submittals', label: 'Submittals', files: ['MAS', 'MIR', 'WIR', 'Delivery note'] },
     { key: 'programme', folder: 'Programme', label: 'Project Programme', files: ['Action_and_Project_Plan.xlsx', 'MS_Project_Schedule.xml'] },
     { key: 'drawings', folder: 'Drawings', label: 'Drawings', files: ['Source_Drawing.pdf', 'Extracted_Plan.png', 'Annotated_Plan.png'] },
-    { key: 'presentation', folder: 'Presentation', label: 'Presentation', files: ['Design_and_Build_Presentation.pptx'] },
+    { key: 'presentation', folder: 'Presentation', label: 'Presentation', files: ['Design_and_Build_Presentation.pptx', 'Design_and_Build_Presentation.pdf'] },
     { key: 'ffe', folder: 'FF&E', label: 'FF&E', files: ['FF&E_Schedule.xlsx', 'Mood_Board.pdf', 'Catalogue_Links.xlsx'] },
     { key: 'renders', folder: 'Renders', label: 'Renders', files: ['Perspective_01.png'] },
     { key: 'model', folder: 'Model', label: '3D model', files: ['Pascal_Scene.json'] },
@@ -912,9 +913,10 @@ async function drawAnnotatedPlan(ctx) {
 
 // ---------------------------------------------------------------- presentation
 
+/** The presentation as a .pptx and, drawn from the same slides in the browser, as a PDF. */
 async function buildPresentation(ctx, pictures) {
     const PptxGenJS = (await import('pptxgenjs')).default;
-    const pres = new PptxGenJS();
+    const pres = recordDeck(new PptxGenJS());
     pres.layout = 'LAYOUT_WIDE'; // 13.333 x 7.5 in
     // pptxgenjs writes some document properties unescaped: no "&" or "<" there, or
     // PowerPoint reports the file as damaged.
@@ -1154,7 +1156,14 @@ async function buildPresentation(ctx, pictures) {
         slide.addText([details, team].filter(Boolean).join('  ·  '), { x: 1, y, w: W - 2, h: 0.4, fontFace: font, fontSize: 11.5, color: 'CBD5E1', align: 'center', fit: 'shrink' });
     }
 
-    return officeFile(await pres.write({ outputType: 'arraybuffer' }), PPTX_TYPE);
+    const pptx = await officeFile(await pres.write({ outputType: 'arraybuffer' }), PPTX_TYPE);
+    let pdf = null;
+    try {
+        pdf = await deckToPdfBlob(pres);
+    } catch (e) {
+        console.warn('[design-build export] presentation PDF', e);
+    }
+    return { pptx, pdf };
 }
 
 // ---------------------------------------------------------------- FF&E
@@ -1612,6 +1621,9 @@ export async function buildExportSuite(input, { groups, onProgress } = {}) {
         }
         return pictures;
     };
+    // one build gives both files of the presentation
+    let presentationBuild = null;
+    const presentation = async () => (presentationBuild ??= buildPresentation(ctx, await pics()));
     let programmePlan = null;
     const getProgrammePlan = () => {
         if (!programmePlan) {
@@ -1639,7 +1651,8 @@ export async function buildExportSuite(input, { groups, onProgress } = {}) {
         ['drawings', 'Drawings/Source_Drawing.pdf', async () => input.plan?.file || null],
         ['drawings', 'Drawings/Extracted_Plan.png', async () => (ctx.planPlain ? asPngBlob(ctx.planPlain) : null)],
         ['drawings', 'Drawings/Annotated_Plan.png', () => buildAnnotatedPlan(ctx)],
-        ['presentation', 'Presentation/Design_and_Build_Presentation.pptx', async () => buildPresentation(ctx, await pics())],
+        ['presentation', 'Presentation/Design_and_Build_Presentation.pptx', async () => (await presentation()).pptx],
+        ['presentation', 'Presentation/Design_and_Build_Presentation.pdf', async () => (await presentation()).pdf],
         ['ffe', 'FF&E/FF&E_Schedule.xlsx', async () => (ctx.products.length ? buildFfeSchedule(ctx, await pics()) : null)],
         ['ffe', 'FF&E/Mood_Board.pdf', async () => buildMoodBoard(ctx, await pics())],
         ['ffe', 'FF&E/Catalogue_Links.xlsx', async () => (ctx.products.length ? buildCatalogueLinks(ctx) : null)],
@@ -1685,9 +1698,12 @@ function reasonFor(path, input) {
  */
 export async function saveExportSuite(result, { asZip = true, suffix = 'Design_and_Build' } = {}) {
     const { saveAs } = await import('file-saver');
-    if (!asZip && result.files.length === 1) {
-        const f = result.files[0];
-        saveAs(f.blob, `${result.slug}_${f.path.split('/').pop()}`);
+    // one group on its own (the presentation is a .pptx and its PDF): plain downloads, no zip
+    if (!asZip && result.files.length >= 1 && result.files.length <= 3) {
+        for (const [i, f] of result.files.entries()) {
+            if (i > 0) await new Promise((resolve) => setTimeout(resolve, 400));
+            saveAs(f.blob, `${result.slug}_${f.path.split('/').pop()}`);
+        }
         return;
     }
     const JSZip = (await import('jszip')).default;

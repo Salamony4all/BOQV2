@@ -76,6 +76,7 @@ import ValueEngineeredModal from './ValueEngineeredModal';
 import ProjectSettingsPanel from './ProjectSettingsPanel';
 import TenderAutofillModal from './TenderAutofillModal';
 import PptxTemplateModal from './PptxTemplateModal';
+import { recordDeck, deckToPdfBlob } from '../utils/slideDeckPdf';
 import AISemanticMatchModal from './AISemanticMatchModal';
 import MultiImageCell from './MultiImageCell';
 import ImageGalleryModal from './ImageGalleryModal';
@@ -3517,9 +3518,15 @@ function TableViewer({
     };
 
     // ===================== PREMIUM POWERPOINT PRESENTATION (LIGHT THEME) =====================
-    const handleGeneratePresentation = async (sourceTables, returnBase64 = false, templateId = 'corporate') => {
+    /**
+     * Builds the presentation. `output`: false downloads the .pptx, true returns it as
+     * base64, 'pdf' returns the same slides as a PDF made in the browser.
+     */
+    const handleGeneratePresentation = async (sourceTables, output = false, templateId = 'corporate') => {
+        const returnBase64 = output === true;
         const PptxGenJS = (await import('pptxgenjs')).default;
-        const pres = new PptxGenJS();
+        // recorded as it is built, so the same slides can also be drawn into a PDF
+        const pres = recordDeck(new PptxGenJS());
         const totalItems = sourceTables.reduce((acc, t) => acc + collectActiveTableRows(t).length, 0);
 
         pres.author = companyName || 'BOQFlow';
@@ -4162,6 +4169,9 @@ function TableViewer({
             });
         }
 
+        if (output === 'pdf') {
+            return await deckToPdfBlob(pres);
+        }
         if (returnBase64) {
             return await pres.write({ outputType: 'base64' });
         } else {
@@ -4199,55 +4209,24 @@ function TableViewer({
     };
 
     // ===================== PREMIUM PRESENTATION PDF =====================
+    // The PDF is drawn in the browser from the same slides as the .pptx (slideDeckPdf.js).
+    // It used to be sent to the server for PowerPoint or LibreOffice to convert; the
+    // hosted app has neither, so the .pptx came back instead of a PDF.
     const handleGeneratePptPdf = async (sourceTables, templateId = 'corporate') => {
         try {
-            console.log(` [Frontend] Generating PPTX natively with template ${templateId} to send for PDF conversion...`);
-
-            // Generate the PPTX natively in frontend to ensure identical styling
-            const pptxBase64 = await handleGeneratePresentation(sourceTables, true, templateId);
-
-            const payload = {
-                pptxBase64: pptxBase64
-            };
-
-            const response = await fetch(`${API_BASE}/api/generate-pptx-pdf`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            if (!response.ok) {
-                let errorText = 'Server failed to generate presentation';
-                try {
-                    const errData = await response.json();
-                    errorText = errData.error || errData.message || errorText;
-                } catch (jsonErr) {
-                    const rawText = await response.text().catch(() => '');
-                    if (rawText.includes('Request Entity Too Large') || response.status === 413) {
-                        errorText = 'Presentation size exceeds payload limit (413). Please export directly as PPTX.';
-                    } else if (rawText) {
-                        errorText = rawText.slice(0, 150);
-                    }
-                }
-                throw new Error(errorText);
-            }
-
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
+            const pdf = await handleGeneratePresentation(sourceTables, 'pdf', templateId);
+            const safeProj = (project.projectName || 'BOQ').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 32) || 'BOQ';
+            const url = window.URL.createObjectURL(pdf);
             const a = document.createElement('a');
             a.href = url;
-            const contentDisposition = response.headers.get('Content-Disposition');
-            const fileName = contentDisposition?.split('filename=')[1]?.replace(/"/g, '') || 'presentation_export.pdf';
-            a.download = fileName;
+            a.download = `${safeProj}_Presentation_${templateId}.pdf`;
             document.body.appendChild(a);
             a.click();
-            window.URL.revokeObjectURL(url);
             document.body.removeChild(a);
-
-            console.log(' [Background] Presentation PDF downloaded.');
+            setTimeout(() => window.URL.revokeObjectURL(url), 4000);
         } catch (err) {
-            console.error(' [Background] Presentation PDF error:', err);
-            alert(`Failed to generate high-fidelity PDF: ${err.message}.`);
+            console.error(' [Presentation PDF] error:', err);
+            alert(`Failed to generate the presentation PDF: ${err.message}.`);
         }
     };
 
