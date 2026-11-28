@@ -18,6 +18,7 @@ import PdfModelModal from './components/PdfModelModal';
 import ValueEngineeredModal from './components/ValueEngineeredModal';
 import CostingModal from './components/CostingModal';
 import LandingShowcase from './components/LandingShowcase';
+import AuthControls from './auth/AuthControls';
 import { MODEL_OPTIONS } from './utils/aiConstants';
 
 import { getApiBase } from './utils/apiBase';
@@ -1099,6 +1100,7 @@ function AppContent({ onOpenSettings }) {
             </div>
             <div className={styles.headerRightActions}>
               {radarNavButton}
+              <AuthControls className={styles.extensionDownloadBtn} />
               <button
                 type="button"
                 onClick={onOpenSettings}
@@ -1403,6 +1405,7 @@ function AppContent({ onOpenSettings }) {
 
           <div className={styles.landingNavRight}>
             {radarNavButton}
+            <AuthControls className={styles.extensionDownloadBtn} />
             <button
               type="button"
               onClick={onOpenSettings}

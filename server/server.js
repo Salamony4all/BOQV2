@@ -60,6 +60,7 @@ import { convertEmfToPng } from './utils/emfConverter.js';
 import Fuse from 'fuse.js';
 import { TAXONOMY } from './utils/normalizer.js';
 import tenderRouter from './tenderRoutes.js';
+import { authGuard } from './authGuard.js';
 import llmProxyRouter from './llmProxyRoutes.js';
 import scannerRouter from './scannerRoutes.js';
 import { findSemanticMatches, ensureBrandCatalogEmbeddings } from './embeddingService.js';
@@ -958,6 +959,9 @@ app.use('/api', (req, res, next) => {
     next();
   });
 });
+
+// Actions that write or call AI need a signed-in user; AI on the app's keys is capped per user (authGuard.js).
+app.use('/api', authGuard);
 
 app.use('/api/tender', tenderRouter);
 app.use('/api/llm-proxy', llmProxyRouter);
