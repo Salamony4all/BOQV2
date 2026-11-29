@@ -4586,7 +4586,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
     // Persistent + In-Memory Cache & In-Flight Request Coalescing
     const veSpecHash = buildSpecHash({
       description: effectiveMatchDesc,
-      mode: `ve_auto:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
+      mode: `ve_auto_v2:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
       tier: req.body.tier || req.body.budgetTier || 'mid',
       qty,
       unit
