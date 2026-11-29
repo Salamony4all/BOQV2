@@ -3674,6 +3674,12 @@ app.post('/api/ai/semantic-match', async (req, res) => {
 //   Option 1 (simple)   : "What is the best Model for [desc] from [brand]?"
 //   Option 2 (advanced) : "What is the best Model for [desc] from [category] from [brand]?"
 // ─────────────────────────────────────────────────────────────────────────────
+const MATERIAL_MAKER_NAMES = /^(camira|kvadrat|gabriel|maharam|designtex|kinnasand|febrik|bute|instyle|sunbrella|romo|rohleder|dedar|rubelli|alcantara|ultrafabrics|spradling|vescom|morbern|panaz|sedus\s+fabrics?|corian|hi-?macs|staron|formica|egger|kronospan|polyrey|abet\s+laminati|arpa|fenix|dekton|silestone|caesarstone|neolith|laminam|cleaf|alvic|xylocleaf|interface|tarkett|forbo|gerflor|desso|milliken)\b/i;
+const MATERIAL_HINT = /\b(fabric|textile|upholstery\s+material|leather|vinyl|laminate|veneer|surfac(?:e|ing)|solid\s+surface|worktop\s+material|finish(?:es)?|flooring|carpet|paint|coating)\b/i;
+function isMaterialMaker(name = '', categoryHint = '') {
+  return MATERIAL_MAKER_NAMES.test(String(name).trim()) || MATERIAL_HINT.test(String(categoryHint || ''));
+}
+
 app.post('/api/ve-prescan-brands', async (req, res) => {
   try {
     const { items, providerModel, budgetTier = 'mid' } = req.body;
@@ -3699,6 +3705,12 @@ app.post('/api/ve-prescan-brands', async (req, res) => {
       const bNameLower = bName.toLowerCase();
 
       if (!bName || seenQueued.has(bNameLower) || /^(amazon|noon|desertcart|ubuy|marketplace|ikea|homedepot|fahmy|kr furniture|al jassar|gear4music|attf|assarain|acp|automatic terrazzo|generic|unknown|dealer|trader|supplier|distributor)/i.test(bNameLower)) {
+        continue;
+      }
+      // Makers of covers and surfaces (fabric, leather, laminate, solid surface) are named in a
+      // BOQ as finishes of a product; they are not furniture makers to add to the catalogue.
+      if (isMaterialMaker(bName, dBrand.categoryHint)) {
+        console.log(`  ⏭️ [VE Pre-Scan] "${bName}" is a material maker (${dBrand.categoryHint || 'finish'}); not queued as a furniture brand.`);
         continue;
       }
       seenQueued.add(bNameLower);
