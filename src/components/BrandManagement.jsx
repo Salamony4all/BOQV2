@@ -3,6 +3,7 @@ import styles from '../styles/BrandManagement.module.css';
 import { useScraping } from '../context/ScrapingContext';
 import { getApiBase } from '../utils/apiBase';
 import SupabaseDashboard from './SupabaseDashboard';
+import CatalogReviewPanel from './CatalogReviewPanel';
 
 export default function BrandManagement({ onBrandAdded, onBrandUpdated, onClose, isStandalone = false }) {
     const [name, setName] = useState('');
@@ -258,6 +259,7 @@ export default function BrandManagement({ onBrandAdded, onBrandUpdated, onClose,
             )}
 
             <div className={styles.content}>
+                <CatalogReviewPanel />
                 {/* Add Brand Section */}
                 <div className={styles.sectionHeader}>
                     <div className={styles.sectionTitle}> Add New Brand</div>

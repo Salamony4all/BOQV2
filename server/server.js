@@ -52,6 +52,8 @@ import https from 'https';
 import { ExcelDbManager } from './excelManager.js';
 import { convertXlsToXlsx } from './utils/xlsToXlsxConverter.js';
 import { brandStorage, kv } from './storageProvider.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { isCatalogAdmin, requireCatalogAdmin, queueCatalogChange, listReview, countPending, decide } from './catalogReview.js';
 import { getAiMatch, identifyModel, fetchProductDetails, searchAndEnrichModel, analyzePlan, matchFitoutItem, autoMatchSingleBrand, autoMatchMultiBrand, VALID_OPENROUTER_MODELS, VALID_NVIDIA_MODELS, GOOGLE_MODEL, OPENROUTER_MODEL, NVIDIA_MODEL, aiKeyStorage } from './utils/llmUtils.js';
 import { veMatchAuto, vePrescanBrands, detectSpecifiedBrandInText, extractSpecifiedProductDetails, cleanDomainToBrand, isMarketplaceUrl, generateCrossBrandAlternatives, generateCrossBrandAlternativesAsync, isProductIdentityAligned, isGarbageProductDesc } from './utils/veAutoDetectUtils.js';
 import { veMatchSimple, veMatchAdvanced, veGetProductDetails, veRouteCategories } from './utils/veMatchUtils.js';
@@ -60,7 +62,7 @@ import { convertEmfToPng } from './utils/emfConverter.js';
 import Fuse from 'fuse.js';
 import { TAXONOMY } from './utils/normalizer.js';
 import tenderRouter from './tenderRoutes.js';
-import { authGuard } from './authGuard.js';
+import { authGuard, userOf } from './authGuard.js';
 import llmProxyRouter from './llmProxyRoutes.js';
 import scannerRouter from './scannerRoutes.js';
 import { findSemanticMatches, ensureBrandCatalogEmbeddings } from './embeddingService.js';
@@ -962,6 +964,83 @@ app.use('/api', (req, res, next) => {
 
 // Actions that write or call AI need a signed-in user; AI on the app's keys is capped per user (authGuard.js).
 app.use('/api', authGuard);
+
+// ── Catalogue review ─────────────────────────────────────────────────────────
+// Routes that change the catalogue on purpose are for catalogue admins. Everything else runs in
+// "review" mode: whatever matching, enrichment or discovery would write into the shared catalogue
+// (brandStorage.saveBrand / addProductToBrand) is put up for review instead (server/catalogReview.js).
+const CATALOG_ADMIN_ROUTES = [
+  ['POST', /^\/brands\/?$/], ['DELETE', /^\/brands\/[^/]+$/], ['POST', /^\/brands\/[^/]+\/(import|refresh-official)$/],
+  ['POST', /^\/brands\/(sync|enrich)$/], ['POST', /^\/scrape-(brand|ai|scrapling)$/],
+  ['POST', /^\/catalog-review\/(approve|reject)$/],
+];
+const isCatalogAdminRoute = (req) => CATALOG_ADMIN_ROUTES.some(([m, rx]) => m === req.method && rx.test(req.path));
+const catalogWriteContext = new AsyncLocalStorage();
+const adminOnly = requireCatalogAdmin({ getUser: userOf });
+app.use('/api', (req, res, next) => {
+  if (isCatalogAdminRoute(req)) return adminOnly(req, res, next);
+  return catalogWriteContext.run({ review: true, userId: req.user?.id || null, path: req.path }, next);
+});
+const directSaveBrand = brandStorage.saveBrand.bind(brandStorage);
+const directAddProduct = brandStorage.addProductToBrand.bind(brandStorage);
+brandStorage.saveBrand = async (brand) => {
+  const ctx = catalogWriteContext.getStore();
+  if (ctx?.review && brand?.name) {
+    const exists = (await brandStorage.getAllBrands().catch(() => [])).some((b) => String(b.name || '').toLowerCase().trim() === String(brand.name).toLowerCase().trim());
+    const q = await queueCatalogChange({ kind: exists ? 'brand_update' : 'new_brand', brand: brand.name, budgetTier: brand.budgetTier || brand.budget_tier || 'mid', payload: brand, source: ctx.path, userId: ctx.userId });
+    if (q.queued) return true;
+  }
+  return directSaveBrand(brand);
+};
+brandStorage.addProductToBrand = async (brandName, budgetTier, product) => {
+  const ctx = catalogWriteContext.getStore();
+  if (ctx?.review && brandName && product) {
+    const q = await queueCatalogChange({ kind: 'new_product', brand: brandName, budgetTier, payload: product, source: ctx.path, userId: ctx.userId });
+    if (q.queued) return true;
+  }
+  return directAddProduct(brandName, budgetTier, product);
+};
+
+/** Who is asking, and how many entries wait (the badge in Brand Management). */
+app.get('/api/catalog-review/status', async (req, res) => {
+  const user = await userOf(req);
+  const admin = await isCatalogAdmin(user);
+  let pending = 0;
+  try { pending = admin ? await countPending() : 0; } catch { /* table missing: nothing to review */ }
+  res.json({ signedIn: Boolean(user), isAdmin: admin, pending });
+});
+
+app.get('/api/catalog-review', async (req, res) => {
+  const user = await userOf(req);
+  if (!(await isCatalogAdmin(user))) return res.status(403).json({ code: 'CATALOG_ADMIN_ONLY', error: 'Only a catalogue admin can review entries.' });
+  try {
+    const status = ['pending', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : 'pending';
+    res.json({ entries: await listReview({ status, limit: Number(req.query.limit) || 100 }) });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+const reviewDecision = (decision) => async (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x) => typeof x === 'string').slice(0, 200) : [];
+  if (!ids.length) return res.status(400).json({ error: 'ids required' });
+  try {
+    const out = await decide(ids, decision, {
+      userId: req.user?.id || null,
+      apply: async (entry) => {
+        const ok = entry.kind === 'new_product'
+          ? await directAddProduct(entry.brand, entry.budget_tier, entry.payload)
+          : await directSaveBrand(entry.payload);
+        if (ok === false) throw new Error('catalogue write was refused');
+      },
+    });
+    res.json({ success: out.failed.length === 0, ...out });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+};
+app.post('/api/catalog-review/approve', reviewDecision('approved'));
+app.post('/api/catalog-review/reject', reviewDecision('rejected'));
 
 app.use('/api/tender', tenderRouter);
 app.use('/api/llm-proxy', llmProxyRouter);
