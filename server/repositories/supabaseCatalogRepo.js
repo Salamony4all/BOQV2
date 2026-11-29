@@ -620,7 +620,42 @@ export async function searchProductsHybrid({
 // Async Scrape Jobs Repository (Replaces Railway tasks + setTimeout)
 // ──────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Start the Supabase edge worker on one job. Nothing else consumes `scrape_jobs` (no database
+ * webhook, no cron), so a job that is not started here stays queued forever. The worker keeps
+ * running after this request lets go, and chains itself until the job is done.
+ */
+async function startScrapeWorker(jobId) {
+  const base = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!base || !key || !jobId) return false;
+  const kick = fetch(`${base.replace(/\/+$/, '')}/functions/v1/scrape-worker`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ jobId }),
+  }).then(() => true).catch((e) => { console.warn(`[ScrapeJobs] worker start failed for ${jobId}: ${e.message}`); return false; });
+  await Promise.race([kick, new Promise((r) => setTimeout(r, 1500))]);
+  return true;
+}
+
 export async function enqueueScrapeJob({ jobType = 'brand_enrich', brandName = '', targetUrl = '', payload = {} }) {
+  // Background enrichment (brand_enrich) is run by the edge worker; a full scrape asked for in the
+  // app is run by this server itself, so only enrichment jobs are joined and handed to the worker.
+  const backgroundJob = jobType === 'brand_enrich';
+  // One open job per maker: a brand found again while its job waits joins that job
+  if (backgroundJob) for (const j of LOCAL_SCRAPE_JOBS.values()) {
+    if (j.job_type === jobType && ['queued', 'running'].includes(j.status) && String(j.brand_name || '').toLowerCase() === String(brandName || '').toLowerCase()) return j;
+  }
+  if (backgroundJob && await hasNormalizedSchema()) {
+    try {
+      const client = supabaseAdmin || supabase;
+      const { data: open } = await client.from('scrape_jobs').select('*')
+        .eq('job_type', jobType).ilike('brand_name', String(brandName || '').replace(/[%_]/g, '\\$&'))
+        .in('status', ['queued', 'running']).order('created_at', { ascending: true }).limit(1);
+      if (open && open[0]) return open[0];
+    } catch { /* fall through and queue */ }
+  }
+
   const id = crypto.randomUUID();
   const job = {
     id,
@@ -641,6 +676,9 @@ export async function enqueueScrapeJob({ jobType = 'brand_enrich', brandName = '
       const { data, error } = await client.from('scrape_jobs').insert(job).select().single();
       if (!error && data) {
         LOCAL_SCRAPE_JOBS.set(data.id, data);
+        // The worker writes straight into the live catalogue and has not been run on this project
+        // yet, so it starts only when SCRAPE_WORKER_AUTOSTART=1 is set (Vercel env).
+        if (backgroundJob && process.env.SCRAPE_WORKER_AUTOSTART === '1') await startScrapeWorker(data.id);
         return data;
       }
     } catch { /* fallback */ }
