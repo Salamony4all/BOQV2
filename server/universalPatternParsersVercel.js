@@ -729,6 +729,25 @@ function dropSparseImagePairing(table, headerBefore) {
   if (addedIdx >= 0) { table.header.splice(addedIdx, 1); table.columnCount = table.header.length; }
 }
 
+/** Line amounts in reading order: the last filled cell of each row when it is a money value.
+ *  Rows that end in words (RATE ONLY, INCLUDED) carry no amount and are skipped. */
+function amountSequence(table) {
+  const out = [];
+  for (const row of table?.rows || []) {
+    const cells = (row.cells || []).map(c => String(c?.value || '').trim()).filter(Boolean);
+    const v = (cells[cells.length - 1] || '').replace(/,/g, '');
+    if (/^\d+\.\d+$/.test(v)) out.push(Number(v).toFixed(2));
+  }
+  return out;
+}
+
+/** True when both tables list the same line amounts in the same order (at least 3 of them). */
+function sameAmountSequence(a, b) {
+  const x = amountSequence(a), y = amountSequence(b);
+  if (x.length < 3 || x.length !== y.length) return false;
+  return x.every((v, i) => v === y[i]);
+}
+
 function longestTextChars(table) {
   return (table?.rows || []).reduce((sum, row) => sum + Math.max(0, ...(row.cells || []).map(c => String(c?.value || '').length)), 0);
 }
@@ -762,11 +781,18 @@ function measuredShare(table) {
 }
 
 /** The geometric result replaces a pattern result only on evidence that the pattern one is worse. */
-function shouldPreferGeometric(geometric, selected, acceptanceThreshold = 0.94) {
+export function shouldPreferGeometric(geometric, selected, acceptanceThreshold = 0.94) {
   if (!geometric || !(geometric.confidence >= 0.94)) return false;
   if (!selected || !(selected.confidence >= acceptanceThreshold)) return true;
   if (/boq-spec-merge|specification|material/i.test(selected.engineUsed || '')) return false;
   const enoughRows = geometric.rows.length >= selected.rows.length * 0.9;
+  // Same figures, different words: when the layout reading balances to the document's own
+  // total and carries the pattern result's line amounts in the same order, the two agree on
+  // the rows and differ only in which words went to which row. A pattern parser splits the
+  // text at the figures, so a description that wraps above and below its figures leaks into
+  // the neighbouring rows (and the page heading into the first). The geometry knows where
+  // each line sits on the page, so its descriptions win.
+  if (geometric.reconciliation?.status === 'PASS' && sameAmountSequence(geometric, selected)) return true;
   // Truncated descriptions are the signature of a pattern parser matching the wrong layout
   if (enoughRows && longestTextChars(geometric) >= longestTextChars(selected) * 1.25) return true;
   // Unpriced schedules: no arithmetic can referee, so a pattern parser's confidence is only a
