@@ -461,9 +461,22 @@ export function detectSpecifiedBrandInText(text, localCatalogs = []) {
     }
 
     if (candidates.length > 0) {
+        // A name after a material label ("Fabric: Camira Era", "Upholstery: Kvadrat ...") is the
+        // maker of the cover, not of the product: it only counts when no other maker is named.
+        const MATERIAL_LABEL_RE = /(?:fabric|upholstery|textile|leather|membrane|felt|cover|colou?r(?:\s+number)?|finish(?:es)?|laminate|veneer|melamine|mesh)\s*:\s*[^:|;\n]{0,40}$/i;
+        for (const c of candidates) c.material = MATERIAL_LABEL_RE.test(text.slice(Math.max(0, c.index - 60), c.index));
+        const productMakers = candidates.filter(c => !c.material);
+        const pool = productMakers.length ? productMakers : candidates;
+        // A maker that stands on its own between separators ("| SEDUS-GERMANY |", a Ref column)
+        // is the document's own statement of who makes the item.
+        const STANDALONE_RE = (c) => {
+            const before = text.slice(0, c.index), after = text.slice(c.index + c.length);
+            return /(?:^|\|)\s*$/.test(before) && /^\s*(?:[-–—]\s*[A-Za-z .]{2,30})?\s*(?:\||$)/.test(after);
+        };
+        for (const c of pool) c.standalone = STANDALONE_RE(c);
         // Earliest mention wins (e.g. lead-line "Workspace - Yukon..."), longest term wins at same position
-        candidates.sort((a, b) => (a.index !== b.index ? a.index - b.index : b.length - a.length));
-        const top = candidates[0];
+        pool.sort((a, b) => (a.standalone !== b.standalone ? (a.standalone ? -1 : 1) : a.index !== b.index ? a.index - b.index : b.length - a.length));
+        const top = pool[0];
         return { brand: top.brand, url: '', matchedText: top.matchedText };
     }
 
@@ -544,7 +557,7 @@ export function extractSpecifiedProductDetails(text, localCatalogs = []) {
                 .trim()
                 .replace(/[,:\-]+$/, '')
                 .trim();
-            if (parsedLead.length >= 2 && parsedLead.length <= 70) {
+            if (parsedLead.length >= 2 && parsedLead.length <= 70 && !ORIGIN_ONLY_MODEL_RE.test(parsedLead)) {
                 candidateModel = parsedLead;
             }
         } else {
@@ -572,10 +585,17 @@ export function extractSpecifiedProductDetails(text, localCatalogs = []) {
         if (skuSeg) candidateModel = skuSeg;
     }
 
+    // 1c. "Series: se:living Version OFML: 1.1.6": the series label names the model (up to the next label)
+    if (!candidateModel) {
+        const seriesMatch = text.match(/\b(?:Series|Collection|Product\s+line|Range)\s*:\s*([^|;\n:]+?)(?=\s+[A-Z][A-Za-z]*(?:\s+[A-Za-z]+)?\s*:|\s*[|;\n]|$)/);
+        const seriesVal = seriesMatch ? seriesMatch[1].trim().replace(/[,.]+$/, '') : '';
+        if (seriesVal.length >= 2 && seriesVal.length <= 40 && !/^(?:standard|n\/?a|none|various|tbd)$/i.test(seriesVal)) candidateModel = seriesVal;
+    }
+
     // 2. Direct model extraction from description keywords
     if (!candidateModel) {
         const modelPatterns = [
-            /\b(se:[a-z0-9\s_\-]+)\b/i,
+            /\b([Ss][Ee]:[a-z0-9_\-]+(?:\s+(?!version\b)[a-z][a-z0-9]+)?)\b/,
             /\b(nova\s*wood|nova)\b/i,
             /\b(wind\s+(?:visitor|chair|armchair|seating))\b/i,
             /\b(scala\s*148|scala)\b/i,
@@ -593,9 +613,11 @@ export function extractSpecifiedProductDetails(text, localCatalogs = []) {
             /\b(satellite)\b/i,
             /\b(minglez[a-z0-9 -]*cart|vendor\s*cart)\b/i
         ];
+        // "Fabric: Nova light grey" names a cover, not the product
+        const MATERIAL_BEFORE_RE = /(?:fabric|upholstery|textile|leather|membrane|felt|cover|colou?r(?:\s+number)?|finish(?:es)?|laminate|veneer|mesh)\s*:\s*[^:|;\n]{0,40}$/i;
         for (const pattern of modelPatterns) {
-            const match = text.match(pattern);
-            if (match) {
+            const match = pattern.exec(text);
+            if (match && !MATERIAL_BEFORE_RE.test(text.slice(Math.max(0, match.index - 60), match.index))) {
                 candidateModel = match[1].trim();
                 break;
             }
@@ -779,14 +801,20 @@ const ORIGIN_ONLY_MODEL_RE = /^(?:(?:made|manufactured|assembled)\s+in\s+|origin
 function findCatalogProductByHeadline(description, catalogBrand) {
     if (!catalogBrand || !Array.isArray(catalogBrand.products) || !catalogBrand.products.length) return null;
     const clean = (v) => String(v || '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
-    const headline = clean(expandNumberWords(String(description || '').split(/[\r\n|\u2022]+/)[0]));
+    // The headline is the item's own name: its first line, cut at the first sentence or "with"
+    // clause, so accessories listed further on ("... Horizontal metal cable tray") never name it.
+    const firstLine = String(description || '').split(/[\r\n|\u2022]+/)[0];
+    const headline = clean(expandNumberWords(firstLine.split(/(?:\.\s|;|\s+with\s+|\s+Dim\s*:)/i)[0].slice(0, 90)));
     if (headline.length < 6) return null;
     const words = (v) => clean(v).split(/[\s-]+/).filter(w => w.length >= 3 && !/^(?:the|and|with|for|series|type)$/.test(w));
     const headWords = new Set(words(headline));
     let best = null, bestScore = 0;
     for (const p of catalogBrand.products) {
+        const brandName = clean(catalogBrand.name);
         for (const name of [p.family, p.model]) {
             const n = clean(name);
+            // A family recorded as the maker's own name ("Narbutas") names every product of the maker
+            if (n === brandName || brandName.startsWith(n) || n.startsWith(brandName)) continue;
             if (n.length < 6 || !/[a-z]{3}/.test(n)) continue;
             let score = 0;
             if (headline.includes(n)) score = 100 + n.length;
@@ -837,8 +865,14 @@ export async function veMatchAuto(description, providerModel = null, assets = []
 
             if (!isGenericModelName && matchedCatalogBrand && matchedCatalogBrand.products && matchedCatalogBrand.products.length > 0) {
                 const fullSpecLower = String(description || '').toLowerCase();
-                const wantTable = /\b(table|desk|coffee|low|conference\s+table|meeting\s+table)\b/i.test(rawModelNorm);
-                const wantChair = /\b(chair|seating|stool|bar|sofa|lounge|armchair)\b/i.test(rawModelNorm);
+                // What the item is comes from the model name and the item's own headline ("Arm Chair
+                // Armchair round Series: se:living" is an armchair, whatever else the series makes)
+                const itemHead = fullSpecLower.split(/[\r\n|]+/)[0].split(/(?:\.\s|;|\s+with\s+|\s+series\s*:|\s+dim\s*:)/i)[0].slice(0, 60);
+                const archetypeText = `${rawModelNorm} ${itemHead}`;
+                const wantTable = /\b(table|desk|coffee|low|conference\s+table|meeting\s+table)\b/i.test(archetypeText);
+                const wantChair = /\b(chair|seating|stool|bar|sofa|lounge|armchair)\b/i.test(archetypeText);
+                const wantArmchair = /\b(arm\s*chair|armchair)\b/i.test(itemHead);
+                const wantSofa = /\b(sofa|settee|(?:two|three|2|3|2\.5)[\s-]*seat(?:er)?)\b/i.test(itemHead);
                 const wantBar = /\b(bar\s*stool|barstool|bar\b|high\s*chair)\b/i.test(`${rawModelNorm} ${fullSpecLower}`);
                 const specFeatureTokens = ['castor', 'wheel', '4-leg', '4 leg', 'star base', 'cantilever', 'wooden', 'wood', 'mesh', 'swivel', 'outdoor', 'stackable', 'folding', 'auditorium', 'tablet', 'armrest']
                     .filter(kw => fullSpecLower.includes(kw));
@@ -860,6 +894,13 @@ export async function veMatchAuto(description, providerModel = null, assets = []
                     if (wantTable && !wantChair && pIsChair && !pIsTable) continue;
                     if (wantChair && !wantTable && pIsTable && !pIsChair) continue;
                     if (wantBar && !pIsBar && !/\bbar\b/i.test(pClean)) continue;
+                    const pIsSofa = /\b(sofa|settee|seater)\b/i.test(pSubAndModel);
+                    const pIsArmchair = /\b(arm\s*chair|armchair)\b/i.test(pSubAndModel);
+                    if (wantArmchair && !wantSofa && pIsSofa && !pIsArmchair) continue;
+                    if (wantSofa && !wantArmchair && pIsArmchair && !pIsSofa) continue;
+                    // A catalogue entry named after the spec's own label words ("se:living Version OFML")
+                    // is a scrap of an earlier reading, not a product
+                    if (/\b(version\s+ofml|ofml|norm\s*:|untyped)\b/i.test(String(p.model || ''))) continue;
                     if (!wantBar && pIsBar) continue;
 
                     let score = 0;

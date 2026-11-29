@@ -5296,6 +5296,43 @@ app.post('/api/ve-match-auto', async (req, res) => {
         });
       }
 
+      // The BOQ itself names a maker we carry and a specific model: that is the item. It could not
+      // be confirmed online, so it keeps the BOQ's own picture and words instead of being swapped
+      // for a similar product of another maker.
+      const specifiedByBoq = identityResult.evidence?.matchType === 'DETERMINISTIC_SPECIFICATION_EXACT'
+        && identityModel && matchedBrandObj && isGenuineContractBrand(matchedBrandObj.name, allLocalBrands);
+      if (specifiedByBoq) {
+        console.log(`  📌 [VE Exact-Match As Specified] "${matchedBrandObj.name} - ${identityModel}" named in the BOQ; kept as specified (not verified online).`);
+        const alternatives = await getFormattedAlternatives(matchedBrandObj.name, identityModel, liveMerged.mainCategory);
+        return res.json({
+          status: 'success',
+          matchTier: 'EXACT_MATCH',
+          confidenceScore: 95,
+          product: {
+            brand: matchedBrandObj.name,
+            brandLogo: liveMerged.brandLogo || matchedBrandObj.logo || identityResult.brandLogo || '',
+            model: identityModel,
+            family: liveMerged.family || identityResult.family || '',
+            mainCategory: liveMerged.mainCategory || identityResult.mainCategory || '',
+            subCategory: liveMerged.subCategory || identityResult.subCategory || '',
+            price: liveMerged.price || 0,
+            currency: liveMerged.currency || 'USD',
+            imageUrl: liveMerged.imageUrl || toProxiedImageUrl(req, boqCropFallback) || '',
+            websiteUrl: liveMerged.websiteUrl || rawSiteUrl || matchedBrandObj.websiteUrl || '',
+            productUrl: liveMerged.websiteUrl || rawSiteUrl || matchedBrandObj.websiteUrl || '',
+            supplierReferences: identityResult.supplierReferences || [],
+            description: effectiveMatchDesc,
+            finishes: resolveItemFinishes({ brand: matchedBrandObj.name, model: identityModel, description: effectiveMatchDesc, category: liveMerged.mainCategory })
+          },
+          alternatives,
+          brandCreated: false,
+          newBrand: matchedBrandObj,
+          source: 'boq-specified',
+          evidence: { ...identityResult.evidence, matchType: 'BOQ_SPECIFIED_EXACT', matchedTokens: [matchedBrandObj.name, identityModel] },
+          imageVerification: imageVerif
+        });
+      }
+
       console.log(`  🔄 [VE Exact-Match Unverified] "${matchedBrandName} - ${identityModel}" not found in local DB, official site, or Architonic. Falling back to verified local partner alternatives...`);
       exactMissRequestedMeta = { requestedBrand: matchedBrandName, requestedModel: identityModel };
     }
