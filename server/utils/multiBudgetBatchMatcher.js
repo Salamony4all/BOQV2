@@ -245,6 +245,8 @@ export async function matchMultiBudgetBatch({
             source: 'supabase-hybrid-batch',
             tierFallback: Boolean(c.tierFallback),
             product: {
+              // the brand database's own id, so other apps (Design & Build) can fetch its picture
+              productId: c.product_id || null,
               brand: c.brand_name,
               brandLogo: c.brand_logo || '',
               model: c.model,
