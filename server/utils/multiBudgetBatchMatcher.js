@@ -20,7 +20,7 @@ import { classifyFurnishingCategory } from './veCategoryPriority.js';
 import { callUniversalMultimodalAI, GOOGLE_MODEL } from './llmUtils.js';
 import { getEmbedding } from '../embeddingService.js';
 import { itemTypeLabel } from './itemTypes.js';
-import { closestNote, keepIndoor, lineItemOf, missingNote } from './catalogItemTags.js';
+import { closestNote, keepIndoor, lineItemOf, missingNote, setsForLine } from './catalogItemTags.js';
 
 const BATCH_RERANK_SYSTEM = `You are an Elite Commercial FF&E & Value Engineering Selector.
 For each BOQ item and budget tier ("budgetary", "mid", "high"), choose the SINGLE best matching candidate index from that tier's provided CANDIDATES array.
@@ -29,6 +29,7 @@ Rules:
 2. ITEM LOCK: each BOQ item names its kind ("item") and each candidate its own ("item"). Pick a candidate of the BOQ item's kind; the candidates were already narrowed to it.
 3. ARCHETYPE LOCK: Chair must match Chair (Task Swivel != Cantilever != Bar Stool); Table != Sofa; Storage != Partition.
 4. SHAPE AND SIZE: when the BOQ item gives a shape (round, oval, L ...) or a number of seats, prefer the candidate that has it.
+   A ready set (its description starts "Ready set:") covers a BOQ item that lists the same parts (pedestals, screens, power).
 5. MULTI-TIER DIFFERENTIATION: Ensure higher tiers pick genuinely higher-grade candidates when multiple options exist.
 6. Return ONLY valid JSON:
 {
@@ -198,7 +199,9 @@ export async function matchMultiBudgetBatch({
           + (lineItem.seats && Number(c.item_seats) === Number(lineItem.seats) ? 0.1 : 0);
         // a garden sofa is not offered for an indoor lounge when the tier has an indoor one
         const setting = keepIndoor(candidates, rawDesc, (c) => `${c.model} ${c.sub_category || ''} ${String(c.description || '').slice(0, 160)} ${c.official_url || ''}`);
-        tierCandidates[tier] = setting
+        // a ready set (desk + pedestal + power) only for a line that lists those parts
+        const pool = setsForLine(setting, rawDesc, { seats: lineItem.seats });
+        tierCandidates[tier] = pool
           .map((c, k) => ({ c, k, score: Number(c.hybrid_score || 0) + fit(c) }))
           .sort((a, b) => (b.score - a.score) || (a.k - b.k))
           .map(({ c }) => c);

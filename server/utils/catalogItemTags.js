@@ -78,6 +78,27 @@ export function keepIndoor(list = [], lineText = '', wordsOf = (p) => p) {
   return indoor.length ? indoor : list;
 }
 
+const READY_SET = /^\s*ready set:/i;
+const SET_PARTS = /\b(?:pedestals?|drawer units?|power|electrification|sockets?|cable|screens?|dividers?|modesty)\b/i;
+
+/**
+ * Ready sets (a desk with its pedestal and power, a bench with its screens) for a line that
+ * lists those parts, the single piece for one that does not: a drawing that counts its
+ * pedestals on lines of their own must not pay for them twice. A set for another head count
+ * than the line's is not forced on it.
+ */
+export function setsForLine(list = [], lineText = '', { seats = null, descriptionOf = (p) => p.description, seatsOf = (p) => p.item_seats ?? p.itemSeats } = {}) {
+  const isSet = (p) => READY_SET.test(String(descriptionOf(p) || ''));
+  const sets = list.filter(isSet);
+  if (!sets.length) return list;
+  if (SET_PARTS.test(String(lineText))) {
+    const fitting = sets.filter((s) => !seats || seatsOf(s) == null || Number(seatsOf(s)) === Number(seats));
+    return fitting.length ? fitting : list;
+  }
+  const singles = list.filter((p) => !isSet(p));
+  return singles.length ? singles : list;
+}
+
 const label = (itemType) => (itemTypeLabel(itemType) || 'item').toLowerCase();
 
 export const closestNote = (itemType, tier = '') => `Closest alternative: no ${tier ? `${tier} ` : ''}${label(itemType)} in the catalogue`;

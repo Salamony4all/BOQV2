@@ -1,6 +1,6 @@
 // Matching by item: the drawn item wins over the words, the exact kind before the closest, never another kind.
 import assert from 'node:assert/strict';
-import { closestNote, keepIndoor, lineIsOutdoor, lineItemOf, missingNote, productItemOf, productsForItem, retagCatalogProducts, searchByItem } from '../server/utils/catalogItemTags.js';
+import { closestNote, keepIndoor, lineIsOutdoor, lineItemOf, missingNote, productItemOf, productsForItem, retagCatalogProducts, searchByItem, setsForLine } from '../server/utils/catalogItemTags.js';
 
 let n = 0;
 const check = async (name, fn) => { await fn(); n++; console.log(`  ✓ ${name}`); };
@@ -64,6 +64,20 @@ await check('an indoor line keeps to indoor products when there are any; an outd
   assert.equal(keepIndoor(sofas, 'Terrace sofa, 2 seats', words).length, 2);
   assert.equal(keepIndoor([sofas[0]], '2-Seat Sofa', words).length, 1);
   assert.equal(lineIsOutdoor('Pool deck lounger'), true);
+});
+
+await check('a ready set for a line that lists its parts, the single piece for one that does not', () => {
+  const list = [
+    { model: 'NOVA O Corner Desk L-Shape', description: 'Basic L-shaped corner desk.' },
+    { model: 'NOVA O L-Desk Set', description: 'Ready set: 1 × NOVA O desk, 1 × side return, 1 × pedestal, 1 × power block.', item_seats: 1 },
+    { model: 'NOVA U Bench Set for 4', description: 'Ready set: 1 × bench, 4 × pedestals.', item_seats: 4 },
+  ];
+  const models = (l) => l.map((p) => p.model);
+  assert.deepEqual(models(setsForLine(list, 'L-shaped desk 1600x1600')), ['NOVA O Corner Desk L-Shape']);
+  assert.deepEqual(models(setsForLine(list, 'L-shaped desk with mobile pedestal and power module', { seats: 1 })), ['NOVA O L-Desk Set']);
+  // no set for that head count: everything stays
+  assert.equal(setsForLine(list.slice(2), 'Workstation cluster of 6 with pedestals', { seats: 6 }).length, 1);
+  assert.equal(setsForLine([list[0]], 'with pedestal').length, 1);
 });
 
 console.log(`\n${n} item-matching checks passed`);

@@ -161,11 +161,12 @@ const RULES = [
   ['bed', /\b(?:beds?|bed frames?|bed bases?|divan beds?)\b/, true],
 
   // soft seating
-  ['l-sofa', /\b(?:l[- ]?shaped? sofas?|corner sofas?|sectional(?: sofas?)?|chaise sofas?|corner (?:units?|modules?) sofas?)\b/],
+  ['l-sofa', /\b(?:l[- ]?shaped? sofas?|corner sofas?|sectional(?: sofas?)?|chaise sofas?|corner (?:units?|modules?) sofas?|corner (?:seating )?systems?)\b/],
   ['sofa', new RegExp(`\\b(?:sofa beds?|${NUM}(?:\\.5)?[- ]?(?:seater|seat) (?:sofas?|lounges?|settees?)|(?:una|dos|tres|doble|triple) plazas?|high[- ]back sofas?|lounge sofas?|modular sofas?|love ?seats?)\\b`)],
   ['sofa', /\b(?:sofas?|settees?|couch(?:es)?|divani?|canap[eé]s?|kanepe|sof[aá]s?)\b/, true],
   ['pouf', /\b(?:poufs?|pouffes?|puffs?|ottomans?|foot ?stools?|bean ?bags?)\b/],
-  ['armchair', new RegExp(`\\b(?:arm ?chairs?|lounge (?:chairs?|seats?|armchairs?)|easy chairs?|club chairs?|tub chairs?|wing ?(?:back )?chairs?|accent chairs?|bergere|berjer|fauteuils?|poltron(?:a|e|cina|cine)|sill[oó]n(?:es)?|butacas?|(?:1|one|single)[- ]?seater|lounges?(?! (?:tables?|sofas?|areas?|benches?|seating|furniture|systems?|stools?|spaces?)))\\b`)],
+  ['armchair', new RegExp(`\\b(?:arm ?chairs?|lounge (?:chairs?|seats?|armchairs?)|easy chairs?|club chairs?|tub chairs?|wing ?(?:back )?chairs?|accent chairs?|bergere|berjer|fauteuils?|poltron(?:a|e|cina|cine)|sill[oó]n(?:es)?|butacas?|(?:1|one|single)[- ]?seater|single sofas?)\\b`)],
+  ['armchair', /\b(?:lounges?(?! (?:tables?|sofas?|areas?|benches?|seating|furniture|systems?|stools?|spaces?|chairs?|seats?|armchairs?)))\b/, true],
 
   // chairs, stools, benches
   ['auditorium-seat', /\b(?:auditorium(?: seats?| seating| chairs?)?|theat(?:er|re) (?:seats?|seating|chairs?)|cinema seats?|tip[- ]up seats?|lecture hall seating)\b/],
@@ -186,7 +187,7 @@ const RULES = [
   ['dining-table', /\b(?:(?:dinn?ing|caf[eé]|bistro|restaurant|canteen|cafeteria|picnic|kitchen) tables?)\b/],
   ['coffee-table', /\b(?:(?:coffee|center|centre|cocktail|low|lounge|tea) tables?|sehpa)\b/],
   ['side-table', /\b(?:(?:side|end|occasional|lamp|accent|nesting|casual) tables?|mesas? auxiliar(?:es)?)\b/],
-  ['bar-table', /\b(?:(?:bar|high|standing|poseur|counter|bar[- ]height|stand[- ]up) tables?)\b/],
+  ['bar-table', /\b(?:(?:bar|high|standing|poseur|counter|bar[- ]height|stand[- ]up) tables?|high desks?)\b/],
   ['console-table', /\b(?:console(?: tables?)?)\b/],
   ['desk', /\b(?:(?:workstation|writing|study|computer|office|executive|manager|student|school|height[- ]adjustable|sit[- ]stand|single|work|secretary|presentation|training) desks?|writing tables?|work tables?|student tables?|manager tables?|computer tables?|executive tables?|height[- ]adjustable tables?)\b/],
   ['desk', /\b(?:desks?|escritorios?|scrivanie?)\b/, true],
@@ -213,6 +214,7 @@ const REFINES = {
   desk: ['desk', 'l-desk', 'desk-return', 'workstation', 'reception-desk'],
   bed: ['single-bed', 'double-bed', 'bunk-bed'],
   sofa: ['sofa', 'l-sofa'],
+  armchair: ['armchair', 'sofa', 'l-sofa'],
   cabinet: ['cabinet', 'pedestal', 'filing', 'credenza', 'shelving', 'locker', 'wardrobe', 'dresser', 'tv-unit', 'bedside-table'],
   storage: ['cabinet', 'pedestal', 'filing', 'credenza', 'shelving', 'locker', 'wardrobe', 'dresser', 'tv-unit'],
 };
@@ -408,7 +410,10 @@ export function classifyProductItem(p = {}) {
   let pick = hits[0];
   // the model name corrects the catalogue's category within one group ("Rego Lounge Pouf" under Armchairs)
   const model = hits.find((h) => h.field === 'model');
-  if (pick.field === 'lead' && model && !model.bare && model.type !== pick.type && groupOf(model.type) === groupOf(pick.type)) pick = model;
+  if (pick.field === 'lead' && model && model.type !== pick.type && groupOf(model.type) === groupOf(pick.type)) {
+    // an exact model word wins; a bare one only when it names another kind ("Noda Sofa" under Armchairs)
+    if (!model.bare || !(REFINES[model.type] || []).includes(pick.type)) pick = model;
+  }
   // a bare category the model name and the sub-category both contradict ("Laptop cushion" under Contract tables)
   const sub = hits.find((h) => h.field === 'sub');
   if (pick.field === 'lead' && pick.bare && model && sub && !model.bare && model.type === sub.type && groupOf(model.type) !== groupOf(pick.type)) pick = model;
@@ -420,6 +425,9 @@ export function classifyProductItem(p = {}) {
       || hits.find((h) => h !== pick && h.bare && h.type !== pick.type && allowed.includes(h.type));
     if (refined) pick = refined;
   }
+  const STRONG = ['booth', 'partition', 'lamp', 'av', 'kitchen', 'whiteboard'];
+  const bodyHit = hits.find((h) => h.field === 'body');
+  if (pick.bare && bodyHit && !bodyHit.bare && STRONG.includes(bodyHit.type)) pick = bodyHit;
   let itemType = pick.type;
   const words = normItemText([lead, p.model, p.sub_category ?? p.subCategory, p.family, body].filter(Boolean).join(' . '));
   if (pick.bare && itemType === 'chair' && TASK_HINTS.test(words) && !NOT_TASK.test(words)) itemType = 'task-chair';

@@ -29,6 +29,15 @@ await check('the model name corrects the catalogue label within one group', () =
   assert.equal(product('Rego Lounge Pouf #20276980', { sub_category: 'Lounges', description: 'Armchairs. Meet Rego Lounge.' }).itemType, 'pouf');
   assert.equal(product('Round Multipurpose Meeting Table #20772949', { sub_category: 'Meeting Tables', description: 'Desks. Modern offices.' }).itemType, 'meeting-table');
 });
+await check('a bare word in the name corrects the catalogue only when it names another kind', () => {
+  assert.equal(product('Noda Sofa #20276930', { sub_category: 'Sofas', description: 'Armchairs. Meet the modular sofa family Noda.' }).itemType, 'sofa');
+  assert.equal(product('Zinta Lounge #1252951', { sub_category: 'Sofas', description: 'Sofas. Zinta is a modular sofa system.' }).itemType, 'sofa');
+  assert.equal(product('Luna Single Sofa', { sub_category: 'Sofas' }).itemType, 'armchair');
+  assert.equal(product('Organix Corner System #20304844', { description: 'Sofas. Organix corner system.' }).itemType, 'l-sofa');
+  assert.equal(product('Verb High Desk').itemType, 'bar-table');
+  // a booth filed under sofas is a booth
+  assert.equal(product('SP B64', { sub_category: 'Sofa', description: '– Session Booth is a very configurable and stylish meeting pod, with power and lighting' }).itemType, 'booth');
+});
 await check('several people at L-shaped desks are a workstation', () => {
   const r = product('Cluster of 4 L-Shape Desk + Shape White Leg', { sub_category: 'Workstation' });
   assert.equal(r.itemType, 'workstation');
