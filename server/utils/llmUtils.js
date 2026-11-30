@@ -167,13 +167,21 @@ export function claudeSettings() {
     return { apiKey, model: isClaudeModel(ctx.anthropicModel) ? String(ctx.anthropicModel).trim() : DEFAULT_CLAUDE_MODEL };
 }
 
-/** Output room per pipeline: tables and plans are long answers. */
-const CLAUDE_MAX_TOKENS = { pdf_boq: 16000, plan_vision: 16000, tender_map: 12000 };
+/** Output room per pipeline: tables and plans are long answers (streamed, so a long answer is allowed). */
+const CLAUDE_MAX_TOKENS = { pdf_boq: 32000, plan_vision: 32000, tender_map: 12000 };
 
-/** Time for one call: the pipeline's limit (at least 30 s), within the hosted function's minute and the caller's budget. */
+/** Pipelines whose answer is streamed: at the time limit the lines written so far are kept. */
+const CLAUDE_STREAMED = new Set(['pdf_boq', 'plan_vision']);
+
+/**
+ * Time for one call. The hosted function may run 300 s (api/index.js): a plan or table read
+ * gets up to 240 s of it, as Claude writes a long answer more slowly than Gemini Flash; a short
+ * call gets its pipeline's limit, at least 30 s and at most a minute. The caller's budget wins.
+ */
 export function claudeTimeoutMs(pipeline, budgetMs = Infinity) {
-    const base = Math.max(PIPELINE_TIMEOUT_MS[pipeline] || 30000, 30000);
-    const hosted = process.env.VERCEL === '1' ? 55000 : Infinity;
+    const long = CLAUDE_STREAMED.has(pipeline);
+    const base = long ? 240000 : Math.max(PIPELINE_TIMEOUT_MS[pipeline] || 30000, 30000);
+    const hosted = process.env.VERCEL === '1' ? (long ? 240000 : 60000) : Infinity;
     return Math.max(5000, Math.min(base, hosted, budgetMs));
 }
 
@@ -187,8 +195,10 @@ async function claudeCall(cfg, systemPrompt, userPrompt, { assets = [], pipeline
         assets,
         maxTokens: CLAUDE_MAX_TOKENS[pipeline] || 8192,
         timeoutMs: claudeTimeoutMs(pipeline, budgetMs),
+        stream: CLAUDE_STREAMED.has(pipeline),
     });
-    console.log(`  🟠 [Claude:${pipeline}] "${out.model}" answered in ${Date.now() - t0}ms (${out.usage?.input_tokens ?? '?'} in, ${out.usage?.output_tokens ?? '?'} out${out.stopReason === 'max_tokens' ? ', cut at the output limit' : ''}).`);
+    const why = out.partial ? ', cut at the time limit: the lines written so far are kept' : out.stopReason === 'max_tokens' ? ', cut at the output limit' : '';
+    console.log(`  🟠 [Claude:${pipeline}] "${out.model}" answered in ${Date.now() - t0}ms (${out.usage?.input_tokens ?? '?'} in, ${out.usage?.output_tokens ?? '?'} out${why}).`);
     return out;
 }
 
@@ -1520,7 +1530,8 @@ export async function callUniversalMultimodalAI(systemPrompt, userPrompt, assets
     if (claude) {
         const hasPdf = Array.isArray(assets) && assets.some((a) => /pdf/i.test(String(a?.mimeType || '')));
         const claudePipeline = pipeline || (hasPdf ? 'pdf_boq' : 'matching');
-        const budgetMs = process.env.VERCEL === '1' && claudePipeline === 'pdf_boq' ? Number(process.env.PDF_BOQ_BUDGET_MS || 50000) : Infinity;
+        // a table read leaves the rest of the extraction its share of the hosted function's 300 s
+        const budgetMs = process.env.VERCEL === '1' && claudePipeline === 'pdf_boq' ? Number(process.env.CLAUDE_PDF_BOQ_BUDGET_MS || 150000) : Infinity;
         const out = await claudeCall(claude, systemPrompt, userPrompt, { assets, pipeline: claudePipeline, budgetMs });
         return safeParseJSON(out.text);
     }
@@ -1816,11 +1827,11 @@ export async function analyzePlan(filesData, options = {}) {
 
         if (provider === 'anthropic') {
             if (!claude) throw new Error('Claude API key is not configured. Open Settings → AI Configuration to add your key.');
-            // The hosted function has about a minute in all: Claude gets what the download and
-            // the sheet survey left of it.
+            // The hosted function may run 300 s (api/index.js): Claude gets what the download and
+            // the sheet survey left of it, up to 240 s, keeping 20 s for the work after it.
             const budgetMs = onServerless
-                ? Math.max(20000, Math.min(50000, 54000 - (Date.now() - startedAt)))
-                : (PIPELINE_TIMEOUT_MS.plan_vision || 95000);
+                ? Math.max(20000, Math.min(240000, 280000 - (Date.now() - startedAt)))
+                : 240000;
             console.log(`  📍 [Plan Analyzer] Reading ${activeAssets.length} sheet(s) with Claude: ${claude.model}`);
             const out = await claudeCall(claude, null, promptText, { assets: activeAssets, pipeline: 'plan_vision', budgetMs });
             planTokens = { prompt: out.usage?.input_tokens ?? null, output: out.usage?.output_tokens ?? null, thinking: 0 };
@@ -1835,6 +1846,9 @@ export async function analyzePlan(filesData, options = {}) {
             }
             if (readAs !== 'object') {
                 console.log(`  🧩 [Plan Analyzer] Claude answered as "${readAs}", not as the object asked for; read ${claudeParsed.items.length} lines from it.`);
+            }
+            if (out.partial) {
+                claudeParsed.planSummary = `${claudeParsed.planSummary ? `${claudeParsed.planSummary} ` : ''}Claude ran out of time: the ${claudeParsed.items.length} lines it had written are kept; the rest of the sheet may be missing.`;
             }
             parsed = claudeParsed;
             actualModelUsed = out.model;

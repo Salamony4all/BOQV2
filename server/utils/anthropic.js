@@ -41,15 +41,67 @@ export function claudeRequest({ model, system, user, assets = [], maxTokens = 81
     };
 }
 
+/** An error from Claude's own message and HTTP status. */
+function claudeHttpError(status, data, statusText) {
+    const err = new Error(`Claude (${status}): ${data?.error?.message || statusText || 'request failed'}`);
+    err.status = status;
+    err.claudeError = data?.error?.type || null;
+    // a refused key, an empty credit balance or a bad request does not clear by asking again
+    err.noRetry = [400, 401, 403, 404, 413].includes(status);
+    return err;
+}
+
 /**
- * One call to Claude. Resolves { text, model, stopReason, usage }. Errors carry Claude's own
- * message and HTTP status (an empty credit balance, a refused key, an overloaded model).
+ * Reads a streamed answer (server-sent events). `out` is filled as the text arrives, so what
+ * came before a time limit is kept when the stream is cut.
  */
-export async function callClaude({ apiKey, model, system, user, assets = [], maxTokens = 8192, timeoutMs = 60000, json = true, fetchImpl = globalThis.fetch }) {
+async function readClaudeStream(res, out) {
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const handle = (raw) => {
+        const data = raw.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('');
+        if (!data) return;
+        let ev;
+        try { ev = JSON.parse(data); } catch { return; }
+        if (ev.type === 'message_start') {
+            out.model = ev.message?.model || out.model;
+            out.usage = { ...(ev.message?.usage || {}) };
+        } else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') {
+            out.text += ev.delta.text || '';
+        } else if (ev.type === 'message_delta') {
+            out.stopReason = ev.delta?.stop_reason || out.stopReason;
+            if (ev.usage) out.usage = { ...(out.usage || {}), ...ev.usage };
+        } else if (ev.type === 'error') {
+            const err = claudeHttpError(ev.error?.type === 'overloaded_error' ? 529 : 500, ev, 'stream error');
+            err.noRetry = false;
+            throw err;
+        }
+    };
+    for await (const chunk of res.body) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let cut;
+        while ((cut = buffer.indexOf('\n\n')) >= 0) {
+            handle(buffer.slice(0, cut));
+            buffer = buffer.slice(cut + 2);
+        }
+    }
+    if (buffer.trim()) handle(buffer);
+}
+
+/**
+ * One call to Claude. Resolves { text, model, stopReason, usage, partial }. Errors carry Claude's
+ * own message and HTTP status (an empty credit balance, a refused key, an overloaded model).
+ *
+ * `stream`: the answer is read as it is written. When the time limit comes first, what was
+ * written so far is returned (partial: true, stopReason 'time_limit') instead of nothing: a
+ * long plan or table read keeps the lines it had.
+ */
+export async function callClaude({ apiKey, model, system, user, assets = [], maxTokens = 8192, timeoutMs = 60000, json = true, stream = false, fetchImpl = globalThis.fetch }) {
     if (!apiKey) throw new Error('Claude API key is not configured. Open Settings → AI Configuration to add your key.');
-    const body = claudeRequest({ model, system, user, assets, maxTokens, json });
+    const body = { ...claudeRequest({ model, system, user, assets, maxTokens, json }), ...(stream ? { stream: true } : {}) };
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), timeoutMs);
+    const out = { text: '', model: body.model, stopReason: null, usage: null, partial: false };
     try {
         const res = await fetchImpl(`${ANTHROPIC_API}/messages`, {
             method: 'POST',
@@ -57,19 +109,17 @@ export async function callClaude({ apiKey, model, system, user, assets = [], max
             body: JSON.stringify(body),
             signal: ac.signal,
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-            const err = new Error(`Claude (${res.status}): ${data?.error?.message || res.statusText || 'request failed'}`);
-            err.status = res.status;
-            err.claudeError = data?.error?.type || null;
-            // a refused key, an empty credit balance or a bad request does not clear by asking again
-            err.noRetry = [400, 401, 403, 404, 413].includes(res.status);
-            throw err;
+        if (!res.ok) throw claudeHttpError(res.status, await res.json().catch(() => ({})), res.statusText);
+        if (stream && res.body && /event-stream/i.test(res.headers?.get?.('content-type') || '')) {
+            await readClaudeStream(res, out);
+            return out;
         }
+        const data = await res.json().catch(() => ({}));
         const text = (Array.isArray(data.content) ? data.content : []).filter((b) => b?.type === 'text').map((b) => b.text).join('');
-        return { text, model: data.model || body.model, stopReason: data.stop_reason || null, usage: data.usage || null };
+        return { text, model: data.model || body.model, stopReason: data.stop_reason || null, usage: data.usage || null, partial: false };
     } catch (e) {
         if (ac.signal.aborted) {
+            if (stream && out.text.trim()) return { ...out, partial: true, stopReason: 'time_limit' };
             const err = new Error(`Claude did not answer within ${Math.round(timeoutMs / 1000)} s`);
             err.timedOut = true;
             err.noRetry = true; // another try would not fit in the time left

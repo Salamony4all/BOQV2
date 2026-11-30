@@ -2,7 +2,8 @@
 // No network: fetch is replaced by a fake that answers like Anthropic's Messages API.
 import assert from 'node:assert/strict';
 import { callClaude, claudeContent, claudeRequest, listClaudeModels, DEFAULT_CLAUDE_MODEL } from '../server/utils/anthropic.js';
-import { aiKeyStorage, callGoogle, callUniversalMultimodalAI, claudeSettings, analyzePlan } from '../server/utils/llmUtils.js';
+import { aiKeyStorage, callGoogle, callUniversalMultimodalAI, claudeSettings, analyzePlan, safeParseJSON } from '../server/utils/llmUtils.js';
+import { coercePlanAnswer } from '../server/utils/planAnswer.js';
 import { usesOwnKey } from '../server/authGuard.js';
 import { renderScale } from '../server/utils/planPreprocessor.js';
 
@@ -71,6 +72,59 @@ await check('a refused key or an empty credit balance is not asked again; a slow
     await assert.rejects(callClaude({ apiKey: '', user: 'x' }), /not configured/);
 });
 
+const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+const enc = new TextEncoder();
+
+await check('a streamed answer is read as it is written', async () => {
+    const body = sse([
+        { type: 'message_start', message: { model: 'claude-sonnet-5-5', usage: { input_tokens: 1200 } } },
+        { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+        { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '{"items":[{"description":' } },
+        { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '"Chair","qty":4}]}' } },
+        { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 20 } },
+        { type: 'message_stop' },
+    ]);
+    // delivered in uneven pieces, an event split across two of them
+    const pieces = [body.slice(0, 37), body.slice(37, 300), body.slice(300)];
+    const fetchImpl = async () => new Response(new ReadableStream({ start(c) { for (const p of pieces) c.enqueue(enc.encode(p)); c.close(); } }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    const out = await callClaude({ apiKey: 'k', user: 'x', stream: true, fetchImpl });
+    assert.equal(out.text, '{"items":[{"description":"Chair","qty":4}]}');
+    assert.equal(out.stopReason, 'end_turn');
+    assert.equal(out.partial, false);
+    assert.deepEqual(out.usage, { input_tokens: 1200, output_tokens: 20 });
+});
+
+await check('at the time limit a streamed answer keeps what was written', async () => {
+    const first = sse([
+        { type: 'message_start', message: { model: 'claude-sonnet-5-5', usage: { input_tokens: 5 } } },
+        { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '{"items":[{"description":"Desk","qty":2},{"descr' } },
+    ]);
+    const fetchImpl = async (url, init) => new Response(new ReadableStream({
+        start(c) {
+            c.enqueue(enc.encode(first));
+            init.signal.addEventListener('abort', () => c.error(new Error('aborted')));
+        },
+    }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    const out = await callClaude({ apiKey: 'k', user: 'x', stream: true, timeoutMs: 40, fetchImpl });
+    assert.equal(out.partial, true);
+    assert.equal(out.stopReason, 'time_limit');
+    assert.match(out.text, /"Desk"/);
+    // nothing written before the limit: an error, as before
+    const silent = async (url, init) => new Response(new ReadableStream({ start(c) { init.signal.addEventListener('abort', () => c.error(new Error('aborted'))); } }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    await assert.rejects(callClaude({ apiKey: 'k', user: 'x', stream: true, timeoutMs: 40, fetchImpl: silent }), (e) => e.timedOut === true);
+    // an error sent in the stream (an overloaded model) is thrown, and may be asked again
+    const overloaded = async () => new Response(sse([{ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }]), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    await assert.rejects(callClaude({ apiKey: 'k', user: 'x', stream: true, fetchImpl: overloaded }), (e) => /Overloaded/.test(e.message) && e.noRetry === false);
+});
+
+await check('a plan answer cut at the time limit still gives the lines written before it', async () => {
+    const cut = '{"zones":[],"items":[{"location":"Office","description":"Task chair","qty":6,"unit":"Nos","scope":"Furniture"},{"location":"Office","description":"Desk","qty":6,"unit":"Nos","scope":"Furniture"},{"location":"Meeting","descr';
+    let first = null;
+    try { first = safeParseJSON(cut); } catch { /* read line by line */ }
+    const { answer } = coercePlanAnswer(first, cut);
+    assert.deepEqual(answer.items.map((i) => i.description), ['Task chair', 'Desk']);
+});
+
 await check('the key check lists the Claude models the key may use', async () => {
     const calls = [];
     const fetchImpl = async (url, init) => {
@@ -118,7 +172,8 @@ try {
         const out = await aiKeyStorage.run({ aiProvider: 'anthropic', anthropicApiKey: 'sk-ant-test' }, () =>
             callUniversalMultimodalAI('Extract the BOQ table.', 'All rows', [{ base64Data: 'JVBERi0x', mimeType: 'application/pdf' }], 'gemini-2.5-flash', true));
         assert.deepEqual(out, { rows: [{ description: 'Chair', qty: 2 }] });
-        assert.equal(calls[0].body.max_tokens, 16000);
+        assert.equal(calls[0].body.max_tokens, 32000);
+        assert.equal(calls[0].body.stream, true); // long reads are streamed
         assert.equal(calls[0].body.messages[0].content[0].type, 'document');
     });
 
