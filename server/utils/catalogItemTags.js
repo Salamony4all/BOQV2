@@ -81,6 +81,9 @@ export function keepIndoor(list = [], lineText = '', wordsOf = (p) => p) {
 const READY_SET = /^\s*ready set:/i;
 const SET_PARTS = /\b(?:pedestals?|drawer units?|power|electrification|sockets?|cable|screens?|dividers?|modesty)\b/i;
 
+/** True when a line lists the parts a ready set carries (pedestals, screens, power). */
+export const lineListsSetParts = (text = '') => SET_PARTS.test(String(text));
+
 /**
  * Ready sets (a desk with its pedestal and power, a bench with its screens) for a line that
  * lists those parts, the single piece for one that does not: a drawing that counts its

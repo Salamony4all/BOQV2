@@ -20,7 +20,7 @@ import { classifyFurnishingCategory } from './veCategoryPriority.js';
 import { callUniversalMultimodalAI, GOOGLE_MODEL } from './llmUtils.js';
 import { getEmbedding } from '../embeddingService.js';
 import { itemTypeLabel } from './itemTypes.js';
-import { closestNote, keepIndoor, lineItemOf, missingNote, setsForLine } from './catalogItemTags.js';
+import { closestNote, keepIndoor, lineItemOf, lineListsSetParts, missingNote, setsForLine } from './catalogItemTags.js';
 
 const BATCH_RERANK_SYSTEM = `You are an Elite Commercial FF&E & Value Engineering Selector.
 For each BOQ item and budget tier ("budgetary", "mid", "high"), choose the SINGLE best matching candidate index from that tier's provided CANDIDATES array.
@@ -192,6 +192,7 @@ export async function matchMultiBudgetBatch({
         topK: 6,
         apiKey,
         itemType: lineItem.itemType,
+        withSets: lineListsSetParts(rawDesc),
       });
       if (candidates.length > 0) {
         // the drawn shape and seat count first (a round table for a round line, a 3-seater for 3 seats)

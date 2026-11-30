@@ -485,6 +485,52 @@ export async function searchFitoutHybrid({ queryText = '', queryEmbedding = null
 // Contract Furniture Hybrid Search (Strict Tier Isolation + Honest Vector Scoring)
 // ──────────────────────────────────────────────────────────────────────────────
 
+/**
+ * The ready sets (item_tag_source 'set') of the given item kinds in a budget tier, in the shape
+ * match_products_hybrid returns its rows.
+ */
+export async function searchReadySets({ client = null, tier = null, itemKinds = [], brandSlugs = null } = {}) {
+  const db = client || supabaseAdmin || supabase;
+  if (!db || !Array.isArray(itemKinds) || itemKinds.length === 0) return [];
+  let q = db
+    .from('catalog_products')
+    .select('id, model, family, main_category, sub_category, archetype, description, dimensions_mm, price, currency, price_source, image_url, official_url, verified, item_type, item_shape, item_seats, catalog_brands!inner(name, slug, budget_tier, logo_url, status)')
+    .eq('item_tag_source', 'set')
+    .in('item_type', itemKinds)
+    .eq('catalog_brands.status', 'verified')
+    .limit(20);
+  if (tier) q = q.eq('catalog_brands.budget_tier', tier);
+  if (Array.isArray(brandSlugs) && brandSlugs.length) q = q.in('catalog_brands.slug', brandSlugs);
+  const { data, error } = await q;
+  if (error || !Array.isArray(data)) return [];
+  return data.map((r) => ({
+    product_id: r.id,
+    brand_name: r.catalog_brands?.name || '',
+    brand_slug: r.catalog_brands?.slug || '',
+    brand_tier: r.catalog_brands?.budget_tier || tier,
+    brand_logo: r.catalog_brands?.logo_url || '',
+    model: r.model,
+    family: r.family,
+    main_category: r.main_category,
+    sub_category: r.sub_category,
+    archetype: r.archetype,
+    description: r.description,
+    dimensions_mm: r.dimensions_mm,
+    price: r.price,
+    currency: r.currency,
+    price_source: r.price_source,
+    image_url: r.image_url,
+    official_url: r.official_url,
+    verified: r.verified,
+    item_type: r.item_type,
+    item_shape: r.item_shape,
+    item_seats: r.item_seats,
+    cosine_sim: 0,
+    fts_rank: 0,
+    hybrid_score: 0.5,
+  }));
+}
+
 export async function searchProductsHybrid({
   queryText = '',
   queryEmbedding = null,
@@ -495,6 +541,7 @@ export async function searchProductsHybrid({
   topK = 8,
   apiKey = null,
   itemType = null,
+  withSets = false,
 } = {}) {
   const normTier = tier ? normalizeBudgetTier(tier) : null;
   const brandSlugs = Array.isArray(brandNames) && brandNames.length > 0
@@ -531,6 +578,15 @@ export async function searchProductsHybrid({
         const found = await searchByItem(itemType, (kinds) => rpc(kinds, null));
         merged = found.rows;
         itemFit = found.fit;
+        // a line listing pedestals, screens or power also sees the tier's ready sets of its item,
+        // which a text search of a long line can rank out of the first few
+        if (withSets) {
+          const kinds = itemTypeSearch(itemType).exact;
+          const sets = await searchReadySets({ client, tier: normTier, itemKinds: kinds, brandSlugs }).catch(() => []);
+          const seen = new Set(merged.map((r) => r.product_id));
+          const added = sets.filter((r) => !seen.has(r.product_id)).map((r) => ({ ...r, setFit: 'exact' }));
+          if (added.length) merged = [...added, ...merged];
+        }
         if (merged.length === 0) return [];
       } else {
         merged = await rpc(null, archetype).catch(() => []);
@@ -560,7 +616,7 @@ export async function searchProductsHybrid({
           currency: Number(r.price) > 0 ? (r.currency || 'USD') : 'OMR',
           priceSource: Number(r.price) > 0 ? (r.price_source || 'scraped_retail') : 'category_benchmark',
           tierFallback: false,
-          itemFit,
+          itemFit: r.setFit || itemFit,
         }));
       }
     } catch { /* fallback below */ }
