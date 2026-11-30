@@ -5781,11 +5781,11 @@ app.post('/api/ve-match-auto', async (req, res) => {
             subCategory: liveMerged.subCategory,
             description: liveMerged.description,
             finishes: resolveItemFinishes({
-              brand: canonicalExactBrand,
-              model: exactMatchHit.product.model,
+              brand: canonicalBrand,
+              model: best.model,
               description: liveMerged.description || enrichedDesc,
               category: liveMerged.mainCategory,
-              finishes: exactMatchHit.product.finishes
+              finishes: best.finishes
             })
           },
           alternatives,
