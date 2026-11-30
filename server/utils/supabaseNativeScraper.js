@@ -23,6 +23,7 @@ import { fetchProductFacts } from './jsonldVerifier.js';
 import { isNonProductCatalogRow, normalizeProductImageUrl } from './catalogHygiene.js';
 import { classifyFurnishingCategory } from './veCategoryPriority.js';
 import { getBatchEmbeddings } from '../embeddingService.js';
+import { retagCatalogProducts } from './catalogItemTags.js';
 
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
 
@@ -416,6 +417,10 @@ export async function runSupabaseScrapeJob({
                 .upsert(slice, { onConflict: 'brand_id,model_normalized' });
             }
             v2SyncedCount = v2Rows.length;
+
+            // tag new and changed products by item (task chair, double bed ...) so matching can filter by it
+            await retagCatalogProducts(supabaseAdmin, { brandId: catalogBrandId })
+              .catch((e) => console.warn(`⚠️ [Supabase-Native] item tags for "${name}" not refreshed:`, e.message));
 
             // Backfill missing canonical 768-d embeddings for up to 100 newly harvested products
             const { data: unembedded } = await supabaseAdmin

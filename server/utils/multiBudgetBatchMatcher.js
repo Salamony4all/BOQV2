@@ -19,14 +19,18 @@ import { detectCustomFabrication } from './customFabricationDetector.js';
 import { classifyFurnishingCategory } from './veCategoryPriority.js';
 import { callUniversalMultimodalAI, GOOGLE_MODEL } from './llmUtils.js';
 import { getEmbedding } from '../embeddingService.js';
+import { itemTypeLabel } from './itemTypes.js';
+import { closestNote, lineItemOf, missingNote } from './catalogItemTags.js';
 
 const BATCH_RERANK_SYSTEM = `You are an Elite Commercial FF&E & Value Engineering Selector.
 For each BOQ item and budget tier ("budgetary", "mid", "high"), choose the SINGLE best matching candidate index from that tier's provided CANDIDATES array.
 Rules:
 1. STRICT CANDIDATE GROUNDING: You MUST ONLY pick from the provided candidate list indices (0..K-1) for that tier. NEVER invent models or swap brands.
-2. ARCHETYPE LOCK: Chair must match Chair (Task Swivel != Cantilever != Bar Stool); Table != Sofa; Storage != Partition.
-3. MULTI-TIER DIFFERENTIATION: Ensure higher tiers pick genuinely higher-grade candidates when multiple options exist.
-4. Return ONLY valid JSON:
+2. ITEM LOCK: each BOQ item names its kind ("item") and each candidate its own ("item"). Pick a candidate of the BOQ item's kind; the candidates were already narrowed to it.
+3. ARCHETYPE LOCK: Chair must match Chair (Task Swivel != Cantilever != Bar Stool); Table != Sofa; Storage != Partition.
+4. SHAPE AND SIZE: when the BOQ item gives a shape (round, oval, L ...) or a number of seats, prefer the candidate that has it.
+5. MULTI-TIER DIFFERENTIATION: Ensure higher tiers pick genuinely higher-grade candidates when multiple options exist.
+6. Return ONLY valid JSON:
 {
   "selections": [
     {
@@ -153,14 +157,23 @@ export async function matchMultiBudgetBatch({
     }
 
     // Standard / System Furniture: compute 1 shared canonical query embedding per row
+    // The line's item (drawn by Design & Build, or read from its words) narrows every search to that item
+    const lineItem = lineItemOf(row, rawDesc);
+    if (lineItem.notFurniture) {
+      for (const tier of activeTiers) {
+        results[rowId][tier] = { status: 'no_match', message: `Not loose furniture (${itemTypeLabel(lineItem.itemType)})` };
+      }
+      return;
+    }
     const archetype = classifyFurnishingCategory(rawDesc);
+    const cacheMode = `mb_furniture_v2:${lineItem.itemType || ''}`;
     const tierCandidates = {};
 
     await Promise.all(activeTiers.map(async (tier) => {
       const allowedBrands = Array.isArray(brandsByTier[tier]) && brandsByTier[tier].length > 0
         ? brandsByTier[tier]
         : null;
-      const hash = buildSpecHash({ description: rawDesc, mode: 'mb_furniture', tier, brands: allowedBrands || [] });
+      const hash = buildSpecHash({ description: rawDesc, mode: cacheMode, tier, brands: allowedBrands || [] });
       const cached = await getMatchCache(hash);
       if (cached?.product) {
         results[rowId][tier] = cached;
@@ -177,16 +190,26 @@ export async function matchMultiBudgetBatch({
         allowTierFallback,
         topK: 6,
         apiKey,
+        itemType: lineItem.itemType,
       });
       if (candidates.length > 0) {
-        tierCandidates[tier] = candidates;
+        // the drawn shape and seat count first (a round table for a round line, a 3-seater for 3 seats)
+        const fit = (c) => (lineItem.shape && c.item_shape === lineItem.shape ? 0.15 : 0)
+          + (lineItem.seats && Number(c.item_seats) === Number(lineItem.seats) ? 0.1 : 0);
+        tierCandidates[tier] = candidates
+          .map((c, k) => ({ c, k, score: Number(c.hybrid_score || 0) + fit(c) }))
+          .sort((a, b) => (b.score - a.score) || (a.k - b.k))
+          .map(({ c }) => c);
       } else {
-        results[rowId][tier] = { status: 'no_match', message: `No ${tier} catalog candidates matched` };
+        results[rowId][tier] = {
+          status: 'no_match',
+          message: lineItem.itemType ? missingNote(lineItem.itemType, tier) : `No ${tier} catalog candidates matched`,
+        };
       }
     }));
 
     if (Object.keys(tierCandidates).length > 0) {
-      furnitureNeedRerank.push({ rowId, description: rawDesc, archetype, tierCandidates, brandsByTier });
+      furnitureNeedRerank.push({ rowId, description: rawDesc, archetype, lineItem, cacheMode, tierCandidates, brandsByTier });
     }
   }));
 
@@ -199,6 +222,9 @@ export async function matchMultiBudgetBatch({
         rowId: entry.rowId,
         description: entry.description.slice(0, 320),
         archetype: entry.archetype,
+        item: itemTypeLabel(entry.lineItem.itemType) || undefined,
+        shape: entry.lineItem.shape || undefined,
+        seats: entry.lineItem.seats || undefined,
         tiers: Object.fromEntries(
           Object.entries(entry.tierCandidates).map(([t, list]) => [
             t,
@@ -206,6 +232,9 @@ export async function matchMultiBudgetBatch({
               idx,
               brand: c.brand_name,
               model: c.model,
+              item: itemTypeLabel(c.item_type) || undefined,
+              shape: c.item_shape || undefined,
+              seats: c.item_seats != null ? Number(c.item_seats) : undefined,
               subCat: c.sub_category || c.main_category,
               price: c.price,
               desc: String(c.description || '').slice(0, 140),
@@ -240,10 +269,13 @@ export async function matchMultiBudgetBatch({
             ? chosenByTier[tier].candidateIdx
             : 0;
           const c = list[pickedIdx];
+          const pickLogic = chosenByTier?.[tier]?.logic || `Hybrid retrieval score ${c.hybrid_score}`;
           const payload = {
             status: 'success',
             source: 'supabase-hybrid-batch',
             tierFallback: Boolean(c.tierFallback),
+            // exact: the line's own item; near: the closest item the tier has, said so in the logic
+            itemFit: c.itemFit || null,
             product: {
               // the brand database's own id, so other apps (Design & Build) can fetch its picture
               productId: c.product_id || null,
@@ -260,12 +292,15 @@ export async function matchMultiBudgetBatch({
               price: Number(c.price) || 0,
               currency: c.currency || 'OMR',
               priceSource: c.priceSource || 'category_benchmark',
-              logic: chosenByTier?.[tier]?.logic || `Hybrid retrieval score ${c.hybrid_score}`,
+              itemType: c.item_type || null,
+              itemShape: c.item_shape || null,
+              itemSeats: c.item_seats != null ? Number(c.item_seats) : null,
+              logic: c.itemFit === 'near' ? `${closestNote(entry.lineItem.itemType, tier)}. ${pickLogic}` : pickLogic,
             },
           };
           results[entry.rowId][tier] = payload;
           const allowedBrands = Array.isArray(entry.brandsByTier?.[tier]) ? entry.brandsByTier[tier] : [];
-          const hash = buildSpecHash({ description: entry.description, mode: 'mb_furniture', tier, brands: allowedBrands });
+          const hash = buildSpecHash({ description: entry.description, mode: entry.cacheMode, tier, brands: allowedBrands });
           await setMatchCache(hash, 'mb_furniture', tier, payload);
         }
       }

@@ -17,6 +17,8 @@ import { classifyFurnishingCategory } from '../utils/veCategoryPriority.js';
 import { computeParametricFabricationRate } from '../utils/customFabricationDetector.js';
 import { computeTokenOverlapDetail, cosineSimilarity, getEmbedding } from '../embeddingService.js';
 import { isBadOrPlaceholderImageUrl, resolveAndPersistMissingImage } from '../utils/catalogHygiene.js';
+import { itemTypeSearch } from '../utils/itemTypes.js';
+import { productItemOf, searchByItem } from '../utils/catalogItemTags.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -492,11 +494,14 @@ export async function searchProductsHybrid({
   allowTierFallback = false,
   topK = 8,
   apiKey = null,
+  itemType = null,
 } = {}) {
   const normTier = tier ? normalizeBudgetTier(tier) : null;
   const brandSlugs = Array.isArray(brandNames) && brandNames.length > 0
     ? brandNames.map(n => String(n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''))
     : null;
+  // A line whose item is known (task chair, double bed ...) only takes products of that item
+  const typed = itemTypeSearch(itemType).exact.length > 0;
 
   if (await hasNormalizedSchema()) {
     try {
@@ -505,27 +510,33 @@ export async function searchProductsHybrid({
       if (!qVec) {
         qVec = await getEmbedding(queryText, apiKey).catch(() => null);
       }
-      const { data, error } = await client.rpc('match_products_hybrid', {
-        query_embedding: qVec || null,
-        query_text: queryText,
-        filter_tier: normTier,
-        filter_archetype: archetype || null,
-        filter_brand_slugs: brandSlugs,
-        match_count: topK,
-      });
-      let merged = !error && Array.isArray(data) ? [...data] : [];
-
-      // If strict archetype yielded <2 hits, broaden to all archetypes inside the SAME strict budget tier
-      if (archetype && merged.length < 2) {
-        const { data: wideData, error: wideErr } = await client.rpc('match_products_hybrid', {
+      const rpc = async (kinds, arch) => {
+        const { data, error } = await client.rpc('match_products_hybrid', {
           query_embedding: qVec || null,
           query_text: queryText,
           filter_tier: normTier,
-          filter_archetype: null,
+          filter_archetype: arch || null,
           filter_brand_slugs: brandSlugs,
           match_count: topK,
+          ...(kinds ? { filter_item_types: kinds } : {}),
         });
-        if (!wideErr && Array.isArray(wideData) && wideData.length > 0) {
+        if (error) throw error;
+        return Array.isArray(data) ? data : [];
+      };
+
+      let merged = [];
+      let itemFit = null;
+      if (typed) {
+        // the item tag replaces the archetype guess: the line's own kind, else the closest kind, else nothing
+        const found = await searchByItem(itemType, (kinds) => rpc(kinds, null));
+        merged = found.rows;
+        itemFit = found.fit;
+        if (merged.length === 0) return [];
+      } else {
+        merged = await rpc(null, archetype).catch(() => []);
+        // If strict archetype yielded <2 hits, broaden to all archetypes inside the SAME strict budget tier
+        if (archetype && merged.length < 2) {
+          const wideData = await rpc(null, null).catch(() => []);
           const seenIds = new Set(merged.map(r => r.product_id));
           for (const row of wideData) {
             if (!seenIds.has(row.product_id)) {
@@ -545,8 +556,11 @@ export async function searchProductsHybrid({
         return merged.map(r => ({
           ...r,
           price: Number(r.price) > 0 ? Number(r.price) : resolveBenchmarkPriceOMR(r.archetype || archetype || 'desking', r.brand_tier || normTier || 'mid'),
+          // a benchmark price is in rials, whatever currency the product row carries
+          currency: Number(r.price) > 0 ? (r.currency || 'USD') : 'OMR',
           priceSource: Number(r.price) > 0 ? (r.price_source || 'scraped_retail') : 'category_benchmark',
           tierFallback: false,
+          itemFit,
         }));
       }
     } catch { /* fallback below */ }
@@ -576,44 +590,54 @@ export async function searchProductsHybrid({
     usedTierFallback = true;
   }
 
-  const scored = [];
-  for (const b of poolBrands) {
-    for (const p of b.products) {
-      if (!p || !p.model) continue;
-      const tok = computeTokenOverlapDetail(queryText, p);
-      if (tok.score <= 0.05) continue;
-      const vecSim = (queryEmbedding && Array.isArray(p._vector)) ? cosineSimilarity(queryEmbedding, p._vector) : null;
-      const verifiedBoost = p.verified ? 0.08 : 0;
-      const imageBoost = (p.imageUrl && !/img\.architonic\.com/i.test(p.imageUrl)) ? 0.06 : 0;
-      const finalScore = vecSim !== null
-        ? (0.60 * vecSim + 0.28 * tok.score + verifiedBoost + imageBoost * 0.5)
-        : (0.86 * tok.score + verifiedBoost + imageBoost);
+  const scoreProducts = (kinds) => {
+    const scored = [];
+    for (const b of poolBrands) {
+      for (const p of b.products) {
+        if (!p || !p.model) continue;
+        if (kinds && !kinds.includes(productItemOf(p).itemType)) continue;
+        const tok = computeTokenOverlapDetail(queryText, p);
+        if (tok.score <= 0.05) continue;
+        const vecSim = (queryEmbedding && Array.isArray(p._vector)) ? cosineSimilarity(queryEmbedding, p._vector) : null;
+        const verifiedBoost = p.verified ? 0.08 : 0;
+        const imageBoost = (p.imageUrl && !/img\.architonic\.com/i.test(p.imageUrl)) ? 0.06 : 0;
+        const finalScore = vecSim !== null
+          ? (0.60 * vecSim + 0.28 * tok.score + verifiedBoost + imageBoost * 0.5)
+          : (0.86 * tok.score + verifiedBoost + imageBoost);
 
-      const rawPrice = parseFloat(p.price) || 0;
-      scored.push({
-        brand_name: b.name,
-        brand_tier: normalizeBudgetTier(b.budgetTier || b.budget_tier),
-        brand_logo: b.logo || '',
-        model: p.model,
-        family: p.family || '',
-        main_category: p.mainCategory || p.category || '',
-        sub_category: p.subCategory || '',
-        archetype: effectiveArch,
-        description: p.description || '',
-        price: rawPrice > 0 ? rawPrice : resolveBenchmarkPriceOMR(effectiveArch, normTier || b.budgetTier || 'mid'),
-        currency: rawPrice > 0 ? (p.currency || 'USD') : 'OMR',
-        priceSource: rawPrice > 0 ? 'scraped_retail' : 'category_benchmark',
-        image_url: p.imageUrl || (p.images && p.images[0]) || '',
-        official_url: p.officialProductUrl || p.productUrl || p.websiteUrl || '',
-        verified: Boolean(p.verified),
-        hybrid_score: Number(finalScore.toFixed(4)),
-        tierFallback: usedTierFallback,
-      });
+        const rawPrice = parseFloat(p.price) || 0;
+        const tag = productItemOf(p);
+        scored.push({
+          brand_name: b.name,
+          brand_tier: normalizeBudgetTier(b.budgetTier || b.budget_tier),
+          brand_logo: b.logo || '',
+          model: p.model,
+          family: p.family || '',
+          main_category: p.mainCategory || p.category || '',
+          sub_category: p.subCategory || '',
+          archetype: effectiveArch,
+          description: p.description || '',
+          price: rawPrice > 0 ? rawPrice : resolveBenchmarkPriceOMR(effectiveArch, normTier || b.budgetTier || 'mid'),
+          currency: rawPrice > 0 ? (p.currency || 'USD') : 'OMR',
+          priceSource: rawPrice > 0 ? 'scraped_retail' : 'category_benchmark',
+          image_url: p.imageUrl || (p.images && p.images[0]) || '',
+          official_url: p.officialProductUrl || p.productUrl || p.websiteUrl || '',
+          verified: Boolean(p.verified),
+          hybrid_score: Number(finalScore.toFixed(4)),
+          tierFallback: usedTierFallback,
+          item_type: tag.itemType,
+          item_shape: tag.shape,
+          item_seats: tag.seats,
+        });
+      }
     }
-  }
+    scored.sort((a, b) => (b.hybrid_score - a.hybrid_score) || ((b.verified ? 1 : 0) - (a.verified ? 1 : 0)));
+    return scored.slice(0, topK);
+  };
 
-  scored.sort((a, b) => (b.hybrid_score - a.hybrid_score) || ((b.verified ? 1 : 0) - (a.verified ? 1 : 0)));
-  return scored.slice(0, topK);
+  if (!typed) return scoreProducts(null);
+  const found = await searchByItem(itemType, async (kinds) => scoreProducts(kinds));
+  return found.rows.map((r) => ({ ...r, itemFit: found.fit }));
 }
 
 // ──────────────────────────────────────────────────────────────────────────────

@@ -73,6 +73,8 @@ import { enrichBrandFromOfficialSite } from './utils/brandEnricher.js';
 import { enrichBrandFromArchitonic } from './utils/architonicAdapter.js';
 import { fetchProductFacts } from './utils/jsonldVerifier.js';
 import { VE_CATEGORY_CONFIG, classifyFurnishingCategory, isGenuineContractBrand, findBrandInCatalog, NON_BRAND_MODEL_WORDS, BRAND_ALIASES } from './utils/veCategoryPriority.js';
+import { itemTypeSearch } from './utils/itemTypes.js';
+import { closestNote, lineItemOf, productItemOf, productsForItem } from './utils/catalogItemTags.js';
 import { isBedSpecHeadline, expandNumberWords } from './utils/specArchetypes.js';
 import { getCanonicalBrandLogo, getCanonicalBrandWebsite, resolveBrandLogo, classifyContractCategory, CONTRACT_BRAND_LOGOS } from './utils/brandLogos.js';
 import { matchWorkstationSet } from './utils/workstationSetMatcher.js';
@@ -4088,7 +4090,13 @@ app.post('/api/ve-match', async (req, res) => {
     // Build catalog hint from local DB (cache-boost — no blocking)
     const allLocalBrands = await brandStorage.getAllBrands();
     const localBrand = allLocalBrands.find(b => b.name.toLowerCase().trim() === brand.toLowerCase().trim());
-    const modelList = localBrand?.products?.map(p => p.model).filter(Boolean) || [];
+    // Only the brand's products of the line's item (its task chairs for a task chair line). A brand
+    // with none of that item leaves the AI to name the brand's model, looked up on its site below.
+    const lineItem = lineItemOf(req.body, effectiveMatchDesc);
+    const itemPick = productsForItem(localBrand?.products || [], lineItem.itemType);
+    const brandProducts = itemPick.products;
+    const itemNote = itemPick.fit === 'near' ? { itemFit: 'near', matchNote: closestNote(lineItem.itemType) } : (itemPick.fit ? { itemFit: itemPick.fit } : {});
+    const modelList = brandProducts.map(p => p.model).filter(Boolean);
 
     let identityResult;
     let llmFallbackMode = false;
@@ -4106,7 +4114,7 @@ app.post('/api/ve-match', async (req, res) => {
     } catch (veErr) {
       llmFallbackMode = true;
       console.warn(`  ⚡ [VE Endpoint Fallback] LLM unavailable (${veErr.message?.slice(0, 80)}); resolving "${brand}" from local Supabase catalog.`);
-      identityResult = localBrand?.products?.length
+      identityResult = localBrand && brandProducts.length
         ? { status: 'success', brand: localBrand.name, model: effectiveMatchDesc, mainCategory: category || '' }
         : null;
     }
@@ -4127,19 +4135,19 @@ app.post('/api/ve-match', async (req, res) => {
     console.log(`  🎯 [VE Endpoint] Identified: ${identifiedBrand} → "${identifiedModel}"${llmFallbackMode ? ' (fallback)' : ''}`);
 
     // ── STAGE 2: LOCAL DB CACHE LOOKUP (Zero-Cost) ──────────────────────────
-    if (localBrand?.products?.length > 0) {
+    if (localBrand && brandProducts.length > 0) {
       console.log(`  🔍 [VE Stage 2] Searching for "${identifiedModel}" in local cache (Category Hint: ${identifiedCategory})...`);
 
-      let best = fuzzyFindModel(localBrand.products, identifiedModel, identifiedCategory);
+      let best = fuzzyFindModel(brandProducts, identifiedModel, identifiedCategory);
 
       // Semantic Embedding Matcher Fallback for missing/generic models
-      if (!best && localBrand.products.length > 0) {
+      if (!best && brandProducts.length > 0) {
         console.log(`  🧠 [VE Stage 2 Embeddings] Trying Gemini Semantic Vector match for "${enrichedDesc.slice(0, 60)}" in "${brand}"...`);
         try {
           const semanticResults = await findSemanticMatches({
             description: enrichedDesc,
             brandName: brand,
-            products: localBrand.products,
+            products: brandProducts,
             category: identifiedCategory,
             topK: 1,
             apiKey: req.headers['x-google-api-key'] || req.headers['x-google-free-key'] || null
@@ -4157,7 +4165,7 @@ app.post('/api/ve-match', async (req, res) => {
       if (!best && llmFallbackMode) {
         const qToks = enrichedDesc.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length >= 3);
         let bestScore = 0;
-        for (const cand of localBrand.products) {
+        for (const cand of brandProducts) {
           if (!cand?.model || isArchetypeConflict(enrichedDesc, cand)) continue;
           const hay = `${cand.model} ${cand.mainCategory || ''} ${cand.subCategory || ''} ${cand.family || ''} ${cand.description || ''}`.toLowerCase();
           let s = 0;
@@ -4193,7 +4201,8 @@ app.post('/api/ve-match', async (req, res) => {
             })
           },
           source: 'local-database',
-          identifiedModel: best.model || identifiedModel
+          identifiedModel: best.model || identifiedModel,
+          ...itemNote
         });
       }
       if (llmFallbackMode) {
@@ -4674,10 +4683,13 @@ app.post('/api/ve-match-auto', async (req, res) => {
     const effectiveMatchDesc = cleanBracketedTagsFromMatchQuery(description);
     const enrichedDesc = sizeContext ? `${effectiveMatchDesc} | ${sizeContext}` : effectiveMatchDesc;
 
+    // The line's item (drawn by Design & Build, or read from its words): matches stay within it
+    const lineItem = lineItemOf(req.body, effectiveMatchDesc);
+
     // Persistent + In-Memory Cache & In-Flight Request Coalescing
     const veSpecHash = buildSpecHash({
       description: effectiveMatchDesc,
-      mode: `ve_auto_v2:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
+      mode: `ve_auto_v3:${lineItem.itemType || ''}:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
       tier: req.body.tier || req.body.budgetTier || 'mid',
       qty,
       unit
@@ -4687,7 +4699,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
       String(providerModel || ''),
       String(imageUrl || ''),
       String(req.body.tier || req.body.budgetTier || ''),
-      includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'
+      includeLiveAlternatives === true ? 'liveAlt' : 'localAlt',
+      lineItem.itemType || ''
     ].join('||');
 
     const cachedEntry = VE_AUTO_RESULT_CACHE.get(veCacheKey);
@@ -4927,6 +4940,10 @@ app.post('/api/ve-match-auto', async (req, res) => {
       const idCatOpt = opts.identifiedCategory || '';
       const idSubCatOpt = opts.identifiedSubCategory || '';
       const quotaExhaustedOpt = Boolean(opts.llmQuotaExhausted);
+      // Only products of the line's item: its own kinds, or the closest kinds when asked (opts.itemKinds)
+      const itemKinds = opts.itemKinds || itemTypeSearch(lineItem.itemType).exact;
+      const itemFitOpt = lineItem.itemType && itemKinds.length ? (opts.itemKinds ? 'near' : 'exact') : null;
+      const itemFields = itemFitOpt ? { itemFit: itemFitOpt, ...(itemFitOpt === 'near' ? { matchNote: closestNote(lineItem.itemType) } : {}) } : {};
 
       const furnishingCat = furnishingCatPrecheck;
       const catConfig = VE_CATEGORY_CONFIG[furnishingCat] || VE_CATEGORY_CONFIG.desking;
@@ -5039,6 +5056,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
           !isScrapedChromeEntry(p)
           && !isGarbageProductDesc(p.description)
           && !isArchetypeConflict(priorityConflictTarget, p)
+          && (!itemFitOpt || itemKinds.includes(productItemOf(p).itemType))
         );
         if (eligibleProducts.length === 0) continue;
 
@@ -5176,6 +5194,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
                 },
                 alternatives,
                 source: upgradedFromOfficial ? `${sourceTag}+official-refresh` : sourceTag,
+                ...itemFields,
                 identifiedModel: decodeHtmlEntities(liveMerged.model || cand.model),
                 ...(requestedMeta ? { evidence: { matchType: 'ALTERNATIVE_FALLBACK', ...requestedMeta } } : {}),
                 ...(quotaExhaustedOpt ? { llmQuotaFallback: true } : {})
@@ -5237,6 +5256,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
         },
         alternatives,
         source: sourceTag,
+        ...itemFields,
         identifiedModel: cleanModel,
         ...(requestedMeta ? { evidence: { matchType: 'ALTERNATIVE_FALLBACK', ...requestedMeta } } : {}),
         ...(quotaExhaustedOpt ? { llmQuotaFallback: true } : {})
@@ -5269,7 +5289,12 @@ app.post('/api/ve-match-auto', async (req, res) => {
       furnishingCatPrecheck !== 'genericAccessories' &&
       furnishingCatPrecheck !== 'fitoutArchitectural'
     ) {
-      const fastHybridPayload = await resolveLocalPriorityAlternative('category-priority-hybrid', null, { llmQuotaExhausted: true });
+      let fastHybridPayload = await resolveLocalPriorityAlternative('category-priority-hybrid', null, { llmQuotaExhausted: true });
+      // none of the line's item among the partner brands: their closest item, said so
+      const nearKinds = itemTypeSearch(lineItem.itemType).near;
+      if (!(fastHybridPayload && fastHybridPayload.status === 'success') && nearKinds.length) {
+        fastHybridPayload = await resolveLocalPriorityAlternative('category-priority-hybrid', null, { llmQuotaExhausted: true, itemKinds: nearKinds });
+      }
       if (fastHybridPayload && fastHybridPayload.status === 'success') {
         delete fastHybridPayload.llmQuotaFallback;
         return res.json(fastHybridPayload);
