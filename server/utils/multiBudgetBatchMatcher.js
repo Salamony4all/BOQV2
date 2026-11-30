@@ -20,7 +20,7 @@ import { classifyFurnishingCategory } from './veCategoryPriority.js';
 import { callUniversalMultimodalAI, GOOGLE_MODEL } from './llmUtils.js';
 import { getEmbedding } from '../embeddingService.js';
 import { itemTypeLabel } from './itemTypes.js';
-import { closestNote, keepIndoor, lineItemOf, lineListsSetParts, missingNote, setsForLine } from './catalogItemTags.js';
+import { closestNote, itemCacheTag, keepIndoor, lineItemOf, lineListsSetParts, missingNote, setsForLine } from './catalogItemTags.js';
 
 const BATCH_RERANK_SYSTEM = `You are an Elite Commercial FF&E & Value Engineering Selector.
 For each BOQ item and budget tier ("budgetary", "mid", "high"), choose the SINGLE best matching candidate index from that tier's provided CANDIDATES array.
@@ -167,7 +167,7 @@ export async function matchMultiBudgetBatch({
       return;
     }
     const archetype = classifyFurnishingCategory(rawDesc);
-    const cacheMode = `mb_furniture_v3:${lineItem.itemType || ''}`; // v3: indoor lines, ready sets
+    const cacheMode = `mb_furniture_v3:${itemCacheTag(lineItem.itemType)}`; // v3: indoor lines, ready sets
     const tierCandidates = {};
 
     await Promise.all(activeTiers.map(async (tier) => {

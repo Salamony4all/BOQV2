@@ -198,7 +198,7 @@ const RULES = [
   ['filing', /\b(?:filing(?: cabinets?)?|file cabinets?|lateral files?|systemfile|files? drawers?)\b/],
   ['locker', /\b(?:lockers?|taquillas?)\b/],
   ['wardrobe', /\b(?:wardrobes?|armoires?|closets?|cloakrooms?|armarios? ropero)\b/],
-  ['dresser', /\b(?:chests? of drawers|dressers?|drawer chests?|commodes?)\b/],
+  ['dresser', /\b(?:chests? of drawers|dressers?|drawer chests?|commodes?|dressing (?:tables?|units?))\b/],
   ['tv-unit', /\b(?:tv (?:units?|stands?|cabinets?|consoles?)|media (?:units?|stands?|consoles?|cabinets?))\b/],
   ['credenza', /\b(?:credenzas?|sideboards?|buffets?|side units?)\b/],
   ['shelving', /\b(?:shelving|shelves|shelf(?: units?)?|book ?cases?|book ?shelf|book ?shelves|bookcase|estanter[ií]as?|display units?|open storage|racks?)\b/],

@@ -7,7 +7,7 @@
  */
 
 import { findSemanticMatches } from '../embeddingService.js';
-import { isBedSpecHeadline, isSteelStorageSpec } from './specArchetypes.js';
+import { isBedSpecHeadline, isBedroomFurnitureHeadline, isSteelStorageSpec } from './specArchetypes.js';
 
 export const VE_CATEGORY_CONFIG = {
     auditoriumAndTheater: {
@@ -192,11 +192,15 @@ export const VE_CATEGORY_CONFIG = {
     },
     bedsAndAccommodation: {
         id: 'bedsAndAccommodation',
-        label: 'Beds & Accommodation Furniture',
-        priorityBrands: ['HADID'],
+        label: 'Beds, Mattresses & Bedroom Furniture',
+        // HADID for steel and staff-accommodation beds; Danube Home and Home Centre (Oman stores) for
+        // beds, bedside tables, dressers and wardrobes; Raha and its Cloud Nine line for mattresses
+        priorityBrands: ['HADID', 'Danube Home', 'Raha', 'Home Centre', 'Cloud Nine by Raha'],
         keywords: [
             'bunk bed', 'double deck bed', 'single bed', 'steel bed', 'metal bed', 'hostel bed',
-            'dormitory bed', 'labour camp bed', 'staff accommodation bed', 'bed frame', 'hospital bed'
+            'dormitory bed', 'labour camp bed', 'staff accommodation bed', 'bed frame', 'hospital bed',
+            'double bed', 'queen bed', 'king bed', 'twin bed', 'mattress', 'bedside table', 'night stand',
+            'nightstand', 'dresser', 'dressing table', 'chest of drawers'
         ]
     },
     genericAccessories: {
@@ -255,6 +259,10 @@ export function classifyFurnishingCategory(description = '') {
     }
     // Beds (bunk / single / hostel / staff-camp beds) have their own partner lane
     if (isBedSpecHeadline(firstLine)) {
+        return 'bedsAndAccommodation';
+    }
+    // ...and so do mattresses, bedside tables, dressers and chests of drawers (bedroom furniture houses)
+    if (isBedroomFurnitureHeadline(firstLine)) {
         return 'bedsAndAccommodation';
     }
     // Steel lockers, cupboards, filing & shelving (steel furniture lane, ahead of office cabinetry)
@@ -405,7 +413,8 @@ export const KNOWN_CONTRACT_BRANDS = new Set([
     'meeden', 'sprout kids', 'sprout-kids', 'workspace.ae', 'workspace', 'modul', 'moonako',
     'interstuhl', 'wilkhahn', 'boss design', 'bene', 'walter knoll', 'cassina', 'poltrona frau',
     'viccarbe', 'moroso', 'hay', 'muuto', 'kinnarps', 'flokk', 'framery', 'buzzispace', 'buzzi space',
-    'amazon', 'ikea', 'home centre', 'homecenter'
+    'amazon', 'ikea', 'home centre', 'homecenter',
+    'danube home', 'raha', 'cloud nine by raha'
 ]);
 
 /**
@@ -432,6 +441,15 @@ export const BRAND_ALIASES = {
     'ikea': 'IKEA',
     'home centre': 'Home Centre',
     'homecenter': 'Home Centre',
+    'homecentre': 'Home Centre',
+    'home center': 'Home Centre',
+    'danube': 'Danube Home',
+    'danube home': 'Danube Home',
+    'raha': 'Raha',
+    'raha oman': 'Raha',
+    'cloud nine': 'Cloud Nine by Raha',
+    'cloudnine': 'Cloud Nine by Raha',
+    'cloud nine by raha': 'Cloud Nine by Raha',
     'dauphin': 'Dauphin',
     'dauphin products': 'Dauphin',
     'dauphin products, collections and more': 'Dauphin',

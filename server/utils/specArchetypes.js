@@ -34,6 +34,19 @@ export function isBedSpecHeadline(headline = '') {
     return otherAt < 0 || bedAt < otherAt;
 }
 
+// Mattresses and bedroom case goods (bedside tables / night stands, dressers, chests of drawers, dressing tables)
+const BEDROOM_ITEM_RX = /\b(?:mattress(?:es)?|bedside\s*(?:tables?|cabinets?|units?|lockers?)|night\s*stands?|nightstands?|night\s*tables?|dressing\s*(?:tables?|units?)|dressers?|chests?\s*of\s*drawers)\b/i;
+const NOT_BEDROOM_FIRST_RX = /\b(?:sofas?|couch(?:es)?|settees?|futons?|armchairs?|chairs?|stools?|bench(?:es)?|desks?|workstations?|pedestals?)\b/i;
+
+/** True when the headline names a mattress or a piece of bedroom case goods before any other furniture. */
+export function isBedroomFurnitureHeadline(headline = '') {
+    const h = String(headline || '').toLowerCase();
+    const at = h.search(BEDROOM_ITEM_RX);
+    if (at < 0) return false;
+    const otherAt = h.search(NOT_BEDROOM_FIRST_RX);
+    return otherAt < 0 || at < otherAt;
+}
+
 const STEEL_WORD = '(?:steel|metal|metallic|m\\.s\\.?|ms|mild\\s*steel|crca|cold[\\s-]?rolled(?:\\s*steel)?|galvani[sz]ed|powder[\\s-]?coated)';
 const STORAGE_NOUN = '(?:lockers?|cupboards?|cabinets?|almirahs?|wardrobes?|filing(?:\\s*cabinets?)?|filers?|shel(?:f|ves|ving)|racks?|pedestals?|storage(?:\\s*units?)?|pigeon[\\s-]?holes?)';
 // Up to two words may sit between the material and the noun ("steel 2 door cupboard"),

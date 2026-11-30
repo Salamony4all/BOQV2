@@ -3,7 +3,7 @@
  * Generated from Deep Database Product Audit (20 Brand Catalogs, 5,232+ SKUs)
  */
 
-import { isBedSpecHeadline, isSteelStorageSpec } from './specArchetypes.js';
+import { isBedSpecHeadline, isBedroomFurnitureHeadline, isSteelStorageSpec } from './specArchetypes.js';
 
 export const BRAND_SPECIALTIES = {
   // Auditorium & Theater Seating (TMA = LEADCOM highest priority)
@@ -209,9 +209,14 @@ export const BRAND_SPECIALTIES = {
     'frezza'
   ],
 
-  // Beds & Accommodation Furniture (bunk / single / hostel beds)
+  // Beds, mattresses & bedroom furniture (bunk / single / hostel beds; double beds, bedside tables,
+  // dressers and wardrobes from the Oman stores; mattresses from Raha)
   bedsAndAccommodation: [
-    'hadid'
+    'hadid',
+    'danube home',
+    'raha',
+    'home centre',
+    'cloud nine by raha'
   ],
 
   // Metal Furniture, Fitout & Partitions (250 catalog products in DB)
@@ -313,7 +318,7 @@ export function detectSpecArchetype(description, categoryHint = '') {
   // 0.15 Beds and steel storage (lockers, steel cupboards / filing) — judged on the
   // headline so a passing mention in a long description does not re-route the item
   const headline = text.split(/[\r\n|]+/)[0].slice(0, 200);
-  if (isBedSpecHeadline(headline)) {
+  if (isBedSpecHeadline(headline) || isBedroomFurnitureHeadline(headline)) {
     return 'bedsAndAccommodation';
   }
   if (isSteelStorageSpec(headline, text)) {

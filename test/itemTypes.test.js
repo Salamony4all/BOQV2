@@ -52,6 +52,12 @@ await check('beds by name and by mattress size; a mattress is not a bed', () => 
   assert.equal(classifyLineItem('Bed 180x200 with storage').itemType, 'double-bed');
   assert.equal(classifyLineItem('Mattress 160x200 pocket spring').itemType, 'mattress');
 });
+await check('bedroom case goods: a dressing table is a dresser, not a table', () => {
+  assert.equal(classifyLineItem('Dressing table with mirror and stool').itemType, 'dresser');
+  assert.equal(classifyLineItem('Chest of drawers, 5 drawers').itemType, 'dresser');
+  assert.equal(classifyLineItem('Bedside table with 2 drawers').itemType, 'bedside-table');
+  assert.equal(product('Lumi Dressing Table', { description: 'Dresser. Lumi Dressing Table by Home Centre.' }).itemType, 'dresser');
+});
 await check('an entry its own page could not confirm is not offered', () => {
   assert.equal(product('Elliot Meeting Table', { description: 'Unverified catalog entry: no official Pedrali product page was found for an "Elliot" meeting table.' }).itemType, null);
 });

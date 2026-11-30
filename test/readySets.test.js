@@ -1,6 +1,6 @@
 // The tier's ready sets of a line's item, read in the shape the hybrid search returns.
 import assert from 'node:assert/strict';
-import { searchReadySets } from '../server/repositories/supabaseCatalogRepo.js';
+import { searchReadySets, withWordMatches } from '../server/repositories/supabaseCatalogRepo.js';
 
 let n = 0;
 const check = async (name, fn) => { await fn(); n++; console.log(`  ✓ ${name}`); };
@@ -26,6 +26,14 @@ await check('asks for sets of the item in the tier among verified brands, and ma
   assert.equal(rows[0].brand_name, 'NARBUTAS');
   assert.equal(rows[0].item_type, 'l-desk');
   assert.deepEqual(await searchReadySets({ client, itemKinds: [] }), []);
+});
+
+await check('products with no search vector yet still reach the line through a words-only search of its item', () => {
+  const vector = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].map((id) => ({ product_id: id }));
+  const words = ['d1', 'h2', 'd2', 'd3', 'd4'].map((id) => ({ product_id: id }));
+  assert.deepEqual(withWordMatches(vector, words, 6).map((r) => r.product_id), ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'd1', 'd2', 'd3']);
+  assert.equal(withWordMatches(vector, [{ product_id: 'h1' }], 6), vector);
+  assert.deepEqual(withWordMatches([], [{ product_id: 'd1' }], 6).map((r) => r.product_id), ['d1']);
 });
 
 console.log(`\n${n} ready-set checks passed`);

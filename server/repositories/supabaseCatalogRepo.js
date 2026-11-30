@@ -486,6 +486,17 @@ export async function searchFitoutHybrid({ queryText = '', queryEmbedding = null
 // ──────────────────────────────────────────────────────────────────────────────
 
 /**
+ * Adds the best of a words-only search to a vector search of the same item. A product without a
+ * search vector yet (a ready set, a newly added local brand) is ranked by its words alone, below
+ * every product that has one, so a vector search can leave it out of the first few.
+ */
+export function withWordMatches(vectorRows = [], wordRows = [], topK = 8) {
+  const seen = new Set(vectorRows.map((r) => r.product_id));
+  const extra = wordRows.filter((r) => !seen.has(r.product_id)).slice(0, Math.max(1, Math.ceil(topK / 2)));
+  return extra.length ? [...vectorRows, ...extra] : vectorRows;
+}
+
+/**
  * The ready sets (item_tag_source 'set') of the given item kinds in a budget tier, in the shape
  * match_products_hybrid returns its rows.
  */
@@ -557,9 +568,9 @@ export async function searchProductsHybrid({
       if (!qVec) {
         qVec = await getEmbedding(queryText, apiKey).catch(() => null);
       }
-      const rpc = async (kinds, arch) => {
+      const rpc = async (kinds, arch, vec = qVec) => {
         const { data, error } = await client.rpc('match_products_hybrid', {
-          query_embedding: qVec || null,
+          query_embedding: vec || null,
           query_text: queryText,
           filter_tier: normTier,
           filter_archetype: arch || null,
@@ -575,7 +586,11 @@ export async function searchProductsHybrid({
       let itemFit = null;
       if (typed) {
         // the item tag replaces the archetype guess: the line's own kind, else the closest kind, else nothing
-        const found = await searchByItem(itemType, (kinds) => rpc(kinds, null));
+        // ...and the best of a words-only search of the same item, for products with no vector yet
+        const found = await searchByItem(itemType, async (kinds) => {
+          const rows = await rpc(kinds, null);
+          return qVec ? withWordMatches(rows, await rpc(kinds, null, null).catch(() => []), topK) : rows;
+        });
         merged = found.rows;
         itemFit = found.fit;
         // a line listing pedestals, screens or power also sees the tier's ready sets of its item,

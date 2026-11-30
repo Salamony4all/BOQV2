@@ -74,7 +74,7 @@ import { enrichBrandFromArchitonic } from './utils/architonicAdapter.js';
 import { fetchProductFacts } from './utils/jsonldVerifier.js';
 import { VE_CATEGORY_CONFIG, classifyFurnishingCategory, isGenuineContractBrand, findBrandInCatalog, NON_BRAND_MODEL_WORDS, BRAND_ALIASES } from './utils/veCategoryPriority.js';
 import { itemTypeSearch } from './utils/itemTypes.js';
-import { closestNote, keepIndoor, lineItemOf, productItemOf, productsForItem, setsForLine } from './utils/catalogItemTags.js';
+import { closestNote, itemCacheTag, keepIndoor, lineItemOf, productItemOf, productsForItem, setsForLine } from './utils/catalogItemTags.js';
 import { isBedSpecHeadline, expandNumberWords } from './utils/specArchetypes.js';
 import { getCanonicalBrandLogo, getCanonicalBrandWebsite, resolveBrandLogo, classifyContractCategory, CONTRACT_BRAND_LOGOS } from './utils/brandLogos.js';
 import { matchWorkstationSet } from './utils/workstationSetMatcher.js';
@@ -4693,7 +4693,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
     // Persistent + In-Memory Cache & In-Flight Request Coalescing
     const veSpecHash = buildSpecHash({
       description: effectiveMatchDesc,
-      mode: `ve_auto_v4:${lineItem.itemType || ''}:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
+      mode: `ve_auto_v4:${itemCacheTag(lineItem.itemType)}:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
       tier: req.body.tier || req.body.budgetTier || 'mid',
       qty,
       unit
@@ -4704,7 +4704,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
       String(imageUrl || ''),
       String(req.body.tier || req.body.budgetTier || ''),
       includeLiveAlternatives === true ? 'liveAlt' : 'localAlt',
-      lineItem.itemType || ''
+      itemCacheTag(lineItem.itemType)
     ].join('||');
 
     const cachedEntry = VE_AUTO_RESULT_CACHE.get(veCacheKey);

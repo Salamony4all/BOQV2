@@ -107,6 +107,17 @@ const label = (itemType) => (itemTypeLabel(itemType) || 'item').toLowerCase();
 export const closestNote = (itemType, tier = '') => `Closest alternative: no ${tier ? `${tier} ` : ''}${label(itemType)} in the catalogue`;
 export const missingNote = (itemType, tier = '') => `No ${tier ? `${tier} ` : ''}${label(itemType)} in the catalogue`;
 
+// Raised when the catalogue gains products of an item, so answers cached before for that item
+// (a "none in the catalogue" among them) are not reused. 1: the local bedroom brands.
+const ITEM_CATALOG_REVISION = { mattress: 1, bed: 1, 'single-bed': 1, 'double-bed': 1, 'bunk-bed': 1, 'bedside-table': 1, wardrobe: 1, dresser: 1 };
+
+/** The item part of a match cache key: the item, and its catalogue revision when it has one. */
+export const itemCacheTag = (itemType) => {
+  const type = itemType || '';
+  const rev = ITEM_CATALOG_REVISION[type];
+  return rev ? `${type}@${rev}` : type;
+};
+
 const TAG_COLUMNS = 'id, model, family, main_category, sub_category, description, official_url, item_type, item_shape, item_seats, item_tag_source';
 
 /**
