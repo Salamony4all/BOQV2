@@ -74,7 +74,7 @@ import { enrichBrandFromArchitonic } from './utils/architonicAdapter.js';
 import { fetchProductFacts } from './utils/jsonldVerifier.js';
 import { VE_CATEGORY_CONFIG, classifyFurnishingCategory, isGenuineContractBrand, findBrandInCatalog, NON_BRAND_MODEL_WORDS, BRAND_ALIASES } from './utils/veCategoryPriority.js';
 import { itemTypeSearch } from './utils/itemTypes.js';
-import { closestNote, lineItemOf, productItemOf, productsForItem } from './utils/catalogItemTags.js';
+import { closestNote, keepIndoor, lineItemOf, productItemOf, productsForItem } from './utils/catalogItemTags.js';
 import { isBedSpecHeadline, expandNumberWords } from './utils/specArchetypes.js';
 import { getCanonicalBrandLogo, getCanonicalBrandWebsite, resolveBrandLogo, classifyContractCategory, CONTRACT_BRAND_LOGOS } from './utils/brandLogos.js';
 import { matchWorkstationSet } from './utils/workstationSetMatcher.js';
@@ -4094,7 +4094,7 @@ app.post('/api/ve-match', async (req, res) => {
     // with none of that item leaves the AI to name the brand's model, looked up on its site below.
     const lineItem = lineItemOf(req.body, effectiveMatchDesc);
     const itemPick = productsForItem(localBrand?.products || [], lineItem.itemType);
-    const brandProducts = itemPick.products;
+    const brandProducts = keepIndoor(itemPick.products, effectiveMatchDesc, (p) => `${p.model} ${p.subCategory || ''} ${String(p.description || '').slice(0, 160)} ${p.productUrl || p.officialProductUrl || ''}`);
     const itemNote = itemPick.fit === 'near' ? { itemFit: 'near', matchNote: closestNote(lineItem.itemType) } : (itemPick.fit ? { itemFit: itemPick.fit } : {});
     const modelList = brandProducts.map(p => p.model).filter(Boolean);
 
@@ -5052,12 +5052,12 @@ app.post('/api/ve-match-auto', async (req, res) => {
           ? enrichedDesc
           : (PRIORITY_CAT_FALLBACK_BUCKET[furnishingCat] || enrichedDesc);
 
-        const eligibleProducts = b.products.filter(p =>
+        const eligibleProducts = keepIndoor(b.products.filter(p =>
           !isScrapedChromeEntry(p)
           && !isGarbageProductDesc(p.description)
           && !isArchetypeConflict(priorityConflictTarget, p)
           && (!itemFitOpt || itemKinds.includes(productItemOf(p).itemType))
-        );
+        ), enrichedDesc, (p) => `${p.model} ${p.subCategory || ''} ${String(p.description || '').slice(0, 160)} ${p.productUrl || p.officialProductUrl || ''}`);
         if (eligibleProducts.length === 0) continue;
 
         const rawCandidates = [];

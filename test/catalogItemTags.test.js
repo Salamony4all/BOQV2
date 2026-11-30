@@ -1,6 +1,6 @@
 // Matching by item: the drawn item wins over the words, the exact kind before the closest, never another kind.
 import assert from 'node:assert/strict';
-import { closestNote, lineItemOf, missingNote, productItemOf, productsForItem, retagCatalogProducts, searchByItem } from '../server/utils/catalogItemTags.js';
+import { closestNote, keepIndoor, lineIsOutdoor, lineItemOf, missingNote, productItemOf, productsForItem, retagCatalogProducts, searchByItem } from '../server/utils/catalogItemTags.js';
 
 let n = 0;
 const check = async (name, fn) => { await fn(); n++; console.log(`  ✓ ${name}`); };
@@ -55,6 +55,15 @@ await check('re-tagging only touches the rules\' own tags, and only when they ch
   const client = { from: () => ({ ...query, update: (next) => ({ eq: (_c, id) => { updates.push([id, next.item_type]); return Promise.resolve({ error: null }); } }) }) };
   assert.equal(await retagCatalogProducts(client), 1);
   assert.deepEqual(updates, [['b', 'armchair']]);
+});
+
+await check('an indoor line keeps to indoor products when there are any; an outdoor line takes either', () => {
+  const sofas = [{ model: 'Two seats sofa garden outside steel' }, { model: 'Sean 1401' }];
+  const words = (p) => p.model;
+  assert.deepEqual(keepIndoor(sofas, '2-Seat Sofa, ~1440 x 700 mm', words).map(words), ['Sean 1401']);
+  assert.equal(keepIndoor(sofas, 'Terrace sofa, 2 seats', words).length, 2);
+  assert.equal(keepIndoor([sofas[0]], '2-Seat Sofa', words).length, 1);
+  assert.equal(lineIsOutdoor('Pool deck lounger'), true);
 });
 
 console.log(`\n${n} item-matching checks passed`);

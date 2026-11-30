@@ -20,7 +20,7 @@ import { classifyFurnishingCategory } from './veCategoryPriority.js';
 import { callUniversalMultimodalAI, GOOGLE_MODEL } from './llmUtils.js';
 import { getEmbedding } from '../embeddingService.js';
 import { itemTypeLabel } from './itemTypes.js';
-import { closestNote, lineItemOf, missingNote } from './catalogItemTags.js';
+import { closestNote, keepIndoor, lineItemOf, missingNote } from './catalogItemTags.js';
 
 const BATCH_RERANK_SYSTEM = `You are an Elite Commercial FF&E & Value Engineering Selector.
 For each BOQ item and budget tier ("budgetary", "mid", "high"), choose the SINGLE best matching candidate index from that tier's provided CANDIDATES array.
@@ -196,7 +196,9 @@ export async function matchMultiBudgetBatch({
         // the drawn shape and seat count first (a round table for a round line, a 3-seater for 3 seats)
         const fit = (c) => (lineItem.shape && c.item_shape === lineItem.shape ? 0.15 : 0)
           + (lineItem.seats && Number(c.item_seats) === Number(lineItem.seats) ? 0.1 : 0);
-        tierCandidates[tier] = candidates
+        // a garden sofa is not offered for an indoor lounge when the tier has an indoor one
+        const setting = keepIndoor(candidates, rawDesc, (c) => `${c.model} ${c.sub_category || ''} ${String(c.description || '').slice(0, 160)} ${c.official_url || ''}`);
+        tierCandidates[tier] = setting
           .map((c, k) => ({ c, k, score: Number(c.hybrid_score || 0) + fit(c) }))
           .sort((a, b) => (b.score - a.score) || (a.k - b.k))
           .map(({ c }) => c);

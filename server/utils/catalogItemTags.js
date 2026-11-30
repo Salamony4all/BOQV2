@@ -65,6 +65,19 @@ export async function searchByItem(itemType, runSearch) {
   return { rows: [], fit: 'none' };
 }
 
+const OUTDOOR_PRODUCT = /\b(?:outdoors?|garden|outside|terrace|patio|pool ?side|exterior)\b/i;
+const OUTDOOR_LINE = /\b(?:outdoors?|garden|terrace|patio|pool|exterior|external|balcony|roof ?top|courtyard|beach)\b/i;
+
+/** True when a line is for outside (a terrace, a garden, a pool deck). */
+export const lineIsOutdoor = (text = '') => OUTDOOR_LINE.test(String(text));
+
+/** An indoor line keeps to indoor products when the choice has any; an outdoor line takes either. */
+export function keepIndoor(list = [], lineText = '', wordsOf = (p) => p) {
+  if (lineIsOutdoor(lineText)) return list;
+  const indoor = list.filter((p) => !OUTDOOR_PRODUCT.test(String(wordsOf(p) || '')));
+  return indoor.length ? indoor : list;
+}
+
 const label = (itemType) => (itemTypeLabel(itemType) || 'item').toLowerCase();
 
 export const closestNote = (itemType, tier = '') => `Closest alternative: no ${tier ? `${tier} ` : ''}${label(itemType)} in the catalogue`;
