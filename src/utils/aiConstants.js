@@ -29,11 +29,14 @@ export const MODEL_OPTIONS = {
         'nvidia/nvidia/vila',
         'nvidia/nvidia/vlia'
     ],
-    local: ['local/yolov8-llama3.2', 'llama3.2']
+    local: ['local/yolov8-llama3.2', 'llama3.2'],
+    // Claude on the user's own Anthropic key (the key check lists the models the key may use)
+    anthropic: ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5']
 };
 
 export const AI_ENGINES = [
     { id: 'google',     name: 'Google AI',         desc: 'Standard Google models', icon: 'AI', color: '#1a73e8' },
+    { id: 'anthropic',  name: 'Anthropic Claude',  desc: 'Your Claude API key',    icon: 'CL', color: '#c2410c' },
     { id: 'local',      name: 'Local LLM',         desc: 'Offline Capability',     icon: 'LL', color: '#b91c1c' },
     { id: 'openrouter', name: 'OpenRouter',        desc: 'Model Gateway',          icon: 'OR', color: '#8b5cf6' },
     { id: 'nvidia',     name: 'NVIDIA',            desc: 'High Performance AI',    icon: 'NV', color: '#76b900' }

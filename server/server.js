@@ -57,6 +57,7 @@ import { isCatalogAdmin, requireCatalogAdmin, queueCatalogChange, listReview, co
 import { getAiMatch, identifyModel, fetchProductDetails, searchAndEnrichModel, analyzePlan, matchFitoutItem, autoMatchSingleBrand, autoMatchMultiBrand, VALID_OPENROUTER_MODELS, VALID_NVIDIA_MODELS, GOOGLE_MODEL, OPENROUTER_MODEL, NVIDIA_MODEL, aiKeyStorage } from './utils/llmUtils.js';
 import { veMatchAuto, vePrescanBrands, detectSpecifiedBrandInText, extractSpecifiedProductDetails, cleanDomainToBrand, isMarketplaceUrl, generateCrossBrandAlternatives, generateCrossBrandAlternativesAsync, isProductIdentityAligned, isGarbageProductDesc } from './utils/veAutoDetectUtils.js';
 import { veMatchSimple, veMatchAdvanced, veGetProductDetails, veRouteCategories } from './utils/veMatchUtils.js';
+import { listClaudeModels } from './utils/anthropic.js';
 import { generatePresentationPdf } from './utils/pptxExportService.js';
 import { convertEmfToPng } from './utils/emfConverter.js';
 import Fuse from 'fuse.js';
@@ -957,8 +958,14 @@ app.use('/api', (req, res, next) => {
     openrouterModel: req.headers['x-openrouter-model'] || req.headers['x-model-name'] || saved.openrouterModel || '',
     nvidiaApiKey: sanitizeKey(req.headers['x-nvidia-key']) || saved.nvidiaApiKey || '',
     nvidiaModel: req.headers['x-nvidia-model'] || req.headers['x-model-name'] || saved.nvidiaModel || '',
+    // Claude: the key comes with the request only (never from the file store)
+    anthropicApiKey: sanitizeKey(req.headers['x-anthropic-key']),
+    anthropicModel: req.headers['x-anthropic-model'] || (/^claude-/i.test(String(req.headers['x-model-name'] || '')) ? req.headers['x-model-name'] : ''),
     localUrl: req.headers['x-local-url'] || ''
   };
+  // A Claude model name sent in the shared model header is not a Gemini model
+  const isClaudeName = (m) => /^claude-/i.test(String(m || ''));
+  if (isClaudeName(store.googleModel)) store.googleModel = isClaudeName(saved.googleModel) ? '' : (saved.googleModel || '');
   aiKeyStorage.run(store, () => {
     next();
   });
@@ -1560,6 +1567,10 @@ app.post('/api/ai/verify-provider-key', async (req, res) => {
       });
       const allModels = (response.data.data || []).map(m => m.id);
       return res.json({ success: true, models: allModels, count: allModels.length });
+    } else if (provider === 'anthropic') {
+      // Claude's model list takes the key as x-api-key with a version header
+      const models = await listClaudeModels(cleanKey);
+      return res.json({ success: true, models, count: models.length });
     } else {
       return res.status(400).json({ success: false, error: `Unsupported provider: ${provider}` });
     }

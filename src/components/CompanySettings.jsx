@@ -57,6 +57,13 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
     const [showNvidiaKey, setShowNvidiaKey] = useState(false);
     const [verifiedNvidiaModels, setVerifiedNvidiaModels] = useState(storedAiSettings?.verifiedNvidiaModels || []);
 
+    // Anthropic Claude key (kept in this browser; sent with each request only)
+    const [anthropicApiKey, setAnthropicApiKey] = useState(storedAiSettings?.anthropicApiKey || '');
+    const [isEditingAnthropicKey, setIsEditingAnthropicKey] = useState(!storedAiSettings?.anthropicApiKey);
+    const [tempAnthropicKey, setTempAnthropicKey] = useState('');
+    const [showAnthropicKey, setShowAnthropicKey] = useState(false);
+    const [verifiedAnthropicModels, setVerifiedAnthropicModels] = useState(storedAiSettings?.verifiedAnthropicModels || []);
+
     // Key testing and visibility states
     const [showApiKey, setShowApiKey] = useState(false);
     const [showFreeKey, setShowFreeKey] = useState(false);
@@ -113,6 +120,14 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
             if (storedAiSettings.verifiedNvidiaModels !== undefined) {
                 setVerifiedNvidiaModels(storedAiSettings.verifiedNvidiaModels);
             }
+
+            if (storedAiSettings.anthropicApiKey !== undefined) {
+                setAnthropicApiKey(storedAiSettings.anthropicApiKey);
+                setIsEditingAnthropicKey(!storedAiSettings.anthropicApiKey);
+            }
+            if (storedAiSettings.verifiedAnthropicModels !== undefined) {
+                setVerifiedAnthropicModels(storedAiSettings.verifiedAnthropicModels);
+            }
             isInitializedRef.current = true;
         }
     }, [companyName, storedWebsite, storedLogo, storedAiSettings]);
@@ -129,6 +144,9 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
         } else if (engineId === 'nvidia') {
             const list = verifiedNvidiaModels.length > 0 ? verifiedNvidiaModels : (MODEL_OPTIONS.nvidia || []);
             if (!list.includes(selectedModel)) newModel = list.find(m => m.includes('gemma-4-31b') || m.includes('llama-3.3-70b')) || list[0];
+        } else if (engineId === 'anthropic') {
+            const list = verifiedAnthropicModels.length > 0 ? verifiedAnthropicModels : (MODEL_OPTIONS.anthropic || []);
+            if (!list.includes(selectedModel)) newModel = list.find(m => m === MODEL_OPTIONS.anthropic[0]) || list.find(m => m.includes('sonnet')) || list[0];
         }
         setSelectedModel(newModel);
         updateAiSettings({ engine: engineId, model: newModel });
@@ -203,13 +221,18 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
             if (list && !list.includes(selectedModel)) {
                 setSelectedModel(list[0]);
             }
+        } else if (selectedEngine === 'anthropic') {
+            const list = verifiedAnthropicModels.length > 0 ? verifiedAnthropicModels : MODEL_OPTIONS.anthropic;
+            if (list && !list.includes(selectedModel)) {
+                setSelectedModel(list.find(m => m === MODEL_OPTIONS.anthropic[0]) || list[0]);
+            }
         } else {
             const options = MODEL_OPTIONS[selectedEngine];
             if (options && !options.includes(selectedModel)) {
                 setSelectedModel(options[0]);
             }
         }
-    }, [selectedEngine, verifiedModels, defaultGoogleModels, verifiedOpenRouterModels, verifiedNvidiaModels]);
+    }, [selectedEngine, verifiedModels, defaultGoogleModels, verifiedOpenRouterModels, verifiedNvidiaModels, verifiedAnthropicModels]);
 
     const handleLogoUpload = async (e, type = 'original') => {
         const file = e.target.files?.[0];
@@ -315,6 +338,13 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
                 setTestingProvider(null);
                 return;
             }
+        } else if (targetProvider === 'anthropic') {
+            activeKey = isEditingAnthropicKey ? tempAnthropicKey : anthropicApiKey;
+            if (!activeKey) {
+                setProviderErrors(prev => ({ ...prev, anthropic: 'Please enter your Claude API key first.' }));
+                setTestingProvider(null);
+                return;
+            }
         }
         
         try {
@@ -400,6 +430,25 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
                     setIsEditingNvidiaKey(false);
                     setTempNvidiaKey('');
                 }
+            } else if (targetProvider === 'anthropic') {
+                setVerifiedAnthropicModels(models);
+                setProviderSuccesses(prev => ({ ...prev, anthropic: `Claude key works. Found ${models.length} models; BOQ Flow now reads and matches with Claude.` }));
+                const finalKey = isEditingAnthropicKey ? tempAnthropicKey : anthropicApiKey;
+                const newModel = models.includes(selectedModel)
+                    ? selectedModel
+                    : (models.find(m => m === MODEL_OPTIONS.anthropic[0]) || models.find(m => m.includes('sonnet')) || models[0]);
+                setSelectedModel(newModel);
+                updateAiSettings({
+                    engine: 'anthropic',
+                    anthropicApiKey: finalKey,
+                    verifiedAnthropicModels: models,
+                    model: newModel
+                });
+                if (isEditingAnthropicKey && tempAnthropicKey) {
+                    setAnthropicApiKey(tempAnthropicKey);
+                    setIsEditingAnthropicKey(false);
+                    setTempAnthropicKey('');
+                }
             }
         } catch (err) {
             console.error(`[${targetProvider} Key Verification Error]:`, err);
@@ -423,6 +472,8 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
                 updatePayload = { openrouterApiKey: newKey };
             } else if (tier === 'nvidia') {
                 updatePayload = { nvidiaApiKey: newKey };
+            } else if (tier === 'anthropic') {
+                updatePayload = { anthropicApiKey: newKey };
             }
 
             const result = await updateAiSettings(updatePayload);
@@ -443,8 +494,12 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
                     setNvidiaApiKey(newKey);
                     setIsEditingNvidiaKey(false);
                     setTempNvidiaKey('');
+                } else if (tier === 'anthropic') {
+                    setAnthropicApiKey(newKey);
+                    setIsEditingAnthropicKey(false);
+                    setTempAnthropicKey('');
                 }
-                setSuccess(`${tier.toUpperCase()} API Key saved successfully!`);
+                setSuccess(`${tier === 'anthropic' ? 'Claude' : tier.toUpperCase()} API Key saved successfully!`);
                 setTimeout(() => setSuccess(null), 3000);
             } else {
                 setError(result.error || 'Failed to save API key.');
@@ -465,6 +520,7 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
         const finalApiKey = isEditingBilledKey ? tempBilledKey : googleApiKey;
         const finalOpenRouterKey = isEditingOpenrouterKey ? tempOpenrouterKey : openrouterApiKey;
         const finalNvidiaKey = isEditingNvidiaKey ? tempNvidiaKey : nvidiaApiKey;
+        const finalAnthropicKey = isEditingAnthropicKey ? tempAnthropicKey : anthropicApiKey;
 
         try {
             // Save everything at once to avoid race conditions and multiple re-renders
@@ -483,10 +539,12 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
                 googleFreeKey: finalFreeKey,
                 openrouterApiKey: finalOpenRouterKey,
                 nvidiaApiKey: finalNvidiaKey,
+                anthropicApiKey: finalAnthropicKey,
                 activeTier,
                 verifiedModels,
                 verifiedOpenRouterModels,
-                verifiedNvidiaModels
+                verifiedNvidiaModels,
+                verifiedAnthropicModels
             });
 
             if (result.success) {
@@ -509,6 +567,11 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
                     setNvidiaApiKey(tempNvidiaKey);
                     setIsEditingNvidiaKey(false);
                     setTempNvidiaKey('');
+                }
+                if (isEditingAnthropicKey && tempAnthropicKey) {
+                    setAnthropicApiKey(tempAnthropicKey);
+                    setIsEditingAnthropicKey(false);
+                    setTempAnthropicKey('');
                 }
                 
                 setSuccess('Settings saved successfully!');
@@ -982,6 +1045,113 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
                                     </div>
                                 )}
 
+                                {/* ANTHROPIC CLAUDE CONFIGURATION */}
+                                {selectedEngine === 'anthropic' && (
+                                    <div style={{ marginTop: '16px', marginBottom: '24px', padding: '18px', background: theme === 'dark' ? 'rgba(194, 65, 12, 0.05)' : 'rgba(194, 65, 12, 0.03)', borderRadius: '12px', border: '1px solid rgba(194, 65, 12, 0.3)' }}>
+                                        <h4 style={{ margin: '0 0 6px', fontSize: '0.92rem', fontWeight: 700, color: theme === 'dark' ? '#fdba74' : '#c2410c', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                                            Anthropic Claude
+                                        </h4>
+                                        <p style={{ margin: '0 0 14px', fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                                            Paste your Claude API key (from platform.claude.com, Settings → API keys) and test it. Plan reads, table extraction, matching and value engineering then run on Claude. The key stays in this browser and goes with each request only. Product search vectors still use Gemini; without them matching searches by words.
+                                        </p>
+                                        <div className={styles.field} style={{ marginBottom: '14px' }}>
+                                            <label className={styles.label} style={{ fontSize: '0.75rem' }}>Claude API Key</label>
+                                            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                                                <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center' }}>
+                                                    <input
+                                                        type={isEditingAnthropicKey ? (showAnthropicKey ? 'text' : 'password') : 'text'}
+                                                        className={styles.input}
+                                                        value={isEditingAnthropicKey ? tempAnthropicKey : getMaskedKeyPreview(anthropicApiKey)}
+                                                        onChange={(e) => isEditingAnthropicKey && setTempAnthropicKey(e.target.value)}
+                                                        placeholder={isEditingAnthropicKey ? 'sk-ant-...' : 'No key configured'}
+                                                        disabled={!isEditingAnthropicKey}
+                                                        autoComplete="off"
+                                                        style={{
+                                                            paddingRight: isEditingAnthropicKey ? '45px' : '12px',
+                                                            width: '100%',
+                                                            backgroundColor: !isEditingAnthropicKey ? 'rgba(255, 255, 255, 0.03)' : 'var(--input-bg)',
+                                                            color: !isEditingAnthropicKey ? 'var(--text-secondary)' : 'var(--text-primary)',
+                                                            cursor: !isEditingAnthropicKey ? 'not-allowed' : 'text',
+                                                            opacity: !isEditingAnthropicKey ? 0.75 : 1
+                                                        }}
+                                                    />
+                                                    {isEditingAnthropicKey && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowAnthropicKey(!showAnthropicKey)}
+                                                            aria-label={showAnthropicKey ? 'Hide Claude API key' : 'Show Claude API key'}
+                                                            title={showAnthropicKey ? 'Hide key' : 'Show key'}
+                                                            style={{ position: 'absolute', right: '12px', background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600 }}
+                                                        >
+                                                            {showAnthropicKey ? 'Hide' : 'Show'}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                <div style={{ display: 'flex', gap: '8px' }}>
+                                                    {isEditingAnthropicKey ? (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                className={styles.saveBtn}
+                                                                onClick={() => handleSaveApiKey('anthropic', tempAnthropicKey)}
+                                                                disabled={isSavingKey === 'anthropic' || !tempAnthropicKey}
+                                                                style={{ padding: '10px 16px', borderRadius: '10px', border: 'none', background: tempAnthropicKey ? 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)' : 'rgba(255, 255, 255, 0.05)', color: tempAnthropicKey ? '#fff' : 'var(--text-secondary)', fontWeight: 600, cursor: tempAnthropicKey ? 'pointer' : 'not-allowed', fontSize: '0.85rem', whiteSpace: 'nowrap', height: '42px', minWidth: '70px' }}
+                                                            >
+                                                                {isSavingKey === 'anthropic' ? '...' : 'Save'}
+                                                            </button>
+                                                            {anthropicApiKey && (
+                                                                <button
+                                                                    type="button"
+                                                                    className={styles.skipBtn}
+                                                                    onClick={() => { setIsEditingAnthropicKey(false); setTempAnthropicKey(''); }}
+                                                                    style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', fontWeight: 500, cursor: 'pointer', fontSize: '0.85rem', height: '42px' }}
+                                                                >
+                                                                    Cancel
+                                                                </button>
+                                                            )}
+                                                        </>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            className={styles.saveBtn}
+                                                            onClick={() => { setIsEditingAnthropicKey(true); setTempAnthropicKey(''); }}
+                                                            style={{ padding: '10px 16px', borderRadius: '10px', border: 'none', background: 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)', color: '#fff', fontWeight: 600, cursor: 'pointer', fontSize: '0.85rem', whiteSpace: 'nowrap', height: '42px', minWidth: '70px' }}
+                                                        >
+                                                            Change
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                            <button
+                                                type="button"
+                                                className={styles.saveBtn}
+                                                onClick={() => handleTestKey('anthropic')}
+                                                disabled={testingProvider === 'anthropic'}
+                                                style={{ background: 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)', boxShadow: '0 4px 6px -1px rgba(194, 65, 12, 0.25)', width: '100%', padding: '10px', fontWeight: 600 }}
+                                            >
+                                                {testingProvider === 'anthropic' ? 'Checking your Claude key...' : 'Test Claude Key & Use Claude'}
+                                            </button>
+                                            {providerErrors.anthropic && <div style={{ color: '#ef4444', fontSize: '0.8rem', padding: '8px 12px', background: 'rgba(239, 68, 68, 0.1)', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.2)' }}>{providerErrors.anthropic}</div>}
+                                            {providerSuccesses.anthropic && <div style={{ color: '#10b981', fontSize: '0.8rem', padding: '8px 12px', background: 'rgba(16, 185, 129, 0.1)', borderRadius: '8px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>{providerSuccesses.anthropic}</div>}
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
+                                                {(verifiedAnthropicModels.length > 0 ? verifiedAnthropicModels : (MODEL_OPTIONS.anthropic || [])).map(m => (
+                                                    <span
+                                                        key={m}
+                                                        onClick={() => setSelectedModel(m)}
+                                                        title="Click to use this model"
+                                                        style={{ fontSize: '0.72rem', padding: '4px 10px', borderRadius: '8px', cursor: 'pointer', background: selectedModel === m ? 'rgba(194, 65, 12, 0.35)' : (theme === 'dark' ? 'rgba(194, 65, 12, 0.12)' : 'rgba(194, 65, 12, 0.06)'), color: selectedModel === m ? '#fff' : (theme === 'dark' ? '#fed7aa' : '#9a3412'), border: selectedModel === m ? '1.5px solid #ea580c' : '1px solid rgba(194, 65, 12, 0.25)', fontWeight: selectedModel === m ? 700 : 500 }}
+                                                    >
+                                                        {m}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
                                 {/* OPENROUTER CONFIGURATION */}
                                 {selectedEngine === 'openrouter' && (
                                     <div style={{ marginTop: '16px', marginBottom: '24px', padding: '18px', background: theme === 'dark' ? 'rgba(99, 102, 241, 0.04)' : 'rgba(99, 102, 241, 0.03)', borderRadius: '12px', border: '1px solid rgba(99, 102, 241, 0.3)' }}>
@@ -1443,6 +1613,10 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
                                             ))
                                         ) : selectedEngine === 'nvidia' ? (
                                             (verifiedNvidiaModels && verifiedNvidiaModels.length > 0 ? verifiedNvidiaModels : (MODEL_OPTIONS.nvidia || [])).map(m => (
+                                                <option key={m} value={m}>{m}</option>
+                                            ))
+                                        ) : selectedEngine === 'anthropic' ? (
+                                            (verifiedAnthropicModels && verifiedAnthropicModels.length > 0 ? verifiedAnthropicModels : (MODEL_OPTIONS.anthropic || [])).map(m => (
                                                 <option key={m} value={m}>{m}</option>
                                             ))
                                         ) : (

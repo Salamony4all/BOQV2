@@ -96,6 +96,8 @@ window.fetch = async function (url, options = {}) {
             'x-openrouter-model': aiSettings.model || '',
             'x-nvidia-key': aiSettings.nvidiaApiKey || '',
             'x-nvidia-model': aiSettings.model || '',
+            'x-anthropic-key': aiSettings.engine === 'anthropic' ? (aiSettings.anthropicApiKey || '') : '',
+            'x-anthropic-model': aiSettings.engine === 'anthropic' ? (aiSettings.model || '') : '',
             'x-local-url': aiSettings.localLlmUrl || ''
           };
 
@@ -207,7 +209,9 @@ const AiModelSelector = ({ defaultGoogleModels }) => {
       ? aiSettings.verifiedOpenRouterModels
       : currentEngine === 'nvidia' && aiSettings?.verifiedNvidiaModels && aiSettings.verifiedNvidiaModels.length > 0
         ? aiSettings.verifiedNvidiaModels
-        : (MODEL_OPTIONS[currentEngine] || []);
+        : currentEngine === 'anthropic' && aiSettings?.verifiedAnthropicModels && aiSettings.verifiedAnthropicModels.length > 0
+          ? aiSettings.verifiedAnthropicModels
+          : (MODEL_OPTIONS[currentEngine] || []);
 
   const currentModel = aiSettings?.model || '';
 
@@ -635,6 +639,10 @@ function AppContent({ onOpenSettings }) {
                 blobHeaders['x-openrouter-model'] = aiSettings.model || '';
                 blobHeaders['x-nvidia-key'] = aiSettings.nvidiaApiKey || '';
                 blobHeaders['x-nvidia-model'] = aiSettings.model || '';
+                if (aiSettings.engine === 'anthropic' && aiSettings.anthropicApiKey) {
+                  blobHeaders['x-anthropic-key'] = aiSettings.anthropicApiKey;
+                  blobHeaders['x-anthropic-model'] = aiSettings.model || '';
+                }
               }
             } catch (e) { }
           }
@@ -730,6 +738,10 @@ function AppContent({ onOpenSettings }) {
                   xhr.setRequestHeader('x-openrouter-model', aiSettings.model || '');
                   xhr.setRequestHeader('x-nvidia-key', aiSettings.nvidiaApiKey || '');
                   xhr.setRequestHeader('x-nvidia-model', aiSettings.model || '');
+                  if (aiSettings.engine === 'anthropic' && aiSettings.anthropicApiKey) {
+                    xhr.setRequestHeader('x-anthropic-key', aiSettings.anthropicApiKey);
+                    xhr.setRequestHeader('x-anthropic-model', aiSettings.model || '');
+                  }
                 }
               } catch (e) { }
             }

@@ -10,6 +10,7 @@ import { readPlanGeometry, applyPlanGeometry, geometrySummaryLine } from './plan
 import { coercePlanAnswer, describePlanAnswer } from './planAnswer.js';
 import { detectCustomFabrication } from './customFabricationDetector.js';
 import { searchFabricationHybrid } from '../repositories/supabaseCatalogRepo.js';
+import { callClaude, DEFAULT_CLAUDE_MODEL, isClaudeModel } from './anthropic.js';
 import {
     PIPELINE_TIMEOUT_MS,
     isGoogleFreeTierActive,
@@ -147,8 +148,49 @@ const isValidProviderModel = (provider, model) => {
     if (provider === 'google') return true; // Models are discovered dynamically from Google AI API
     if (provider === 'openrouter') return VALID_OPENROUTER_MODELS.includes(model) || model.includes('/');
     if (provider === 'nvidia') return VALID_NVIDIA_MODELS.includes(model) || String(model).trim().length > 0;
+    if (provider === 'anthropic') return isClaudeModel(model);
     return false;
 };
+
+// ──────────────────────────────────────────────────────────────────────────────
+// CLAUDE — when the user picked Claude in Settings and its key came with the request,
+// the model calls below go to Claude instead of Gemini. Embeddings stay with Gemini
+// (Claude has none); without them matching searches by words.
+// ──────────────────────────────────────────────────────────────────────────────
+
+/** { apiKey, model } when Claude is the chosen engine and its key came with the request. */
+export function claudeSettings() {
+    const ctx = aiKeyStorage.getStore() || {};
+    if (String(ctx.aiProvider || '').toLowerCase() !== 'anthropic') return null;
+    const apiKey = String(ctx.anthropicApiKey || '').trim();
+    if (!apiKey) return null;
+    return { apiKey, model: isClaudeModel(ctx.anthropicModel) ? String(ctx.anthropicModel).trim() : DEFAULT_CLAUDE_MODEL };
+}
+
+/** Output room per pipeline: tables and plans are long answers. */
+const CLAUDE_MAX_TOKENS = { pdf_boq: 16000, plan_vision: 16000, tender_map: 12000 };
+
+/** Time for one call: the pipeline's limit (at least 30 s), within the hosted function's minute and the caller's budget. */
+export function claudeTimeoutMs(pipeline, budgetMs = Infinity) {
+    const base = Math.max(PIPELINE_TIMEOUT_MS[pipeline] || 30000, 30000);
+    const hosted = process.env.VERCEL === '1' ? 55000 : Infinity;
+    return Math.max(5000, Math.min(base, hosted, budgetMs));
+}
+
+/** One answer from Claude for a pipeline, logged like the Gemini ones. */
+async function claudeCall(cfg, systemPrompt, userPrompt, { assets = [], pipeline = 'matching', budgetMs = Infinity } = {}) {
+    const t0 = Date.now();
+    const out = await callClaude({
+        ...cfg,
+        system: systemPrompt,
+        user: userPrompt,
+        assets,
+        maxTokens: CLAUDE_MAX_TOKENS[pipeline] || 8192,
+        timeoutMs: claudeTimeoutMs(pipeline, budgetMs),
+    });
+    console.log(`  🟠 [Claude:${pipeline}] "${out.model}" answered in ${Date.now() - t0}ms (${out.usage?.input_tokens ?? '?'} in, ${out.usage?.output_tokens ?? '?'} out${out.stopReason === 'max_tokens' ? ', cut at the output limit' : ''}).`);
+    return out;
+}
 
 // ──────────────────────────────────────────────────────────────────────────────
 // HELPERS
@@ -400,6 +442,20 @@ export async function callGoogle(systemPrompt, userPrompt, useSearch = false, mo
     const effectivePipeline = pipeline || (useSearch ? 'grounding' : 'matching');
     const timeoutMs = PIPELINE_TIMEOUT_MS[effectivePipeline] || 25000;
 
+    // Claude chosen in Settings: the same prompt goes to Claude (without web search: grounded
+    // lookups are answered from what the model knows, as the free tier's rescue path does).
+    const claude = claudeSettings();
+    if (claude) {
+        const out = await claudeCall(claude, systemPrompt, userPrompt, { pipeline: effectivePipeline });
+        try {
+            return safeParseJSON(out.text);
+        } catch (parseErr) {
+            const lower = String(out.text || '').toLowerCase();
+            if (lower.includes('failed') || lower.includes('not found')) return { model: 'FAILED', logic: out.text };
+            throw parseErr;
+        }
+    }
+
     // Ensure live Google /v1beta/models catalog is synced (0ms once cached for 30m)
     const activeCatalogKey = freeTier
         ? (contextStore.googleFreeKey || contextStore.googleApiKey || '')
@@ -573,7 +629,8 @@ export async function identifyModel(description, brand, provider = 'google', kno
         }
 
         let parsed;
-        if (provider === 'google') {
+        // Claude goes through callGoogle, which hands the prompt to Claude.
+        if (provider === 'google' || provider === 'anthropic') {
             // Use strict JSON mode when matching against a known catalog list (tools disable responseMimeType and often emit Markdown)
             const useGrounding = modelList.length < 3;
             try {
@@ -987,7 +1044,7 @@ export async function fetchProductDetails(brand, model, tier, provider = 'google
         console.log(`  🌐 [AI Fetch] Fetching details for: ${brand} ${model} using ${provider}`);
 
         let parsed;
-        if (provider === 'google') {
+        if (provider === 'google' || provider === 'anthropic') {
             parsed = await callGoogle(system, user, true, providerModel || GROUNDING_MODEL);
         } else if (provider === 'nvidia') {
             parsed = await callNvidia(system, user, providerModel || NVIDIA_MODEL);
@@ -1458,6 +1515,16 @@ async function callLocalLLM(systemPrompt, userPrompt, model = 'llama3.2') {
 const thinkingControlUnsupported = new Set();
 
 export async function callUniversalMultimodalAI(systemPrompt, userPrompt, assets = [], modelName = null, jsonMode = false, pipeline = null) {
+    // Claude chosen in Settings: the prompt and its files (PDFs, images) go to Claude.
+    const claude = claudeSettings();
+    if (claude) {
+        const hasPdf = Array.isArray(assets) && assets.some((a) => /pdf/i.test(String(a?.mimeType || '')));
+        const claudePipeline = pipeline || (hasPdf ? 'pdf_boq' : 'matching');
+        const budgetMs = process.env.VERCEL === '1' && claudePipeline === 'pdf_boq' ? Number(process.env.PDF_BOQ_BUDGET_MS || 50000) : Infinity;
+        const out = await claudeCall(claude, systemPrompt, userPrompt, { assets, pipeline: claudePipeline, budgetMs });
+        return safeParseJSON(out.text);
+    }
+
     const contextStore = aiKeyStorage.getStore() || {};
     const reqGoogleModel = contextStore.googleModel;
     const reqOpenRouterModel = contextStore.openrouterModel;
@@ -1689,18 +1756,22 @@ function keepPlanResult(key, value) {
 export function clearPlanResults() { planResults.clear(); }
 
 export async function analyzePlan(filesData, options = {}) {
-    const { includeFitout = false, provider = 'google', providerModel = null, startedAt = Date.now(), designBuildGeometry = process.env.PLAN_GEOMETRY !== 'off' } = options;
+    const { includeFitout = false, provider: askedProvider = 'google', providerModel: askedModel = null, startedAt = Date.now(), designBuildGeometry = process.env.PLAN_GEOMETRY !== 'off' } = options;
     
     // Retrieve request-scoped keys/model from AsyncLocalStorage
     const contextStore = aiKeyStorage.getStore() || {};
     const reqGoogleModel = contextStore.googleModel;
+    // Claude chosen in Settings, with its key in the request: the plan is read by Claude.
+    const claude = claudeSettings();
+    const provider = claude && (askedProvider === 'anthropic' || askedProvider === 'google') ? 'anthropic' : askedProvider;
+    const providerModel = provider === 'anthropic' && claude ? claude.model : askedModel;
     console.log(`\\n🏗️ [Plan Analyzer] Analyzing ${filesData.length} sheets with provider=${provider}, model=${providerModel || ''}...`);
 
     if (!filesData || filesData.length === 0) {
         return { status: 'error', error_message: 'No files provided for analysis' };
     }
 
-    const selectedModel = providerModel || (provider === 'google' ? (reqGoogleModel || GOOGLE_MODEL) : provider === 'openrouter' ? OPENROUTER_MODEL : NVIDIA_MODEL);
+    const selectedModel = providerModel || (provider === 'google' ? (reqGoogleModel || GOOGLE_MODEL) : provider === 'anthropic' ? DEFAULT_CLAUDE_MODEL : provider === 'openrouter' ? OPENROUTER_MODEL : NVIDIA_MODEL);
     if (!isValidProviderModel(provider, selectedModel)) {
         const invalidMsg = `Invalid model for provider ${provider}: ${selectedModel}. Please choose a supported model.`;
         console.error(`  ❌ [Plan Analyzer Validation] ${invalidMsg}`);
@@ -1727,6 +1798,8 @@ export async function analyzePlan(filesData, options = {}) {
             includeFitout,
             surveyBudgetMs: onServerless ? 4000 : 8000,
             geometry: !!designBuildGeometry,
+            // Claude scales any picture down to about this size itself, and refuses one over 5 MB
+            ...(provider === 'anthropic' ? { planEdgePx: 2048 } : {}),
         });
         const activeAssets = visionAssets.length > 0 ? visionAssets : filesData;
         if (sheetsRead.length) console.log(`  🗂️ [Plan Analyzer] Sheets read: ${sheetsRead.map(s => `p${s.page} ${s.role}`).join(', ')}`);
@@ -1741,7 +1814,31 @@ export async function analyzePlan(filesData, options = {}) {
         let actualModelUsed = selectedModel;
         let planTokens = null;
 
-        if (provider === 'google') {
+        if (provider === 'anthropic') {
+            if (!claude) throw new Error('Claude API key is not configured. Open Settings → AI Configuration to add your key.');
+            // The hosted function has about a minute in all: Claude gets what the download and
+            // the sheet survey left of it.
+            const budgetMs = onServerless
+                ? Math.max(20000, Math.min(50000, 54000 - (Date.now() - startedAt)))
+                : (PIPELINE_TIMEOUT_MS.plan_vision || 95000);
+            console.log(`  📍 [Plan Analyzer] Reading ${activeAssets.length} sheet(s) with Claude: ${claude.model}`);
+            const out = await claudeCall(claude, null, promptText, { assets: activeAssets, pipeline: 'plan_vision', budgetMs });
+            planTokens = { prompt: out.usage?.input_tokens ?? null, output: out.usage?.output_tokens ?? null, thinking: 0 };
+            let firstRead = null;
+            try {
+                firstRead = safeParseJSON(out.text);
+            } catch { /* unparseable as a whole: the lines are read one by one below */ }
+            const { answer: claudeParsed, how: readAs } = coercePlanAnswer(firstRead, out.text);
+            if (claudeParsed.items.length === 0) {
+                console.warn(`  🧩 [Plan Analyzer] Claude sent an answer with no BOQ lines in it: ${JSON.stringify(describePlanAnswer(firstRead, out.text))}`);
+                throw new Error(`Claude (${out.model}) returned 0 items from floor plan`);
+            }
+            if (readAs !== 'object') {
+                console.log(`  🧩 [Plan Analyzer] Claude answered as "${readAs}", not as the object asked for; read ${claudeParsed.items.length} lines from it.`);
+            }
+            parsed = claudeParsed;
+            actualModelUsed = out.model;
+        } else if (provider === 'google') {
             const rawModel = reqGoogleModel || providerModel || VISION_MODEL;
             const forceBilledSuffix = String(rawModel || '').toLowerCase().trim().endsWith(':billed') ? ':billed' : '';
             const freeTier = isGoogleFreeTierActive(aiKeyStorage, rawModel);
@@ -1868,7 +1965,7 @@ export async function analyzePlan(filesData, options = {}) {
             parsed = await callLocalVision(activeAssets[0].base64Data, activeAssets[0].mimeType);
 
         } else {
-            throw new Error(`Unknown provider: ${provider}. Supported: google, openrouter, nvidia`);
+            throw new Error(`Unknown provider: ${provider}. Supported: google, anthropic, openrouter, nvidia`);
         }
 
         // Process extracted items + Early Custom Fabrication enrichment
@@ -1992,7 +2089,7 @@ export async function withRetry(fn, retries = 4, delay = 1500) {
         } catch (err) {
             const errMsg = err.message || '';
             // Do not waste 25s retrying hard billing caps or already-exhausted full failover chains
-            if (/exceeded its monthly spending cap/i.test(errMsg) || err?.allModelsExhausted) {
+            if (/exceeded its monthly spending cap/i.test(errMsg) || err?.allModelsExhausted || err?.noRetry) {
                 throw err;
             }
             if (i === retries - 1) throw err;

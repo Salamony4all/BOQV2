@@ -38,9 +38,16 @@ const SHEET_EDGE_PX = 2048;
 const MIN_SCALE = 1.2;
 const MAX_SCALE = 4;
 
-export function renderScale(widthPt, heightPt, isPlan) {
+export function renderScale(widthPt, heightPt, isPlan, planEdgePx = PLAN_EDGE_PX) {
+  const long = Math.max(widthPt, heightPt);
+  if (planEdgePx < PLAN_EDGE_PX) {
+    // A model that scales pictures down itself and refuses large files (Claude): the long side
+    // at most planEdgePx, even for a sheet so big that the usual floor would pass it.
+    const edge = Math.min(planEdgePx, isPlan ? PLAN_EDGE_PX : SHEET_EDGE_PX);
+    return Math.min(isPlan ? MAX_SCALE : 3, Math.max(0.25, edge / long));
+  }
   const edge = isPlan ? PLAN_EDGE_PX : SHEET_EDGE_PX;
-  return Math.min(isPlan ? MAX_SCALE : 3, Math.max(MIN_SCALE, edge / Math.max(widthPt, heightPt)));
+  return Math.min(isPlan ? MAX_SCALE : 3, Math.max(MIN_SCALE, edge / long));
 }
 
 function extractCadSignals(text = '') {
@@ -71,7 +78,7 @@ const isPdfFile = (file) => /pdf/i.test(String(file?.mimeType || '')) || /\.pdf$
  * AI reads: an image or an unreadable PDF in the upload, plan sheets that may repeat a floor,
  * or a plan sheet the AI does not read.
  */
-export async function preprocessPlanFiles(filesData = [], { includeFitout = false, maxSheets = 6, surveyBudgetMs = 5000, geometry = true } = {}) {
+export async function preprocessPlanFiles(filesData = [], { includeFitout = false, maxSheets = 6, surveyBudgetMs = 5000, geometry = true, planEdgePx = PLAN_EDGE_PX } = {}) {
   const visionAssets = [];
   const pageSummaries = [];
   const sheetsRead = [];
@@ -124,7 +131,7 @@ export async function preprocessPlanFiles(filesData = [], { includeFitout = fals
       try {
         page = p.doc.loadPage(sheet.index);
         const isPlan = sheet.role === 'furniture-plan' || sheet.role === 'plan';
-        const scale = renderScale(sheet.widthPt, sheet.heightPt, isPlan);
+        const scale = renderScale(sheet.widthPt, sheet.heightPt, isPlan, planEdgePx);
         const pixmap = page.toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, false, true);
         const pngBase64 = Buffer.from(pixmap.asPNG()).toString('base64');
         pixmap.destroy?.();

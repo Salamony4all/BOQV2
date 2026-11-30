@@ -37,10 +37,12 @@ const DEFAULT_PROFILE = {
         googleFreeKey: '',
         openrouterApiKey: '',
         nvidiaApiKey: '',
+        anthropicApiKey: '',
         activeTier: 'free',
         verifiedModels: [],
         verifiedOpenRouterModels: [],
-        verifiedNvidiaModels: []
+        verifiedNvidiaModels: [],
+        verifiedAnthropicModels: []
     },
     accentColor: '#0f3e67', // Default dark blue
     secondaryColor: '#f59e0b', // Default gold
@@ -118,6 +120,13 @@ export function CompanyProvider({ children }) {
                         console.warn(`[Migration] Model "${integratedProfile.aiSettings.model}" is not in the verified list. Resetting to default: ${verifiedList[0]}`);
                         integratedProfile.aiSettings.model = verifiedList[0];
                     }
+                } else if (integratedProfile.aiSettings.engine === 'anthropic') {
+                    // any Claude model the key check listed stands; otherwise the default Claude model
+                    const verifiedList = integratedProfile.aiSettings.verifiedAnthropicModels || [];
+                    const model = integratedProfile.aiSettings.model || '';
+                    if (!/^claude-/i.test(model) || (verifiedList.length > 0 && !verifiedList.includes(model))) {
+                        integratedProfile.aiSettings.model = verifiedList.includes(MODEL_OPTIONS.anthropic[0]) || verifiedList.length === 0 ? MODEL_OPTIONS.anthropic[0] : verifiedList[0];
+                    }
                 } else if (MODEL_OPTIONS && MODEL_OPTIONS[integratedProfile.aiSettings.engine]) {
                     if (!MODEL_OPTIONS[integratedProfile.aiSettings.engine].includes(integratedProfile.aiSettings.model)) {
                          integratedProfile.aiSettings.model = MODEL_OPTIONS[integratedProfile.aiSettings.engine][0];
@@ -172,6 +181,8 @@ export function CompanyProvider({ children }) {
                         nvidiaModel: (ai.engine === 'nvidia' ? ai.model : '') || '',
                         verifiedNvidiaModels: ai.verifiedNvidiaModels || [],
                         verifiedModels: ai.verifiedModels || [],
+                        // the Claude key stays in this browser and goes with each request only
+                        anthropicModel: (ai.engine === 'anthropic' ? ai.model : '') || '',
                         savedBy: 'browser',
                     }),
                 }).catch((err) => {

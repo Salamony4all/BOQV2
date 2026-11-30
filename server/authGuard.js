@@ -42,8 +42,11 @@ const OWN_KEY_HEADERS = ['x-google-api-key', 'x-google-free-key', 'x-openrouter-
 
 export const needsSignIn = (method, path) => !READ_METHODS.has(String(method).toUpperCase()) && !OPEN_WRITES.some((rx) => rx.test(path));
 export const isPaid = (path) => PAID.some((rx) => rx.test(path));
+const keyIn = (headers, h) => String(headers[h] || '').replace(/^\[|\]$/g, '').trim().length > 10;
+// A Claude key counts only while Claude is the chosen engine: otherwise the calls run on the app's keys.
+const claudeChosen = (headers) => String(headers['x-ai-provider'] || headers['x-provider'] || '').toLowerCase() === 'anthropic';
 export const usesOwnKey = (headers = {}) =>
-    OWN_KEY_HEADERS.some((h) => String(headers[h] || '').replace(/^\[|\]$/g, '').trim().length > 10);
+    OWN_KEY_HEADERS.some((h) => keyIn(headers, h)) || (claudeChosen(headers) && keyIn(headers, 'x-anthropic-key'));
 
 // A verified token is remembered for a few minutes, so a burst of requests checks it once.
 const verified = new Map();
