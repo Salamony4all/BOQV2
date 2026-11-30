@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { getApiBase } from '../utils/apiBase';
 import styles from '../styles/MarketScanner.module.css';
 
@@ -61,6 +61,14 @@ export default function LandingRadarSection({
   const [scanning, setScanning] = useState(false);
   const [scanMsg, setScanMsg] = useState('');
 
+  // The parent passes a new onScannerStats on every render; reading it through a ref keeps
+  // loadStats stable. Otherwise each stats load re-rendered the parent, which made a new
+  // loadStats, which loaded the stats again: a loop that read Supabase every second or two.
+  const onScannerStatsRef = useRef(onScannerStats);
+  useEffect(() => {
+    onScannerStatsRef.current = onScannerStats;
+  }, [onScannerStats]);
+
   const loadStats = useCallback(async () => {
     try {
       const res = await fetch(`${apiBase}/api/scanner/stats`);
@@ -68,20 +76,20 @@ export default function LandingRadarSection({
       const data = await res.json();
       if (!data || typeof data.total_projects !== 'number') throw new Error('Invalid stats response');
       setStats(data);
-      onScannerStats?.(data);
+      onScannerStatsRef.current?.(data);
     } catch {
       try {
         const direct = await loadDirectScanner();
         if (direct.hasDirectSupabaseScanner()) {
           const fallbackStats = await direct.fetchScannerStatsDirect({ country: 'ALL' });
           setStats(fallbackStats);
-          onScannerStats?.(fallbackStats);
+          onScannerStatsRef.current?.(fallbackStats);
         }
       } catch {
         // silent fallback
       }
     }
-  }, [apiBase, onScannerStats]);
+  }, [apiBase]);
 
   const loadLeads = useCallback(async (c = country, s = scope) => {
     setLoading(true);
