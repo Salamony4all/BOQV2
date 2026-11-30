@@ -2,6 +2,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { deleteFromSupabase, supabase, supabaseAdmin } from './utils/supabaseStorage.js';
+import { wipeSessionStorage as wipeStorage } from './utils/sessionStorage.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,16 +12,13 @@ const __dirname = path.dirname(__filename);
 // public bucket but cannot delete, which silently left extracted-images behind.
 const admin = () => supabaseAdmin || supabase;
 
-// All ephemeral, session-scoped folders written into the `assets` bucket.
-// These are temp extraction artifacts (never permanent data) and are fully
-// wiped on startup / refresh / reset / deep-sweep. `mupdf-crops` was missing
-// from this list, so it accumulated indefinitely — keep in sync with every
-// `uploadToSupabase('assets', ...)` call site (server.js, visionBOQExtractor.js,
-// wordExtractorServiceVercel.js, universalPatternParsersVercel.js).
-// NOTE: 'extracted-images' is deliberately NOT ephemeral. Extraction rows reference
-// these URLs across sessions and restarts — wiping them orphans every extracted row
-// and kills saved Lens links. Same for 'lens-share/' (single-upload Lens targets).
-const EPHEMERAL_ROOT_FOLDERS = ['temp-uploads', 'manual-upload', 'vision-crops', 'mupdf-crops'];
+// Everything BOQ Flow stores while a BOQ is open is session data: extracted images, Lens
+// share copies, crops, temporary and manual uploads, uploaded plans (utils/sessionStorage.js
+// lists the buckets). All of it is wiped on refresh, reload, close and reset; only the brand
+// database stays (its tables, `product-images` and `fabrication-assets`).
+// Start-up and the periodic sweep only take session files over a day old: a serverless cold
+// start can happen while a BOQ is open, and must not pull its images away.
+const STALE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Service to manage file and cloud blob cleanup on session end
@@ -31,10 +29,9 @@ class CleanupService {
         this.cleanupTimeout = 2 * 60 * 60 * 1000; // 2 hours
         this.timers = new Map(); // sessionId -> timeout
 
-        // Start deep cleanup interval (every 3 hours). Runs on all hosts
-        // including Vercel — the sweep targets Supabase `assets` bucket only
-        // (no local/blobs), so the serverless timer concern is moot. Images
-        // are also age-deleted by /api/reset's cleanupAll().
+        // Sweep for sessions nobody closed every 3 hours (session files over a
+        // day old; see performDeepCloudCleanup). Refresh, reload, close and
+        // reset wipe everything at once.
         this.deepCleanupInterval = setInterval(() => {
             this.performDeepCloudCleanup().catch(err =>
                 console.error('[Cleanup] Deep cleanup error:', err)
@@ -192,141 +189,37 @@ class CleanupService {
     }
 
     /**
-     * Wipes ALL ephemeral `assets` subfolders (temp-uploads, extracted-images,
-     * manual-upload, vision-crops, mupdf-crops) on startup / refresh / reset.
-     * Each is recursively cleared — Supabase .remove() doesn't recurse, so
-     * session subfolders (where Vercel-uploaded images actually live) must be
-     * listed and deleted file-by-file. This is the "whole assets temp content
-     * deleted" behaviour the user expects.
+     * Wipes all session data in storage, everything but the brand database: extracted
+     * images, Lens share copies, crops, temporary and manual uploads, uploaded plans.
+     * Runs on refresh, reload, close and reset. Files uploaded after the call began stay.
      */
+    async wipeSessionStorage(options = {}) {
+        const client = admin();
+        if (!client) return { removed: 0, left: 0, timedOut: false, errors: [] };
+        const result = await wipeStorage(client, options);
+        const left = result.left ? `, ${result.left} left` : '';
+        const more = result.timedOut ? ' (time budget reached: the rest goes next time)' : '';
+        console.log(`[Cleanup] 🗑️ Session storage: ${result.removed} files removed${left}${more}.`);
+        for (const err of result.errors.slice(0, 5)) console.warn('[Cleanup]', err);
+        return result;
+    }
+
+    /** Older name of the whole session wipe. */
     async cleanupEphemeralFolders() {
-        const client = admin();
-        if (!client) return;
-        for (const rootFolder of EPHEMERAL_ROOT_FOLDERS) {
-            try {
-                const { data: items, error } = await client.storage.from('assets').list(rootFolder);
-                if (error) { console.warn(`[Cleanup] Could not list ${rootFolder}:`, error.message); continue; }
-                if (!items || items.length === 0) continue;
+        return this.wipeSessionStorage();
+    }
 
-                for (const item of items) {
-                    if (!item.id) {
-                        // Subfolder (session folder) — recurse into its files
-                        const { data: subFiles } = await client.storage.from('assets').list(`${rootFolder}/${item.name}`);
-                        if (subFiles && subFiles.length > 0) {
-                            const paths = subFiles.map(f => `${rootFolder}/${item.name}/${f.name}`);
-                            const { error: rmErr } = await client.storage.from('assets').remove(paths);
-                            if (rmErr) console.warn(`[Cleanup] remove failed (${rootFolder}/${item.name}):`, rmErr.message);
-                        }
-                    } else {
-                        // Flat file directly under the root
-                        const { error: rmErr } = await client.storage.from('assets').remove([`${rootFolder}/${item.name}`]);
-                        if (rmErr) console.warn(`[Cleanup] remove failed (${rootFolder}/${item.name}):`, rmErr.message);
-                    }
-                }
-                console.log(`[Cleanup] 🗑️ Wiped ${rootFolder} (${items.length} top-level entries).`);
-            } catch (err) {
-                console.error(`[Cleanup] ${rootFolder} wipe failed:`, err.message);
-            }
-        }
+    /** Older name of the whole session wipe. */
+    async cleanupExtractedImages() {
+        return this.wipeSessionStorage();
     }
 
     /**
-     * Recursively wipes the Supabase `assets/extracted-images` folder — the
-     * "extracted assets" folder where extraction images are uploaded. Unlike
-     * the flat-file orphan sweep, this recurses into session subfolders
-     * (extracted-images/{sessionId}/img.png), which is where Vercel-uploaded
-     * images actually live. Retained for backward-call compatibility; the
-     * general startup/refresh/reset path now uses cleanupEphemeralFolders().
-     */
-    async cleanupExtractedImages(bucket = 'assets', rootFolder = 'extracted-images') {
-        const client = admin();
-        if (!client) return;
-        try {
-            const { data: items, error } = await client.storage.from(bucket).list(rootFolder);
-            if (error) { console.warn(`[Cleanup] Could not list ${rootFolder}:`, error.message); return; }
-            if (!items || items.length === 0) return;
-
-            for (const item of items) {
-                if (!item.id) {
-                    // Subfolder (session folder) — recurse into its files
-                    const { data: subFiles } = await client.storage.from(bucket).list(`${rootFolder}/${item.name}`);
-                    if (subFiles && subFiles.length > 0) {
-                        const paths = subFiles.map(f => `${rootFolder}/${item.name}/${f.name}`);
-                        const { error: rmErr } = await client.storage.from(bucket).remove(paths);
-                        if (rmErr) console.warn(`[Cleanup] remove failed (${rootFolder}/${item.name}):`, rmErr.message);
-                    }
-                } else {
-                    // Flat file directly under the root
-                    const { error: rmErr } = await client.storage.from(bucket).remove([`${rootFolder}/${item.name}`]);
-                    if (rmErr) console.warn(`[Cleanup] remove failed (${rootFolder}/${item.name}):`, rmErr.message);
-                }
-            }
-            console.log(`[Cleanup] 🗑️ Wiped extracted-images folder (${items.length} top-level entries).`);
-        } catch (err) {
-            console.error('[Cleanup] extracted-images wipe failed:', err.message);
-        }
-    }
-
-    /**
-     * Scans Supabase storage for abandoned files that aren't in active memory
-     * This catches files from previous server runs or crashed sessions.
+     * Sweep for sessions nobody closed (a crashed tab, a lost beacon): session files over a
+     * day old. Runs at start-up and every 3 hours, and never takes files an open BOQ may show.
      */
     async performDeepCloudCleanup() {
-        if (!supabase && !supabaseAdmin) return;
-        const client = admin();
-        if (!client) return;
-        console.log('[Cleanup] 🔍 Starting Deep Cloud Cleanup scan...');
-
-        try {
-            const bucket = 'assets';
-            const rootFolders = EPHEMERAL_ROOT_FOLDERS;
-
-            for (const rootFolder of rootFolders) {
-                const { data: sessionFolders, error: listError } = await client.storage.from(bucket).list(rootFolder);
-
-                if (listError) {
-                    console.warn(`[Cleanup] Could not list ${rootFolder}:`, listError.message);
-                    continue;
-                }
-                if (!sessionFolders) continue;
-
-                for (const item of sessionFolders) {
-                    // Case 1: Item is a SUBFOLDER (no id) — check if it's an old session folder
-                    if (!item.id && !this.sessions.has(item.name)) {
-
-                        // Check if it looks like a temporary session folder or is old
-                        const isSessionFolder = item.name.startsWith('sess-') || item.name.length > 20;
-                        const isOld = (Date.now() - new Date(item.created_at).getTime()) > 2 * 60 * 60 * 1000; // 2 hours
-
-                        if (isSessionFolder && isOld) {
-                            console.log(`[Cleanup] 🗑️ Deep cleaning abandoned session folder: ${rootFolder}/${item.name}`);
-
-                            // List files in folder
-                            const { data: files } = await client.storage.from(bucket).list(`${rootFolder}/${item.name}`);
-                            if (files && files.length > 0) {
-                                const pathsToDelete = files.map(f => `${rootFolder}/${item.name}/${f.name}`);
-                                const { error: rmErr } = await client.storage.from(bucket).remove(pathsToDelete);
-                                if (rmErr) console.warn(`[Cleanup] remove failed (${rootFolder}/${item.name}):`, rmErr.message);
-                                else console.log(`[Cleanup] Deleted ${pathsToDelete.length} files from ${rootFolder}/${item.name}`);
-                            }
-                        }
-                    }
-                    // Case 2: Item is a FLAT FILE (has id) — delete if older than 2 hours
-                    // This catches orphaned extracted-images that aren't in session subfolders
-                    else if (item.id && item.created_at) {
-                        const fileAge = Date.now() - new Date(item.created_at).getTime();
-                        if (fileAge > 2 * 60 * 60 * 1000) { // 2 hours
-                            const { error: rmErr } = await client.storage.from(bucket).remove([`${rootFolder}/${item.name}`]);
-                            if (rmErr) console.warn(`[Cleanup] remove failed (${rootFolder}/${item.name}):`, rmErr.message);
-                            else console.log(`[Cleanup] 🗑️ Removed orphaned flat file: ${rootFolder}/${item.name} (age: ${Math.round(fileAge / 60000)}min)`);
-                        }
-                    }
-                }
-            }
-            console.log('[Cleanup] ✅ Deep Cloud Cleanup finished.');
-        } catch (error) {
-            console.error('[Cleanup] Deep cleanup failed:', error.message);
-        }
+        return this.wipeSessionStorage({ olderThanMs: STALE_MS });
     }
 
     async cleanupAll() {
@@ -336,42 +229,8 @@ class CleanupService {
             await this.cleanupSession(sessionId);
         }
 
-        // FORCE WIPE ROOT STORAGE DIRECTORIES IN SUPABASE (Handles stateless instances/Vercel boots)
-        if (supabase || supabaseAdmin) {
-            const client = admin();
-            if (client) {
-                console.log('[Cleanup] 🌀 Executing complete target folder evacuation in Supabase assets...');
-                const bucket = 'assets';
-                const rootFolders = EPHEMERAL_ROOT_FOLDERS;
-
-                for (const rootFolder of rootFolders) {
-                    try {
-                        const { data: items } = await client.storage.from(bucket).list(rootFolder);
-                        if (items && items.length > 0) {
-                            for (const item of items) {
-                                if (!item.id) { // This item is a subfolder directory
-                                    const { data: subFiles } = await client.storage.from(bucket).list(`${rootFolder}/${item.name}`);
-                                    if (subFiles && subFiles.length > 0) {
-                                        const paths = subFiles.map(f => `${rootFolder}/${item.name}/${f.name}`);
-                                        const { error: rmErr } = await client.storage.from(bucket).remove(paths);
-                                        if (rmErr) console.warn(`[Cleanup] remove failed (${rootFolder}/${item.name}):`, rmErr.message);
-                                    }
-                                } else { // This item is a file directly inside root folder
-                                    const { error: rmErr } = await client.storage.from(bucket).remove([`${rootFolder}/${item.name}`]);
-                                    if (rmErr) console.warn(`[Cleanup] remove failed (${rootFolder}/${item.name}):`, rmErr.message);
-                                }
-                            }
-                            console.log(`[Cleanup] Successfully evacuated root bucket directory: ${rootFolder}`);
-                        }
-                    } catch (err) {
-                        console.error(`[Cleanup] Core folder evacuation bypassed for ${rootFolder}:`, err.message);
-                    }
-                }
-            }
-        }
-
-        // Clean deep cloud too
-        await this.performDeepCloudCleanup();
+        // All session data in storage (handles stateless instances: nothing is tracked there).
+        await this.wipeSessionStorage();
 
         try {
             const isVercel = process.env.VERCEL === '1';

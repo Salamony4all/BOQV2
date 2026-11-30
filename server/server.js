@@ -7194,22 +7194,15 @@ app.post('/api/cleanup', async (req, res) => {
   res.json({ success: true });
 });
 
-// Session-specific cleanup (called by frontend on refresh/close/new session)
+// Session cleanup, called by the frontend on refresh, reload, close and a new session:
+// this server's files for the session, then all session data in storage (everything but
+// the brand database: extracted images, Lens share copies, crops, uploads, plans).
 app.post('/api/cleanup/session', async (req, res) => {
   const sessionId = req.body?.sessionId || 'default';
-  console.log(`[Cleanup] Manual cleanup request for session: ${sessionId}`);
-
-  // Track the standard cloud folders for this session
-  cleanupService.trackCloudFolder(sessionId, 'assets', `temp-uploads/${sessionId}`);
-  cleanupService.trackCloudFolder(sessionId, 'assets', 'extracted-images');
-
-  // Run session cleanup (deletes tracked blobs + cloud folders)
+  console.log(`[Cleanup] Cleanup request for session: ${sessionId}`);
   await cleanupService.cleanupSession(sessionId);
-
-  // Wipe ALL ephemeral assets folders on refresh (recursive, covers mupdf-crops too)
-  await cleanupService.cleanupEphemeralFolders();
-
-  res.json({ success: true });
+  const { removed } = await cleanupService.wipeSessionStorage();
+  res.json({ success: true, removed });
 });
 
 // Global Error Handler
@@ -7243,9 +7236,9 @@ if (!isVercel) {
 
 export default app;
 
-// Fire-and-forget wipe of ALL ephemeral assets folders on process boot — covers
-// both local startup and Vercel serverless cold starts (incl. mupdf-crops).
-// Non-blocking and best-effort (errors are logged, never crash boot).
-cleanupService.cleanupEphemeralFolders().catch(err =>
-  console.error('[Cleanup] Startup ephemeral-folders wipe failed:', err.message)
+// Fire-and-forget sweep at process boot (local start-up and Vercel cold starts): session
+// files over a day old, left by sessions nobody closed. Younger files stay, since a cold start
+// can happen while a BOQ is open. Best-effort (errors are logged, never crash boot).
+cleanupService.performDeepCloudCleanup().catch(err =>
+  console.error('[Cleanup] Startup session sweep failed:', err.message)
 );
