@@ -4,7 +4,9 @@ import axios from 'axios';
 import 'dotenv/config';
 import { TAXONOMY } from './normalizer.js';
 import { readSettings } from '../settings.js';
+import crypto from 'node:crypto';
 import { preprocessPlanFiles } from './planPreprocessor.js';
+import { readPlanGeometry, applyPlanGeometry, geometrySummaryLine } from './planGeometry.js';
 import { coercePlanAnswer, describePlanAnswer } from './planAnswer.js';
 import { detectCustomFabrication } from './customFabricationDetector.js';
 import { searchFabricationHybrid } from '../repositories/supabaseCatalogRepo.js';
@@ -1219,7 +1221,7 @@ You are strictly FORBIDDEN from using units like "Lot", "LS", "Lumpsum", or "Pac
 ### 📐 QUANTITY & DIMENSION CALIBRATION DIRECTIVES:
 1. **Calibrate Scale First**: Read explicit dimension strings on the plan (e.g., millimeter strings like 16950, 7105, 4585, 5260, 4600, 3000, room areas in m2, or Scale Bars like 1:100). If missing, use standard architectural door leaf width (~900 mm / 0.9 m) to calibrate room dimensions and furniture sizes.
 2. **Nos (Count)**: Carefully count EVERY individual chair (count cluster by cluster + conference room + cabins + pantry), workstation desk/position, table, door leaf (swing vs sliding), acoustic pod, storage unit, sink, and lighting fixture.
-   - If open office workstations are arranged in clusters (e.g., 5 clusters x 6 seats = 30 workstations), extract accurate total counts or clear cluster line items with exact total count matching the drawing annotations.
+   - Count pieces, never groups: open office workstations arranged in clusters (e.g., 5 clusters x 6 seats) are 30 Nos of workstation desks (and 30 task chairs), not 5 "clusters"; a dining set is its table plus its chairs as separate lines. Give each furniture type its own line (per room or zone where it matters) with its own piece count.
 3. **SQM (Area)**: For Flooring (Carpet Tile, Porcelain Tile, Vinyl, Marble), False Ceilings (Gypsum Board, Acoustic Grid Tile), and Wall Cladding: use explicit room areas or calibrated Length x Width (in meters) per zone.
 4. **LM (Linear)**: For Interior Partition Walls (Drywall / Glass Partitions), Skirting, and Fixed Pantry Counters/Wall Cabinets: measure total drawn wall/counter length along each zone.
 
@@ -1241,6 +1243,10 @@ Write a crisp, tender-grade technical BOQ specification for EVERY item derived a
    - "Custom Fabrication": Bespoke workshop/site-fabricated items — custom/curved/L-shaped reception counters, built-in upholstered banquettes & booth seating, oversized boardroom tables (>3600mm or 14+ pax), full-height executive wall joinery/lockers, fluted timber/slatted acoustic feature walls, CNC screens/metal dividers, custom planter troughs, built-in pantry/vanity counters, monolithic terrazzo benches.
    - "Fitout (Architectural)": Partition walls, glass partitions, flooring finishes (Carpet Tile, Porcelain Tile, Vinyl, Marble), false ceilings (Gypsum / Acoustic Grid), swing/sliding doors, skirting, window blinds.
    - "Fitout (Lighting)" / "Fitout (MEP)" / "Fitout (AV)": Only if clearly indicated on the plan.
+
+### 🗂️ SHEETS OF A DRAWING SET:
+- The CAD context below lists every attached sheet with its role ([Furniture Plan], [Floor Plan], [Schedule / Legend], [Joinery / FF&E Item Sheet], ...). Count pieces on the plan sheets; take specifications, sizes and quantities written on schedules and item sheets from there.
+- Never count one piece twice: a piece drawn on a floor plan and again on an enlarged plan, a furniture plan or an item sheet of the same area is one piece.
 
 Return ONLY valid JSON. No markdown fences or conversational text.
 
@@ -1642,8 +1648,48 @@ export async function callUniversalMultimodalAI(systemPrompt, userPrompt, assets
     }
 }
 
+// Finished plan reads, by the files' bytes, scope and model: the same plan asked for again
+// (a retry, a second look) costs no model call. Kept in memory for half an hour.
+const PLAN_RESULT_TTL_MS = 30 * 60 * 1000;
+const PLAN_RESULT_MAX = 20;
+const planResults = new Map();
+
+// The drawing's own read (Design & Build) runs beside the model's. Its counts are worth a wait,
+// not an unbounded one: once the model is done the read gets GRACE more (and at least until
+// MIN_WAIT after the request came in), never past CAP; a later read is left out.
+const PLAN_GEOMETRY_WAIT = process.env.VERCEL === '1'
+    ? { graceMs: 12000, minWaitMs: 30000, capMs: 45000 }
+    : { graceMs: 20000, minWaitMs: 40000, capMs: 90000 };
+const LATE_GEOMETRY = Symbol('late-geometry');
+
+function planResultKey(filesData, parts) {
+    const h = crypto.createHash('sha256');
+    for (const f of filesData) {
+        h.update(String(f.originalname || ''));
+        h.update('\0');
+        h.update(Buffer.from(String(f.base64Data || ''), 'base64'));
+        h.update('\0');
+    }
+    h.update(JSON.stringify(parts));
+    return h.digest('hex');
+}
+
+function keptPlanResult(key) {
+    const hit = planResults.get(key);
+    if (!hit) return null;
+    if (Date.now() - hit.at > PLAN_RESULT_TTL_MS) { planResults.delete(key); return null; }
+    return JSON.parse(JSON.stringify(hit.value));
+}
+
+function keepPlanResult(key, value) {
+    planResults.set(key, { at: Date.now(), value: JSON.parse(JSON.stringify(value)) });
+    while (planResults.size > PLAN_RESULT_MAX) planResults.delete(planResults.keys().next().value);
+}
+
+export function clearPlanResults() { planResults.clear(); }
+
 export async function analyzePlan(filesData, options = {}) {
-    const { includeFitout = false, provider = 'google', providerModel = null } = options;
+    const { includeFitout = false, provider = 'google', providerModel = null, startedAt = Date.now(), designBuildGeometry = process.env.PLAN_GEOMETRY !== 'off' } = options;
     
     // Retrieve request-scoped keys/model from AsyncLocalStorage
     const contextStore = aiKeyStorage.getStore() || {};
@@ -1666,16 +1712,34 @@ export async function analyzePlan(filesData, options = {}) {
         };
     }
 
+    const resultKey = planResultKey(filesData, { includeFitout, provider, model: selectedModel, geometry: !!designBuildGeometry });
+    const kept = keptPlanResult(resultKey);
+    if (kept) {
+        console.log(`  ♻️ [Plan Analyzer] Same plan, scope and model read in the last half hour: answer kept, no model call.`);
+        return { ...kept, cached: true };
+    }
+
     try {
-        // Hybrid CAD Vector + High-DPI Image Preprocessing via mupdf
-        const { visionAssets, cadContext } = await preprocessPlanFiles(filesData);
+        const onServerless = process.env.VERCEL === '1';
+        // Hybrid CAD Vector + High-DPI Image Preprocessing via mupdf: the sheets the scope needs,
+        // and the floor plan sheets Design & Build measures while the model reads.
+        const { visionAssets, cadContext, sheetsRead, geometryJobs, geometryNote } = await preprocessPlanFiles(filesData, {
+            includeFitout,
+            surveyBudgetMs: onServerless ? 4000 : 8000,
+            geometry: !!designBuildGeometry,
+        });
         const activeAssets = visionAssets.length > 0 ? visionAssets : filesData;
+        if (sheetsRead.length) console.log(`  🗂️ [Plan Analyzer] Sheets read: ${sheetsRead.map(s => `p${s.page} ${s.role}`).join(', ')}`);
+        const geometryRun = geometryJobs.length
+            ? readPlanGeometry(geometryJobs, { deadline: startedAt + PLAN_GEOMETRY_WAIT.capMs, log: (m) => console.log(m) }).catch(() => null)
+            : Promise.resolve(geometryNote ? { usable: false, sheets: [], pieces: [], note: geometryNote } : null);
         const promptText = cadContext
             ? `${PLAN_ANALYSIS_PROMPT(includeFitout)}\n\n### 📐 GROUND-TRUTH CAD VECTOR CALIBRATION CONTEXT (from PDF text layer — trust these exact scales, m² areas, dimensions, and tag codes):\n${cadContext}`
             : PLAN_ANALYSIS_PROMPT(includeFitout);
 
         let parsed;
         let actualModelUsed = selectedModel;
+        let planTokens = null;
 
         if (provider === 'google') {
             const rawModel = reqGoogleModel || providerModel || VISION_MODEL;
@@ -1690,9 +1754,12 @@ export async function analyzePlan(filesData, options = {}) {
                 useSearch: false,
                 modelMapping: MODEL_MAPPING
             });
-            const onServerless = process.env.VERCEL === '1';
-            const totalBudgetMs = onServerless ? 48000 : (PIPELINE_TIMEOUT_MS.plan_vision || 95000);
-            const startedAt = Date.now();
+            // The hosted function has about a minute in all: the model gets what the download
+            // and the sheet survey left of it, never more than 48 s.
+            const totalBudgetMs = onServerless
+                ? Math.max(20000, Math.min(48000, 52000 - (Date.now() - startedAt)))
+                : (PIPELINE_TIMEOUT_MS.plan_vision || 95000);
+            const aiStartedAt = Date.now();
 
             const promptParts = [
                 { text: promptText },
@@ -1704,7 +1771,7 @@ export async function analyzePlan(filesData, options = {}) {
             let lastPlanErr = null;
             for (let i = 0; i < candidates.length; i++) {
                 const candidate = candidates[i];
-                const remainingMs = totalBudgetMs - (Date.now() - startedAt);
+                const remainingMs = totalBudgetMs - (Date.now() - aiStartedAt);
                 if (remainingMs < 7000) {
                     console.warn(`  ⏳ [Plan Analyzer] Time budget exhausted before "${candidate}".`);
                     break;
@@ -1735,6 +1802,9 @@ export async function analyzePlan(filesData, options = {}) {
                     const finishReason = candidateRes?.finishReason || 'UNKNOWN';
                     const rawText = result.response.text();
                     console.log(`  📄 [Plan Analyzer] Response received (${candidate}): finishReason=${finishReason}, chars=${rawText?.length || 0}`);
+                    const usage = result.response?.usageMetadata || {};
+                    planTokens = { prompt: usage.promptTokenCount ?? null, output: usage.candidatesTokenCount ?? null, thinking: usage.thoughtsTokenCount ?? 0 };
+                    console.log(`  🧮 [Plan Analyzer] Tokens: prompt ${planTokens.prompt ?? '?'}, output ${planTokens.output ?? '?'}, thinking ${planTokens.thinking}`);
                     // Models do not always send the object that was asked for (a list per sheet, the
                     // bare list of lines, another key, one line with a syntax slip): read the lines
                     // wherever they are before deciding the model found nothing.
@@ -1869,14 +1939,38 @@ export async function analyzePlan(filesData, options = {}) {
             }
         }
 
-        return {
+        // The drawing's own counts and sizes (Design & Build's read of the plan sheets).
+        const waitUntil = Math.min(startedAt + PLAN_GEOMETRY_WAIT.capMs, Math.max(Date.now() + PLAN_GEOMETRY_WAIT.graceMs, startedAt + PLAN_GEOMETRY_WAIT.minWaitMs));
+        let lateTimer = null;
+        let geometryRead = await Promise.race([
+            geometryRun,
+            new Promise((resolve) => { lateTimer = setTimeout(() => resolve(LATE_GEOMETRY), Math.max(0, waitUntil - Date.now())); }),
+        ]);
+        clearTimeout(lateTimer);
+        const geometryLate = geometryRead === LATE_GEOMETRY;
+        if (geometryLate) {
+            console.log(`  ⏱️ [Plan Analyzer] The drawing read is still running ${Math.round((Date.now() - startedAt) / 1000)} s in: answered without its counts.`);
+            geometryRead = { usable: false, sheets: [], pieces: [], note: 'the drawing read took longer than the AI read' };
+        }
+        const applied = applyPlanGeometry(flatItems, geometryRead, { includeFitout });
+        flatItems = applied.items;
+        const checkLine = geometrySummaryLine(applied.geometry);
+        if (checkLine) console.log(`  📐 [Plan Analyzer] ${checkLine}`);
+
+        const result = {
             status: 'success',
-            planSummary: parsed.planSummary || `Extracted ${flatItems.length} items.`,
+            planSummary: [parsed.planSummary || `Extracted ${flatItems.length} items.`, checkLine].filter(Boolean).join(' '),
             zones: Array.isArray(parsed.zones) ? parsed.zones : [],
             items: flatItems,
+            sheetsRead,
+            geometry: applied.geometry,
+            tokens: planTokens,
             provider: provider,
             model: actualModelUsed || providerModel || (provider === 'google' ? VISION_MODEL : provider === 'openrouter' ? OPENROUTER_MODEL : NVIDIA_MODEL)
         };
+        // A read the drawing check missed is not kept: asked again, the check may make it.
+        if (flatItems.length && !geometryLate && !(applied.geometry.read && !applied.geometry.usable && /not read/.test(applied.geometry.note))) keepPlanResult(resultKey, result);
+        return result;
 
     } catch (err) {
         const errorMsg = err.message || 'Unknown error during plan analysis';

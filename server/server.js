@@ -7033,6 +7033,8 @@ app.post('/api/plans/upload-url', async (req, res) => {
 
 // --- Plan Analysis (Supports direct Supabase Storage paths OR multipart files) ---
 app.post('/api/analyze-plan', planUpload.array('files', 10), async (req, res) => {
+  // The model's time is what the hosted function has left after the download and the survey.
+  const startedAt = Date.now();
   const storagePaths = Array.isArray(req.body?.storagePaths) ? req.body.storagePaths : [];
   if ((!req.files || req.files.length === 0) && storagePaths.length === 0) {
     return res.status(400).json({ error: 'No files or storagePaths provided' });
@@ -7069,7 +7071,7 @@ app.post('/api/analyze-plan', planUpload.array('files', 10), async (req, res) =>
     const includeFitout = req.body.includeFitout === 'true' || req.body.includeFitout === true;
     const provider = req.body.provider || 'google';
     const providerModel = req.body.providerModel || undefined;
-    const result = await analyzePlan(filesData, { includeFitout, provider, providerModel });
+    const result = await analyzePlan(filesData, { includeFitout, provider, providerModel, startedAt });
 
     for (const file of (req.files || [])) {
       try { await fs.unlink(file.path); } catch (e) { }

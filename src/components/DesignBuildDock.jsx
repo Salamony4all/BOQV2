@@ -1079,7 +1079,7 @@ function DockSession({ s }) {
                                     <header className={styles.exportHead}>
                                         <div>
                                             <h3 className={styles.exportTitle}>Post-Build Measured BOQ Enrichment</h3>
-                                            <p className={styles.exportSub}>Pure 3D surface quantities measured from your live Pascal model (pilot windows excluded). Review updates &amp; additions to apply into BOQ Flow.</p>
+                                            <p className={styles.exportSub}>Quantities measured from your live 3D model: surfaces, doors, and the furniture and sanitary ware counted in it (pilot windows excluded). Review the updates &amp; additions to apply into BOQ Flow.</p>
                                         </div>
                                         <button type="button" className={styles.iconBtn} onClick={() => setEnrichOpen(false)} title="Close">
                                             <span aria-hidden>×</span>
@@ -1098,7 +1098,7 @@ function DockSession({ s }) {
                                     <div className={styles.enrichBody}>
                                         <h4>Quantity Synchronizations ({enrichDraft.updates.length})</h4>
                                         {enrichDraft.updates.length === 0 ? (
-                                            <p className={styles.groupNote}>Existing BOQ quantities already align with the 3D scene (or no matching surface rows found).</p>
+                                            <p className={styles.groupNote}>Existing BOQ quantities already align with the 3D scene (or no matching rows found).</p>
                                         ) : (
                                             <ul className={styles.enrichList}>
                                                 {enrichDraft.updates.map((u, idx) => (
@@ -1121,9 +1121,9 @@ function DockSession({ s }) {
                                                 ))}
                                             </ul>
                                         )}
-                                        <h4>Missing 3D Architectural Surfaces ({enrichDraft.additions.length})</h4>
+                                        <h4>In the 3D Model, Missing from the BOQ ({enrichDraft.additions.length})</h4>
                                         {enrichDraft.additions.length === 0 ? (
-                                            <p className={styles.groupNote}>All measured 3D fit-out surfaces are already covered in your BOQ.</p>
+                                            <p className={styles.groupNote}>Everything measured in the 3D model is already covered in your BOQ.</p>
                                         ) : (
                                             <ul className={styles.enrichList}>
                                                 {enrichDraft.additions.map((a, idx) => (
@@ -1138,7 +1138,7 @@ function DockSession({ s }) {
                                                                 }))}
                                                             />
                                                             <span>
-                                                                <strong>{a.model}</strong> — {a.qty} {a.unit} @ {a.rate} OMR
+                                                                <strong>{a.model}</strong> — {a.qty} {a.unit} @ {a.rate ? `${a.rate} OMR` : 'rate to set'}
                                                                 <small>{a.basis}</small>
                                                             </span>
                                                         </label>

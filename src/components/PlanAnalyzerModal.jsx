@@ -4,6 +4,7 @@ import { DEFAULT_AI_SETTINGS } from '../utils/aiConstants';
 import { getApiBase } from '../utils/apiBase';
 import { designBuild, isPdfFile } from '../features/designBuild/designBuildStore';
 import styles from '../styles/PlanAnalyzerModal.module.css';
+import { describeCountCheck } from '../features/boq/planPieceTypes';
 
 const API_BASE = getApiBase();
 
@@ -379,6 +380,15 @@ const PlanAnalyzerModal = ({ isOpen, onClose, onApply }) => {
                                                             {item.confidence.toUpperCase()} conf
                                                         </span>
                                                     )}
+                                                    {(() => {
+                                                        // How the quantity stands against the drawing's own count.
+                                                        const check = describeCountCheck(item.countCheck, item.qty);
+                                                        return check ? (
+                                                            <span title={check.title} style={{ display: 'block', fontSize: '0.68rem', marginTop: 2, color: check.tone === 'warn' ? '#d97706' : check.tone === 'ok' ? '#10b981' : '#0ea5e9' }}>
+                                                                {check.mark}
+                                                            </span>
+                                                        ) : null;
+                                                    })()}
                                                 </td>
                                                 <td className={styles.descCell}>
                                                     {item.description}

@@ -882,6 +882,9 @@ function AppContent({ onOpenSettings }) {
             ...(item.dimensions ? { dimensionsMm: item.dimensions } : {}),
             ...(item.workshopTrade ? { workshopTrade: item.workshopTrade } : {}),
             ...(item.leadTimeDays ? { leadTimeDays: item.leadTimeDays } : {}),
+            // How the quantity stands against the drawing's own count (Design & Build's read).
+            ...(item.countCheck ? { countCheck: item.countCheck } : {}),
+            ...(item.evidence ? { evidence: item.evidence } : {}),
             cells: [
               { value: item.location || item.Location || "General" },
               { value: item.scope || item.Scope || "Furniture" },

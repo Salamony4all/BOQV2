@@ -9,6 +9,7 @@ import { designBuild, productsFromTables } from '../features/designBuild/designB
 import { captureFiles, saveFile, savePdf } from '../utils/fileSink';
 import { buildDynamicProjectPlan, buildProjectPlanExcel, buildMsProjectXml } from '../features/projectPlan/dynamicProjectPlanner';
 import { applyGeometricEnrichmentToTables } from '../features/boq/geometricBoqEnricher';
+import { describeCountCheck } from '../features/boq/planPieceTypes';
 import { resolveFitoutManufacturer, resolveFitoutCardImageUrl } from '../utils/officialBrandFinishes';
 
 /** An offer applied here also furnishes the Design & Build model (and feeds its export suite). */
@@ -4755,6 +4756,15 @@ function TableViewer({
                                                                     P.{row.pageNum}
                                                                 </span>
                                                             )}
+                                                            {!row.isHeader && row.countCheck && /^(qty|quantity)$/i.test(String(table.header?.[cellIndex] || '').trim()) && (() => {
+                                                                // How the plan line's quantity stands against the drawing's own count.
+                                                                const check = describeCountCheck(row.countCheck, cellValue);
+                                                                return check ? (
+                                                                    <span className={`${styles.rowPageBadge} ${check.tone === 'warn' ? styles.countCheckWarn : ''}`} title={check.title}>
+                                                                        {check.mark}
+                                                                    </span>
+                                                                ) : null;
+                                                            })()}
                                                             <div
                                                                 className={styles.editableCell}
                                                                 contentEditable={!isCosted && !row.isHeader}

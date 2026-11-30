@@ -1,8 +1,13 @@
 /**
  * Hybrid CAD/PDF Preprocessor using bundled `mupdf` (Phase 3.1).
- * Extracts ground-truth vector text (scales, room m², dimension strings, furniture/finish tags),
- * classifies drawing pages, and renders crisp 2048px PNGs for all multimodal providers.
+ * Looks at every sheet of a plan PDF (planSheets.js), sends the AI only the sheets the BOQ
+ * scope needs (plans first, then schedules and item sheets), rendered sharp (plan sheets up
+ * to 3072 px on the long side), with the ground-truth vector text of those sheets (scales,
+ * room m², dimension strings, furniture/finish tags). It also picks the floor plan sheets
+ * Design & Build measures for exact counts (planGeometry.js).
  */
+import { surveySheets, chooseAiSheets, chooseGeometrySheets } from './planSheets.js';
+import { pdfForSheet } from './planGeometry.js';
 
 let mupdfPromise = null;
 async function getMuPdf() {
@@ -12,12 +17,30 @@ async function getMuPdf() {
   return mupdfPromise;
 }
 
-function classifySheetType(text = '') {
-  const low = text.toLowerCase();
-  if (/\b(legend|schedule|symbol\s*key|abbreviation|finish\s*schedule)\b/.test(low)) return 'Legend / Schedule';
-  if (/\b(rcp|reflected\s*ceiling|ceiling\s*plan|lighting\s*layout)\b/.test(low)) return 'Reflected Ceiling Plan';
-  if (/\b(joinery|millwork|elevation|section\s*detail|reception\s*detail)\b/.test(low)) return 'Joinery / Detail';
-  return 'Floor Plan';
+const ROLE_LABELS = {
+  'furniture-plan': 'Furniture Plan',
+  plan: 'Floor Plan',
+  joinery: 'Joinery / FF&E Item Sheet',
+  finishes: 'Finishes Plan',
+  rcp: 'Reflected Ceiling Plan',
+  schedule: 'Schedule / Legend',
+  detail: 'Elevations / Sections / Details',
+  services: 'Services Plan',
+  existing: 'Existing / Demolition Plan',
+  site: 'Site / Roof Plan',
+  cover: 'Cover / Notes',
+  other: 'Drawing',
+};
+
+/** Long side of a rendered plan sheet, and of any other sheet (schedules are text). */
+const PLAN_EDGE_PX = 3072;
+const SHEET_EDGE_PX = 2048;
+const MIN_SCALE = 1.2;
+const MAX_SCALE = 4;
+
+export function renderScale(widthPt, heightPt, isPlan) {
+  const edge = isPlan ? PLAN_EDGE_PX : SHEET_EDGE_PX;
+  return Math.min(isPlan ? MAX_SCALE : 3, Math.max(MIN_SCALE, edge / Math.max(widthPt, heightPt)));
 }
 
 function extractCadSignals(text = '') {
@@ -36,80 +59,133 @@ function extractCadSignals(text = '') {
   };
 }
 
+const isPdfFile = (file) => /pdf/i.test(String(file?.mimeType || '')) || /\.pdf$/i.test(String(file?.originalname || ''));
+
 /**
- * Normalizes uploaded plans (PDF or raster images) into Vision-ready PNG assets + CAD calibration context.
+ * Normalizes uploaded plans (PDF or raster images) into Vision-ready PNG assets + CAD calibration
+ * context, and the sheets Design & Build should measure.
+ *
+ * Returns { visionAssets, cadContext, sheetsRead: [{ file, page, role, title }],
+ * geometryJobs: [{ file, index, name, body, page }], geometryNote }. `geometryJobs` is empty
+ * (with the reason in `geometryNote`) when the counts of the drawing could not cover what the
+ * AI reads: an image or an unreadable PDF in the upload, plan sheets that may repeat a floor,
+ * or a plan sheet the AI does not read.
  */
-export async function preprocessPlanFiles(filesData = []) {
+export async function preprocessPlanFiles(filesData = [], { includeFitout = false, maxSheets = 6, surveyBudgetMs = 5000, geometry = true } = {}) {
   const visionAssets = [];
   const pageSummaries = [];
+  const sheetsRead = [];
+  const pdfs = [];
+  const notPdf = new Set();
+  let mupdf = null;
+
+  const pdfCount = filesData.filter(isPdfFile).length || 1;
+  for (let fIdx = 0; fIdx < filesData.length; fIdx++) {
+    const file = filesData[fIdx];
+    if (!isPdfFile(file)) { notPdf.add(fIdx); continue; }
+    try {
+      mupdf = mupdf || await getMuPdf();
+      const buf = Buffer.from(file.base64Data, 'base64');
+      const doc = mupdf.Document.openDocument(buf, 'application/pdf');
+      const sheets = surveySheets(mupdf, doc, { budgetMs: surveyBudgetMs / pdfCount });
+      pdfs.push({ fIdx, file, buf, doc, sheets });
+    } catch (err) {
+      console.warn(`⚠️ [PlanPreprocessor] mupdf fallback for "${file.originalname}":`, err.message);
+      notPdf.add(fIdx);
+    }
+  }
+
+  const picks = chooseAiSheets(pdfs.map((p) => p.sheets), { includeFitout, max: Math.max(1, maxSheets - notPdf.size) });
+  const picked = new Set(picks.map(({ file, index }) => `${file}:${index}`));
 
   for (let fIdx = 0; fIdx < filesData.length; fIdx++) {
     const file = filesData[fIdx];
-    const isPdf = /pdf/i.test(String(file?.mimeType || '')) || /\.pdf$/i.test(String(file?.originalname || ''));
-
-    if (!isPdf) {
-      visionAssets.push({
-        base64Data: file.base64Data,
-        mimeType: file.mimeType || 'image/png',
-        originalname: file.originalname || `sheet_${fIdx + 1}.png`,
-      });
-      pageSummaries.push(`Sheet "${file.originalname || `Image ${fIdx + 1}`}" [Raster Drawing]`);
+    if (notPdf.has(fIdx)) {
+      if (isPdfFile(file)) {
+        visionAssets.push(file);
+        pageSummaries.push(`Sheet "${file.originalname || `PDF ${fIdx + 1}`}" (raw PDF fallback)`);
+      } else {
+        visionAssets.push({
+          base64Data: file.base64Data,
+          mimeType: file.mimeType || 'image/png',
+          originalname: file.originalname || `sheet_${fIdx + 1}.png`,
+        });
+        pageSummaries.push(`Sheet "${file.originalname || `Image ${fIdx + 1}`}" [Raster Drawing]`);
+      }
       continue;
     }
-
-    try {
-      const mupdf = await getMuPdf();
-      const buf = Buffer.from(file.base64Data, 'base64');
-      const doc = mupdf.Document.openDocument(buf, 'application/pdf');
-      const pageCount = Math.min(doc.countPages(), 6);
-
-      for (let p = 0; p < pageCount; p++) {
-        const page = doc.loadPage(p);
-        const bounds = page.getBounds(); // [x0, y0, x1, y1]
-        const w = Math.max(1, bounds[2] - bounds[0]);
-        const h = Math.max(1, bounds[3] - bounds[1]);
-
-        let rawText = '';
-        try {
-          const stext = page.toStructuredText('preserve-whitespace');
-          rawText = typeof stext.asText === 'function' ? stext.asText() : '';
-        } catch { /* ignore text extraction failure */ }
-
-        const sheetType = classifySheetType(rawText);
-        const signals = extractCadSignals(rawText);
-
-        // Render at high resolution (~2048px on longest edge) for crisp symbol & dimension reading
-        const scale = Math.min(3.0, Math.max(1.2, 2048 / Math.max(w, h)));
-        const matrix = mupdf.Matrix.scale(scale, scale);
-        const pixmap = page.toPixmap(matrix, mupdf.ColorSpace.DeviceRGB, false, true);
-        const pngUint8 = pixmap.asPNG();
-        const pngBase64 = Buffer.from(pngUint8).toString('base64');
-
+    const p = pdfs.find((x) => x.fIdx === fIdx);
+    const pIdx = pdfs.indexOf(p);
+    const name = file.originalname || 'plan.pdf';
+    let rendered = 0;
+    for (const sheet of p.sheets) {
+      if (!picked.has(`${pIdx}:${sheet.index}`)) continue;
+      let page = null;
+      try {
+        page = p.doc.loadPage(sheet.index);
+        const isPlan = sheet.role === 'furniture-plan' || sheet.role === 'plan';
+        const scale = renderScale(sheet.widthPt, sheet.heightPt, isPlan);
+        const pixmap = page.toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, false, true);
+        const pngBase64 = Buffer.from(pixmap.asPNG()).toString('base64');
+        pixmap.destroy?.();
         visionAssets.push({
           base64Data: pngBase64,
           mimeType: 'image/png',
-          originalname: `${file.originalname || 'plan.pdf'} (Page ${p + 1})`,
+          originalname: `${name} (Page ${sheet.index + 1})`,
         });
-
-        const parts = [
-          `Page ${p + 1}/${doc.countPages()} (${file.originalname || 'plan.pdf'}) [${sheetType}]`,
-          signals.scales.length ? `Scales: ${signals.scales.join(', ')}` : null,
-          signals.areas.length ? `Explicit Room Areas: ${signals.areas.join(', ')}` : null,
-          signals.tags.length ? `Detected CAD Tags: ${signals.tags.join(', ')}` : null,
-          signals.dims.length ? `Dimension Strings: ${signals.dims.join(', ')}` : null,
-          signals.textSnippet ? `CAD Text Sample: ${signals.textSnippet}` : null,
-        ].filter(Boolean);
-        pageSummaries.push(parts.join('\n  '));
+        rendered++;
+      } catch (err) {
+        console.warn(`⚠️ [PlanPreprocessor] Page ${sheet.index + 1} of "${name}" could not be rendered:`, err.message);
+        continue;
+      } finally {
+        page?.destroy?.();
       }
-    } catch (err) {
-      console.warn(`⚠️ [PlanPreprocessor] mupdf fallback for "${file.originalname}":`, err.message);
+      const signals = extractCadSignals(sheet.text);
+      const parts = [
+        `Page ${sheet.index + 1}/${sheet.pageCount} (${name}) [${ROLE_LABELS[sheet.role] || 'Drawing'}]${sheet.title ? ` — ${sheet.title}` : ''}`,
+        signals.scales.length ? `Scales: ${signals.scales.join(', ')}` : null,
+        signals.areas.length ? `Explicit Room Areas: ${signals.areas.join(', ')}` : null,
+        signals.tags.length ? `Detected CAD Tags: ${signals.tags.join(', ')}` : null,
+        signals.dims.length ? `Dimension Strings: ${signals.dims.join(', ')}` : null,
+        signals.textSnippet ? `CAD Text Sample: ${signals.textSnippet}` : null,
+      ].filter(Boolean);
+      pageSummaries.push(parts.join('\n  '));
+      sheetsRead.push({ file: fIdx, page: sheet.index + 1, role: sheet.role, title: sheet.title });
+    }
+    if (!rendered) {
+      // No sheet could be drawn: the model gets the PDF itself, as before.
       visionAssets.push(file);
-      pageSummaries.push(`Sheet "${file.originalname || `PDF ${fIdx + 1}`}" (raw PDF fallback)`);
+      pageSummaries.push(`Sheet "${name}" (raw PDF fallback)`);
+      notPdf.add(fIdx);
     }
   }
+
+  let geometryJobs = [];
+  let geometryNote = '';
+  if (geometry && pdfs.length) {
+    // Two sheets at most: a read takes 10 to 30 s, and the reads of two sheets run side by
+    // side only when they land on two server instances (one instance reads one at a time).
+    const geo = chooseGeometrySheets(pdfs.map((p) => p.sheets), { max: 2 });
+    if (notPdf.size) geometryNote = 'an image or unreadable file is in the upload';
+    else if (!geo.sheets.length) geometryNote = geo.reason;
+    else if (geo.sheets.some(({ file, index }) => !picked.has(`${file}:${index}`))) geometryNote = 'a plan sheet is not among the sheets the AI reads';
+    else {
+      for (const { file, index } of geo.sheets) {
+        const p = pdfs[file];
+        const sent = pdfForSheet(mupdf, p.doc, p.buf, index);
+        if (!sent) { geometryNote = `sheet ${index + 1} is too large to send`; geometryJobs = []; break; }
+        geometryJobs.push({ file: p.fIdx, index, name: p.file.originalname || 'plan.pdf', ...sent });
+      }
+    }
+  }
+
+  for (const p of pdfs) p.doc.destroy?.();
 
   return {
     visionAssets,
     cadContext: pageSummaries.join('\n\n'),
+    sheetsRead,
+    geometryJobs,
+    geometryNote,
   };
 }

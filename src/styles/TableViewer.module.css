@@ -833,3 +833,10 @@
         opacity: 1;
     }
 }
+
+/* A plan line whose quantity differs from the drawing's own count: worth a check */
+.countCheckWarn {
+    color: #d97706;
+    background: rgba(217, 119, 6, 0.14);
+    border-color: rgba(217, 119, 6, 0.35);
+}

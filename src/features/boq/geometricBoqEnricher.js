@@ -3,9 +3,15 @@
  * Bridges real 3D measured geometry (floor area, net wall paint area, curved walls,
  * glass partitions, skirting, doors, windows, sanitary fixtures, and furniture counts)
  * from Design & Build back into BOQFLOW's active BOQ / Costed Offer.
+ *
+ * Furniture and sanitary ware are counted per family (planPieceTypes.js, shared with the
+ * plan BOQ): the model's beds, chairs, desks, WCs, basins... against the BOQ lines naming
+ * them. Families the model has and the BOQ lacks are proposed unticked: they carry no
+ * product or rate yet.
  */
 
 import { resolveItemFinishes, FITOUT_OFFICIAL_FINISH_CARDS, resolveFitoutSkuCode } from '../../utils/officialBrandFinishes.js';
+import { countPieces, reconcilePlanCounts, parseDimsMm, familyByKey } from './planPieceTypes.js';
 
 const num = (v) => {
   const n = parseFloat(String(v ?? '').replace(/,/g, ''));
@@ -125,26 +131,6 @@ const SURFACE_RULES = [
     fallbackSku: 'WN-BLD-01',
     measure: (t, unit) => (/^(sqm|m2|m²)$/i.test(unit) ? r2(t.windows?.totalAreaM2 || 0) : Math.round(t.windows?.total || 0)),
     basis: (t) => `${t.windows?.total || 0} extracted windows (${r2(t.windows?.totalAreaM2 || 0)} m²)`,
-  },
-  {
-    key: 'wc',
-    label: 'Water Closets (WC) in Wet Rooms',
-    matchRe: /\b(w\.?c\.?|water\s*closet|toilet\s*pan|toilet\s*suite)\b/i,
-    excludeRe: /\b(partition|cubicle|brush|holder|sign)\b/i,
-    allowedUnits: /^(nos|no|ea|each|set|pcs)$/i,
-    fallbackSku: 'MEP-SAN-02',
-    measure: (t) => Number(t.sanitaryCounts?.wc || 0),
-    basis: (t) => `${t.sanitaryCounts?.wc || 0} WC fixtures extracted`,
-  },
-  {
-    key: 'basin',
-    label: 'Wash Basins & Mixers',
-    matchRe: /\b(wash\s*basin|hand\s*basin|vanity\s*basin|lavatory\s*sink)\b/i,
-    excludeRe: /\b(counter|vanity\s*unit)\b/i,
-    allowedUnits: /^(nos|no|ea|each|set|pcs)$/i,
-    fallbackSku: 'MEP-SAN-03',
-    measure: (t) => Number(t.sanitaryCounts?.basin || 0),
-    basis: (t) => `${t.sanitaryCounts?.basin || 0} wash basins extracted`,
   },
 ];
 
@@ -271,7 +257,74 @@ export function buildGeometricEnrichmentPlan(tables = [], takeoff = null) {
     });
   });
 
+  // Furniture & sanitary ware: the model's pieces by family against the BOQ lines naming them.
+  const furnitureLines = [];
+  (tables || []).forEach((table, tableIndex) => {
+    const col = detectTableCols(table);
+    (table?.rows || []).forEach((row, rowIndex) => {
+      if (!row || row.isHeader || row.isSummary || row.isOptionRow || row.isSetSubItem || !Array.isArray(row.cells)) return;
+      const desc = String(cellVal(row.cells[col.description]) || row.sourceDescription || '').trim();
+      if (!desc) return;
+      furnitureLines.push({
+        id: `${tableIndex}:${rowIndex}`,
+        tableIndex,
+        rowIndex,
+        text: [desc, row.selectedSubCat].filter(Boolean).join(' — '),
+        qty: num(cellVal(row.cells[col.qty])),
+        unit: String(cellVal(row.cells[col.unit]) || '').trim(),
+        rate: num(cellVal(row.cells[col.rate])),
+        desc,
+        dims: parseDimsMm(row.dimensionsMm) || parseDimsMm(desc),
+      });
+    });
+  });
+  const furnitureCounts = countPieces(takeoff.furnitureGroups || []);
+  const furniture = reconcilePlanCounts(furnitureLines, furnitureCounts, { includeFitout: true });
+  const lineById = new Map(furnitureLines.map((l) => [l.id, l]));
+  for (const c of furniture.changes) {
+    const line = lineById.get(c.id);
+    const fam = familyByKey(c.family);
+    const f = furniture.families[c.family];
+    updates.push({
+      id: `upd_${line.tableIndex}_${line.rowIndex}_${c.family}`,
+      selected: true,
+      tableIndex: line.tableIndex,
+      rowIndex: line.rowIndex,
+      ruleKey: `furniture:${c.family}`,
+      label: `${fam?.label || c.family} count (3D model)`,
+      description: line.desc.slice(0, 120),
+      unit: line.unit || 'Nos',
+      currentQty: r2(c.from),
+      measuredQty: r2(c.to),
+      delta: r2(c.to - c.from),
+      rate: r2(line.rate),
+      newAmount: r2(c.to * line.rate),
+      basis: `${f.geometry} in the 3D model, ${r2(f.ai)} in the BOQ`,
+    });
+  }
+
   const additions = [];
+  for (const a of furniture.additions) {
+    additions.push({
+      id: `add_${a.family}${a.sub ? `_${a.sub}` : ''}`,
+      selected: false,
+      ruleKey: `furniture:${a.family}`,
+      kind: a.fitout ? 'sanitary' : 'furniture',
+      code: '',
+      brand: '',
+      brandSystem: '',
+      model: a.label,
+      category: a.category || '',
+      description: a.sizeText ? `${a.label} (${a.sizeText})` : a.label,
+      unit: 'Nos',
+      qty: a.qty,
+      rate: 0,
+      amount: 0,
+      basis: `${a.qty} in the 3D model, none in the BOQ — tick to add, then price it`,
+      imageUrl: '',
+      finishes: [],
+    });
+  }
   for (const tpl of MISSING_TEMPLATES) {
     if (presentKeys.has(tpl.key)) continue;
     const qty = tpl.measure(takeoff);
@@ -370,33 +423,52 @@ export function applyGeometricEnrichmentToTables(tables = [], updates = [], addi
           images: add.imageUrl ? [{ url: add.imageUrl }] : [],
         };
       }
+      const isPiece = add.kind === 'furniture' || add.kind === 'sanitary';
       cells[col.description] = { value: add.description };
-      if (col.brand >= 0) cells[col.brand] = { value: add.brand || 'FitOut V2' };
+      if (col.brand >= 0) cells[col.brand] = { value: isPiece ? (add.brand || '') : (add.brand || 'FitOut V2') };
       if (col.model >= 0) cells[col.model] = { value: add.model || add.code };
       cells[col.qty] = { value: String(qtyNum) };
       if (col.unit >= 0) cells[col.unit] = { value: add.unit || 'Sqm' };
       if (col.rate >= 0) cells[col.rate] = { value: rateNum.toFixed(2) };
       if (col.amount >= 0) cells[col.amount] = { value: amtNum.toFixed(2) };
 
-      const newRow = {
-        id: `geo_${add.code}_${Date.now()}_${snCounter}`,
-        sn: String(snCounter),
-        code: add.code,
-        skuCode: add.code,
-        scope: 'FITOUT',
-        selectedBrand: add.brand || 'FitOut V2',
-        selectedMainCat: 'Architectural Fit-Out',
-        selectedSubCat: add.category || 'Fit-Out Finishes',
-        selectedModel: add.model || add.code,
-        finishes: add.finishes || [],
-        sectionLabel: 'FIT-OUT — 3D MEASURED SURFACES & ENRICHMENT',
-        sectionCategory: 'Architectural Fit-Out & MEP Finishes',
-        sourceDescription: add.description,
-        measured3dBasis: add.basis,
-        measured3dQty: qtyNum,
-        placeable3D: Boolean(resolveFitoutSkuCode({ code: add.code }) && /^(MEP-SAN|MEP-AV|JN-)/i.test(add.code)),
-        cells,
-      };
+      const newRow = isPiece
+        ? {
+          id: `geo_${add.ruleKey.replace(/\W+/g, '_')}_${Date.now()}_${snCounter}`,
+          sn: String(snCounter),
+          code: '',
+          scope: add.kind === 'sanitary' ? 'Fitout (MEP)' : 'Furniture',
+          selectedBrand: add.brand || '',
+          selectedMainCat: add.category || '',
+          selectedModel: add.model,
+          finishes: [],
+          sectionLabel: add.kind === 'sanitary' ? 'SANITARY WARE — FOUND IN THE 3D MODEL' : 'FURNITURE — FOUND IN THE 3D MODEL',
+          sectionCategory: add.kind === 'sanitary' ? 'Architectural Fit-Out & MEP Finishes' : 'Furniture',
+          sourceDescription: add.description,
+          measured3dBasis: add.basis,
+          measured3dQty: qtyNum,
+          placeable3D: false,
+          cells,
+        }
+        : {
+          id: `geo_${add.code}_${Date.now()}_${snCounter}`,
+          sn: String(snCounter),
+          code: add.code,
+          skuCode: add.code,
+          scope: 'FITOUT',
+          selectedBrand: add.brand || 'FitOut V2',
+          selectedMainCat: 'Architectural Fit-Out',
+          selectedSubCat: add.category || 'Fit-Out Finishes',
+          selectedModel: add.model || add.code,
+          finishes: add.finishes || [],
+          sectionLabel: 'FIT-OUT — 3D MEASURED SURFACES & ENRICHMENT',
+          sectionCategory: 'Architectural Fit-Out & MEP Finishes',
+          sourceDescription: add.description,
+          measured3dBasis: add.basis,
+          measured3dQty: qtyNum,
+          placeable3D: Boolean(resolveFitoutSkuCode({ code: add.code }) && /^(MEP-SAN|MEP-AV|JN-)/i.test(add.code)),
+          cells,
+        };
       targetTbl.rows.push(newRow);
     });
   }
