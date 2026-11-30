@@ -354,17 +354,9 @@ function AppContent({ onOpenSettings }) {
   const [scannerStats, setScannerStats] = useState(null);
   const [activeScannerLead, setActiveScannerLead] = useState(null);
 
-  // Fetch Market Scanner KPIs once on mount so the navbar badge is always live
-  useEffect(() => {
-    fetch(apiUrl('/api/scanner/stats'))
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data && typeof data.total_projects === 'number') {
-          setScannerStats((prev) => prev || data);
-        }
-      })
-      .catch(() => {});
-  }, []);
+  // Market Scanner data loads on demand only (each load reads every lead from Supabase, and
+  // loading it on every visit used up the free plan's download quota). The navbar's Hot
+  // badge appears once the landing radar has loaded its stats.
 
   // Reset environment on app load
   useEffect(() => {

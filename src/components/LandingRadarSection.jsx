@@ -51,9 +51,12 @@ export default function LandingRadarSection({
   const apiBase = getApiBase();
   const [country, setCountry] = useState('ALL');
   const [scope, setScope] = useState('');
+  // Leads load when asked for (a button, a filter chip or a scan), not on every visit:
+  // each load reads every lead from Supabase.
+  const [active, setActive] = useState(false);
   const [stats, setStats] = useState(null);
   const [leads, setLeads] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [scanning, setScanning] = useState(false);
   const [scanMsg, setScanMsg] = useState('');
@@ -113,12 +116,12 @@ export default function LandingRadarSection({
   }, [apiBase, country, scope]);
 
   useEffect(() => {
-    loadStats();
-  }, [loadStats]);
+    if (active) loadStats();
+  }, [active, loadStats]);
 
   useEffect(() => {
-    loadLeads(country, scope);
-  }, [country, scope, loadLeads]);
+    if (active) loadLeads(country, scope);
+  }, [active, country, scope, loadLeads]);
 
   const handleLiveScan = async () => {
     if (scanning) return;
@@ -133,7 +136,8 @@ export default function LandingRadarSection({
       const data = await res.json();
       if (data?.ok) {
         setScanMsg(`Scanned ${data.discovered || 0} feeds (${data.inserted || 0} new, ${data.updated || 0} updated)`);
-        await Promise.all([loadStats(), loadLeads(country, scope)]);
+        if (active) await Promise.all([loadStats(), loadLeads(country, scope)]);
+        else setActive(true);
       } else {
         setScanMsg(data?.error || 'Live scan completed with partial results');
       }
@@ -185,7 +189,7 @@ export default function LandingRadarSection({
               <button
                 key={c.code}
                 type="button"
-                onClick={() => setCountry(c.code)}
+                onClick={() => { setCountry(c.code); setActive(true); }}
                 className={`${styles.filterChip} ${country === c.code ? styles.filterChipActive : ''}`}
               >
                 <span>{c.flag}</span>
@@ -199,7 +203,7 @@ export default function LandingRadarSection({
               <button
                 key={s.id || 'all'}
                 type="button"
-                onClick={() => setScope(s.id)}
+                onClick={() => { setScope(s.id); setActive(true); }}
                 className={`${styles.filterChip} ${scope === s.id ? styles.scopeChipActive : ''}`}
               >
                 <span>{s.label}</span>
@@ -216,7 +220,14 @@ export default function LandingRadarSection({
         )}
 
         <div className={styles.cardsGrid}>
-          {loading && leads.length === 0 ? (
+          {!active ? (
+            <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
+              <span>Live leads load when you ask for them.</span>
+              <button type="button" className={styles.btnEstimate} onClick={() => setActive(true)}>
+                Show live leads
+              </button>
+            </div>
+          ) : loading && leads.length === 0 ? (
             <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)' }}>
               Loading live Supabase tender intelligence...
             </div>
