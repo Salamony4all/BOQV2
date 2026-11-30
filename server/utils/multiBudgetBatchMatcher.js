@@ -167,7 +167,7 @@ export async function matchMultiBudgetBatch({
       return;
     }
     const archetype = classifyFurnishingCategory(rawDesc);
-    const cacheMode = `mb_furniture_v2:${lineItem.itemType || ''}`;
+    const cacheMode = `mb_furniture_v3:${lineItem.itemType || ''}`; // v3: indoor lines, ready sets
     const tierCandidates = {};
 
     await Promise.all(activeTiers.map(async (tier) => {
