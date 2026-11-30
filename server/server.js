@@ -32,6 +32,7 @@ import {
   deleteFabricationItem,
   searchFabricationHybrid,
   searchFitoutHybrid,
+  fitoutHeadline,
   searchProductsHybrid,
   buildSpecHash,
   getMatchCache,
@@ -5287,6 +5288,18 @@ app.post('/api/ve-match-auto', async (req, res) => {
           return res.json({
             ...fitoutRes,
             alternatives: [],
+            source: 'fitout-hybrid-early'
+          });
+        }
+        // A fit-out line whose item the catalogue does not have (a bathtub, a fire hose reel): said
+        // so, rather than a furniture brand's product or the least bad fit-out item.
+        if (isScopeFitout) {
+          const item = fitoutHeadline(description) || 'item';
+          console.log(`  🚫 [VE Lane C] No fit-out item fits "${item}".`);
+          return res.json({
+            status: 'no_match',
+            isFitout: true,
+            message: `No ${item.toLowerCase()} in the fit-out catalogue.`,
             source: 'fitout-hybrid-early'
           });
         }

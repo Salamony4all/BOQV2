@@ -78,7 +78,9 @@ export async function matchMultiBudgetBatch({
 
     if (isFitout) {
       await Promise.all(activeTiers.map(async (tier) => {
-        const hash = buildSpecHash({ description: rawDesc, mode: 'mb_fitout', tier, unit });
+        // v2: answers cached before fit-out matching read the whole catalogue (and said "no match"
+        // for an item it does not have) are not served again.
+        const hash = buildSpecHash({ description: rawDesc, mode: 'mb_fitout_v2', tier, unit });
         const cached = await getMatchCache(hash);
         if (cached?.product) {
           results[rowId][tier] = cached;
@@ -94,7 +96,7 @@ export async function matchMultiBudgetBatch({
             product: hits[0],
           };
           results[rowId][tier] = payload;
-          await setMatchCache(hash, 'mb_fitout', tier, payload);
+          await setMatchCache(hash, 'mb_fitout_v2', tier, payload);
         } else {
           results[rowId][tier] = { status: 'no_match', message: 'No fit-out item matched' };
         }

@@ -374,9 +374,10 @@ const FITOUT_TRADE_INTENT_RULES = [
   { queryRe: /\b(drywall|gypsum\s*(?:board\s*)?partition|plasterboard\s*partition)\b/i, codePrefix: 'PT-DRY-' },
   { queryRe: /\b(glass\s*partition|glazed\s*partition|frameless\s*partition)\b/i, codePrefix: 'PT-GLS-' },
   { queryRe: /\b(tv|television|led\s*display|display\s*screen|digital\s*signage|projector|video\s*wall|\d{2}\s*[-"]?\s*inch\s*(?:led|lcd|uhd|4k|display|tv|screen))\b/i, codePrefix: 'MEP-AV-01' },
-  { queryRe: /\b(wc\b|toilet|water\s*closet|bidet|urinal)\b/i, codePrefix: 'MEP-SAN-02' },
+  // A toilet cubicle, door or roll holder is not a WC suite.
+  { queryRe: /\b(wc\b|toilets?(?![\s-]*(?:cubicle|partition|door|roll|paper|brush|accessor|sign|lobby))|water\s*closet|bidet|urinal)\b/i, codePrefix: 'MEP-SAN-02' },
   { queryRe: /\b(wash\s*basin|hand\s*basin|lavatory|countertop\s*(?:wash\s*)?basin|undermount\s*basin)\b/i, codePrefix: 'MEP-SAN-03' },
-  { queryRe: /\b(shower\s*(?:head|mixer|set)|thermostatic\s*shower)\b/i, codePrefix: 'MEP-SAN-04' },
+  { queryRe: /\b(shower\s*(?:unit|head|mixer|set|valve|column|system)|thermostatic\s*(?:shower|mixer)|hand\s*shower|rain\s*shower)\b/i, codePrefix: 'MEP-SAN-04' },
   { queryRe: /\b(pantry\s*sink|kitchen\s*sink|stainless.*sink)\b/i, codePrefix: 'MEP-SAN-01' },
   { queryRe: /\bcarpet\b/i, codePrefix: 'FL-CPT-' },
   { queryRe: /\b(porcelain|ceramic).*\btile|\btile\b.*\b(floor|porcelain|ceramic)\b/i, codePrefix: 'FL-POR-' },
@@ -388,6 +389,51 @@ const FITOUT_TRADE_INTENT_RULES = [
   { queryRe: /\b(downlight|panel\s*light|led\s*panel)\b/i, codePrefix: 'MEP-LGT-01' },
   { queryRe: /\b(strip\s*light|linear\s*led|cove\s*led|led\s*strip)\b/i, codePrefix: 'MEP-LGT-02' },
 ];
+
+const FITOUT_COLUMNS = 'id, code, trade, sub_trade, unit, name, spec_budgetary, rate_budgetary, spec_mid, rate_mid, spec_high, rate_high, currency, image_url';
+/** Rows read whole when the line has no search vector (the fit-out catalogue is small). */
+const FITOUT_FULL_READ_LIMIT = 500;
+/** A vector this close makes an item the line's on its own. */
+export const FITOUT_MIN_VECTOR_SIM = 0.5;
+/** Without a trade rule, a code or a close vector, the share of the line's words an item must carry. */
+export const FITOUT_MIN_WORD_SHARE = 0.2;
+const FITOUT_GENERIC_WORDS = new Set([
+  'with', 'and', 'for', 'the', 'type', 'unit', 'units', 'system', 'complete', 'including', 'supply', 'install', 'installation',
+  'new', 'approx', 'size', 'standard', 'heavy', 'duty', 'commercial', 'grade', 'quality', 'full', 'high', 'low', 'wide', 'deep',
+  'thick', 'finish', 'finished', 'works', 'work', 'item', 'items', 'area', 'room', 'rooms', 'all', 'each', 'per', 'set',
+]);
+
+/** Words of a text (letters only, three or more), plural endings dropped. */
+function fitoutWords(text) {
+  return String(text || '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/)
+    .filter((w) => w.length >= 3 && !FITOUT_GENERIC_WORDS.has(w))
+    .map((w) => (w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w));
+}
+
+/** The line's name: its text before the first dash, bracket, comma or colon. */
+export function fitoutHeadline(text) {
+  return String(text || '').replace(/\|.*$/, '').split(/\s[—–-]\s|[(,;:]/)[0].replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Whether a catalogue item is the line's item at all: a trade rule or the item's code in the line,
+ * a close search vector, or the item named by a word of the line's name and carrying a fifth of
+ * its words. Without this, a line with no item of its kind (a bathtub, a fire hose reel) got
+ * whichever item scored least badly: with no search vector, a glass door or a framed artwork.
+ */
+export function fitoutItemFits(row, { cleanQuery, tradeBoost = 0, codeHit = 0, vecSim = 0, finalScore = 0 }) {
+  if (finalScore <= 0) return false;
+  if (tradeBoost > 0 || codeHit > 0 || vecSim >= FITOUT_MIN_VECTOR_SIM) return true;
+  const named = new Set(fitoutWords(`${row.name || ''} ${row.sub_trade || ''}`));
+  // A name with no word of its own ("Item 3 — ...", "Type A — ...") is read from the line's first words.
+  let head = fitoutWords(fitoutHeadline(cleanQuery));
+  if (!head.length) head = fitoutWords(cleanQuery).slice(0, 6);
+  if (!head.some((w) => named.has(w))) return false;
+  const words = Array.from(new Set(fitoutWords(cleanQuery)));
+  const itemText = new Set(fitoutWords(`${row.code || ''} ${row.name || ''} ${row.trade || ''} ${row.sub_trade || ''} ${row.spec_mid || ''}`));
+  const share = words.length ? words.filter((w) => itemText.has(w)).length / words.length : 0;
+  return share >= FITOUT_MIN_WORD_SHARE;
+}
 
 export async function searchFitoutHybrid({ queryText = '', queryEmbedding = null, tier = 'mid', unitHint = '', topK = 5 } = {}) {
   const normTier = normalizeBudgetTier(tier);
@@ -409,15 +455,25 @@ export async function searchFitoutHybrid({ queryText = '', queryEmbedding = null
       if (!qVec && cleanQuery) {
         qVec = await getEmbedding(cleanQuery).catch(() => null);
       }
-      // Keep filter_unit null so LM-measured partitions still match SQM partition catalog rows cleanly
-      const { data, error } = await client.rpc('match_fitout_hybrid', {
-        query_embedding: qVec || null,
-        query_text: cleanQuery,
-        filter_unit: null,
-        match_count: 55,
-      });
-      if (!error && Array.isArray(data) && data.length > 0) {
-        rows = data;
+      if (qVec) {
+        // Keep filter_unit null so LM-measured partitions still match SQM partition catalog rows cleanly
+        const { data, error } = await client.rpc('match_fitout_hybrid', {
+          query_embedding: qVec,
+          query_text: cleanQuery,
+          filter_unit: null,
+          match_count: 55,
+        });
+        if (!error && Array.isArray(data) && data.length > 0) {
+          rows = data;
+        }
+      } else {
+        // No search vector (the embedding key refused): the database's word match needs every word
+        // of the line, so nothing matches and it returns 30 rows in no order, often none of the
+        // line's trade (no WC for a WC). The catalogue is small: it is read whole and ranked here.
+        const { data, error } = await client.from('fitout_catalog').select(FITOUT_COLUMNS).order('code').limit(FITOUT_FULL_READ_LIMIT);
+        if (!error && Array.isArray(data) && data.length > 0) {
+          rows = data;
+        }
       }
     } catch { /* fallback */ }
   }
@@ -450,8 +506,11 @@ export async function searchFitoutHybrid({ queryText = '', queryEmbedding = null
     const vecSim = Number(r.cosine_sim || 0);
     const rpcScore = Number(r.hybrid_score || 0);
     const finalScore = (vecSim > 0 ? vecSim * 0.45 : 0) + (rpcScore * 0.2) + (lexScore * 0.55) + codeHit + unitBonus + tradeBoost + prelimPenalty + sanAvPenalty;
-    return { ...r, _fitoutFinalScore: finalScore };
+    const fits = fitoutItemFits(r, { cleanQuery, tradeBoost, codeHit, vecSim, finalScore });
+    return { ...r, _fitoutFinalScore: finalScore, _fits: fits };
   })
+    // Only items that are the line's item: none fitting is "no match", not the least bad item.
+    .filter((r) => r._fits)
     .sort((a, b) => b._fitoutFinalScore - a._fitoutFinalScore)
     .slice(0, topK);
 
