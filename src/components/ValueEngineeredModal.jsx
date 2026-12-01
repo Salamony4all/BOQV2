@@ -235,7 +235,10 @@ export default function ValueEngineeredModal({
                     if (cIdx !== idxDesc && cIdx !== idxQty && cIdx !== idxUnit && cIdx !== idxRate && cIdx !== idxTotal && cIdx !== idxLoc && cIdx !== idxScope && cIdx !== idxCode) {
                         const h = header[cIdx] || '';
                         const val = getVal(row, cIdx);
-                        if (val && !['BOQ_ONLY', 'PASS', 'SPEC_NOT_MATCHED'].includes(val) && !rawDesc.toLowerCase().includes(val.toLowerCase())) {
+                        // A serial-number column ("S.N", "S.No.", "Sr. No", "#") is not part of the item.
+                        const hKey = String(h).toLowerCase().replace(/[\s.#:_-]/g, '');
+                        const isSerial = !hKey ? /^\d{1,4}$/.test(val) : /^(sl|sn|no|sno|slno|srno|sr|serial|serialno|itemno)$/.test(hKey);
+                        if (val && !isSerial && !['BOQ_ONLY', 'PASS', 'SPEC_NOT_MATCHED'].includes(val) && !rawDesc.toLowerCase().includes(val.toLowerCase())) {
                             if (h && !/^(sl|sn|no|image|ref|location|scope|zone|area|code|tag)$/i.test(h)) {
                                 extraParts.push(`${h}: ${val}`);
                             } else if (val.startsWith('http') || (val.length > 5 && !/^(location|scope|code)$/i.test(h))) {

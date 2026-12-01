@@ -111,7 +111,8 @@ function TableViewer({
     planPreviewType,
     planPreviewName,
     seededItems = null,
-    initialTenderDomain = ''
+    initialTenderDomain = '',
+    onTablesChange = null
 }) {
     const profile = useCompanyProfile();
     const { companyName, logoOriginal, logoWhite, website, accentColor, secondaryColor } = profile;
@@ -196,6 +197,13 @@ function TableViewer({
             }
         }
     }, [data]);
+
+    // The table as shown, with the pictures paired after upload (background matching) and any
+    // edits, goes back to the app: its Value Engineer and Multi-Budget start from it, not from the
+    // extraction as first returned (which had no pictures yet).
+    useEffect(() => {
+        if (onTablesChange && tables.length) onTablesChange(data, tables);
+    }, [tables]);
 
     const handleRecategorizeChange = (nextMode) => {
         setRecategorizeMode(nextMode);

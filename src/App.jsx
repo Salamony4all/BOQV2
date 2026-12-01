@@ -343,6 +343,15 @@ function AppContent({ onOpenSettings }) {
   const [pendingPdfFiles, setPendingPdfFiles] = useState(null);
   const [isGlobalDragging, setIsGlobalDragging] = useState(false);
   const [isValueEngineeredOpen, setValueEngineeredOpen] = useState(false);
+  // The BOQ as the table viewer shows it: with the pictures paired after upload (background
+  // matching), which the extraction as first returned does not have. Kept for the data it came from.
+  const [viewerTables, setViewerTables] = useState(null);
+  const liveTables = (viewerTables && viewerTables.source === extractedData) ? viewerTables.tables : (extractedData?.tables || null);
+  // A modal starts from the BOQ as it was when it opened, so pictures arriving later do not reload its rows mid-run.
+  const veTablesRef = useRef(null);
+  if (!isValueEngineeredOpen || !veTablesRef.current) veTablesRef.current = liveTables || [];
+  const mbTablesRef = useRef(null);
+  if (!isMultiBudgetOpen || !mbTablesRef.current) mbTablesRef.current = liveTables;
   const [isCostingOpen, setIsCostingOpen] = useState(false);
   const [pendingVeData, setPendingVeData] = useState(null);
   const [systemErrors, setSystemErrors] = useState([]);
@@ -1279,13 +1288,14 @@ function AppContent({ onOpenSettings }) {
               planPreviewUrl={planPreviewUrl}
               planPreviewType={planPreviewType}
               planPreviewName={planPreviewName}
+              onTablesChange={(source, tables) => setViewerTables({ source, tables })}
             />
           )}
 
           <MultiBudgetModal
             isOpen={isMultiBudgetOpen}
             onClose={() => setMultiBudgetOpen(false)}
-            originalTables={extractedData?.tables || null}
+            originalTables={mbTablesRef.current}
             onApplyFlow={handleMultiBudgetApply}
             seededItems={seededPlanItems}
             onUploadBoq={handleFileUpload}
@@ -1334,7 +1344,7 @@ function AppContent({ onOpenSettings }) {
           isOpen={isValueEngineeredOpen}
           onClose={() => setValueEngineeredOpen(false)}
           allBrands={allBrands}
-          originalTables={extractedData?.tables || []}
+          originalTables={veTablesRef.current}
           seededItems={seededPlanItems}
           onUploadBoq={handleFileUpload}
           onUploadPlan={handlePlanUpload}
@@ -1472,7 +1482,7 @@ function AppContent({ onOpenSettings }) {
       <MultiBudgetModal
         isOpen={isMultiBudgetOpen}
         onClose={() => setMultiBudgetOpen(false)}
-        originalTables={extractedData?.tables || null}
+        originalTables={mbTablesRef.current}
         onApplyFlow={handleMultiBudgetApply}
         seededItems={seededPlanItems}
         onUploadBoq={handleFileUpload}
@@ -1513,7 +1523,7 @@ function AppContent({ onOpenSettings }) {
       <ValueEngineeredModal
         isOpen={isValueEngineeredOpen}
         onClose={() => setValueEngineeredOpen(false)}
-        originalTables={extractedData?.tables || []}
+        originalTables={veTablesRef.current}
         allBrands={allBrands}
         seededItems={seededPlanItems}
         onUploadBoq={handleFileUpload}
