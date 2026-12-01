@@ -4,7 +4,7 @@
  * └─────────────────────────────────────────────────────────────────────────┘
  */
 
-import { callUniversalMultimodalAI, withRetry, GOOGLE_MODEL, VISION_MODEL } from './llmUtils.js';
+import { callUniversalMultimodalAI, claudeSettings, withRetry, GOOGLE_MODEL, VISION_MODEL } from './llmUtils.js';
 import { TAXONOMY } from './normalizer.js';
 import { BRAND_ALIASES, KNOWN_CONTRACT_BRANDS, NON_BRAND_MODEL_WORDS, VE_CATEGORY_CONFIG, classifyFurnishingCategory, findBrandInCatalog } from './veCategoryPriority.js';
 import { detectSpecArchetype, DOMAIN_EXCLUSIONS } from './veBrandSpecialties.js';
@@ -834,6 +834,8 @@ function findCatalogProductByHeadline(description, catalogBrand) {
 export async function veMatchAuto(description, providerModel = null, assets = [], brandList = [], localCatalogs = [], opts = {}) {
     // Hotel FF&E: mid-to-high range makers only (src/utils/hospitalityTier.js)
     const hospitality = Boolean(opts.hospitality);
+    // Claude engine: the identity question is answered from the web (its own web search)
+    const searchTheWeb = Boolean(claudeSettings());
     if (hospitality) brandList = (brandList || []).filter((name) => !isBudgetBrand(name, findBrandInCatalog(name, localCatalogs)));
     return withRetry(async () => {
         // ── 1. DETERMINISTIC EXACTMATCH SHORT-CIRCUIT (< 5ms) ────────────────
@@ -1084,7 +1086,14 @@ export async function veMatchAuto(description, providerModel = null, assets = []
                 : lanePriority.slice(0, 5);
 
             system = VE_MATCH_AUTO_SYSTEM(hasValidImage, brandList);
-            user = `Specification Item Description: "${description}"\nDetected Category: ${catCfg.label}\nMANDATORY PREFERRED PARTNER PRIORITY (STRICT ORDER): ${effectivePriority.join(' -> ')}\nTask: Match from the #1 preferred partner ("${effectivePriority[0]}") first if they manufacture this exact product archetype; only step down the priority list if the #1 brand lacks this product type. Do NOT default to Narbutas for soft seating, coffee tables, dining, outdoor, or classroom items when ${effectivePriority[0]} is preferred.`;
+            if (searchTheWeb) {
+                // The question as the user puts it: which real model, from which brand, matches this
+                // best? Answered from the web; the partner brands are a preference, not a cage that
+                // makes the model invent a product the brand does not sell.
+                user = `Specification Item Description: "${description}"\nDetected Category: ${catCfg.label}\nTask: Search the web: what is the best-matching real product for this description, and from which brand? Prefer these partner brands when one of them sells a product that truly matches: ${effectivePriority.join(', ')}. Otherwise choose the best-matching real product from any established maker. Give the model name exactly as its product page lists it, with that page's URL as "productUrl" and the product image URL as "imageUrl".`;
+            } else {
+                user = `Specification Item Description: "${description}"\nDetected Category: ${catCfg.label}\nMANDATORY PREFERRED PARTNER PRIORITY (STRICT ORDER): ${effectivePriority.join(' -> ')}\nTask: Match from the #1 preferred partner ("${effectivePriority[0]}") first if they manufacture this exact product archetype; only step down the priority list if the #1 brand lacks this product type. Do NOT default to Narbutas for soft seating, coffee tables, dining, outdoor, or classroom items when ${effectivePriority[0]} is preferred.`;
+            }
             if (hospitality) user += `\n${HOSPITALITY_PROMPT_NOTE}`;
         }
 
@@ -1097,18 +1106,18 @@ export async function veMatchAuto(description, providerModel = null, assets = []
         if (hasValidImage) {
             try {
                 // 1. Attempt using the pipeline-optimal model (with automatic Free-Tier routing & failover)
-                parsed = await callUniversalMultimodalAI(system, user, validAssets, effectiveModel, true, 'matching');
+                parsed = await callUniversalMultimodalAI(system, user, validAssets, effectiveModel, true, 'matching', { search: searchTheWeb });
             } catch (visionErr) {
                 const errMsg = visionErr.message || '';
                 if (/exceeded its monthly spending cap|RESOURCE_EXHAUSTED/i.test(errMsg) || visionErr?.allModelsExhausted) {
                     throw visionErr;
                 }
                 console.warn(`  ⚠️ [VE Match Auto] Vision matching failed with "${effectiveModel}": ${errMsg}. Rescuing with text AI...`);
-                parsed = await callUniversalMultimodalAI(system, user, [], effectiveModel, true, 'matching');
+                parsed = await callUniversalMultimodalAI(system, user, [], effectiveModel, true, 'matching', { search: searchTheWeb });
             }
         } else {
             // Robust text matching
-            parsed = await callUniversalMultimodalAI(system, user, [], effectiveModel, true, 'matching');
+            parsed = await callUniversalMultimodalAI(system, user, [], effectiveModel, true, 'matching', { search: searchTheWeb });
         }
 
         if (!parsed || parsed.model === 'FAILED') throw new Error('AI failed to match specification');

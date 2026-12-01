@@ -1535,16 +1535,22 @@ async function callLocalLLM(systemPrompt, userPrompt, model = 'llama3.2') {
 // Models that rejected `thinkingConfig.thinkingBudget = 0` (learned at runtime, per process)
 const thinkingControlUnsupported = new Set();
 
-export async function callUniversalMultimodalAI(systemPrompt, userPrompt, assets = [], modelName = null, jsonMode = false, pipeline = null) {
+export async function callUniversalMultimodalAI(systemPrompt, userPrompt, assets = [], modelName = null, jsonMode = false, pipeline = null, opts = {}) {
     // Claude chosen in Settings: the prompt and its files (PDFs, images) go to Claude.
+    // opts.search: the question is answered from the web (Claude's web search), as the
+    // 1-Click matcher's "which model from which brand fits best" is.
     const claude = claudeSettings();
     if (claude) {
         const hasPdf = Array.isArray(assets) && assets.some((a) => /pdf/i.test(String(a?.mimeType || '')));
         const claudePipeline = pipeline || (hasPdf ? 'pdf_boq' : 'matching');
         // a table read leaves the rest of the extraction its share of the hosted function's 300 s
         const budgetMs = process.env.VERCEL === '1' && claudePipeline === 'pdf_boq' ? Number(process.env.CLAUDE_PDF_BOQ_BUDGET_MS || 150000) : Infinity;
-        const out = await claudeCall(claude, systemPrompt, userPrompt, { assets, pipeline: claudePipeline, budgetMs });
-        return safeParseJSON(out.text);
+        const out = await claudeCall(claude, systemPrompt, userPrompt, { assets, pipeline: claudePipeline, budgetMs, search: Boolean(opts.search) });
+        const parsed = safeParseJSON(out.text);
+        if (parsed && typeof parsed === 'object' && Array.isArray(out.sources) && out.sources.length) {
+            Object.defineProperty(parsed, '_sources', { value: out.sources, enumerable: false });
+        }
+        return parsed;
     }
 
     const contextStore = aiKeyStorage.getStore() || {};
