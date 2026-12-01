@@ -114,7 +114,8 @@ export const cellImageUrls = (row) => {
     const urls = raw
         .map(img => (typeof img === 'object' ? img.url : img))
         .filter(u => u && typeof u === 'string')
-        .map(u => (u.startsWith('http') || u.startsWith('/') ? u : '/' + u));
+        // Pictures embedded in the table (data:/blob:, as the hosted PDF reader sends them) stay as they are.
+        .map(u => (/^(https?:|data:|blob:|\/)/i.test(u) ? u : '/' + u));
     return [...new Set(urls)];
 };
 

@@ -1025,6 +1025,10 @@ export async function veMatchAuto(description, providerModel = null, assets = []
                 if (!rawData && typeof asset === 'string' && (asset.startsWith('data:') || (asset.length > 100 && !asset.startsWith('http')))) {
                     rawData = asset;
                 }
+                // A picture embedded in the BOQ, sent as { url: 'data:image/...' } (the reference image of a row).
+                if (!rawData && typeof asset?.url === 'string' && asset.url.startsWith('data:')) {
+                    rawData = asset.url;
+                }
 
                 if (typeof rawData === 'string' && rawData.startsWith('data:')) {
                     const mimeMatch = rawData.match(/^data:(image\/\w+);base64,/);
