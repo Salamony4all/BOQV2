@@ -49,14 +49,43 @@ import {
 const API_BASE = getApiBase();
 
 const VE_UI_CONFIG = {
-    labels: { desking: 'Desking', seating: 'Seating', softSeating: 'Soft Seating', accessories: 'Accessories' },
+    labels: { desking: 'Desking', seating: 'Seating', softSeating: 'Soft Seating', beds: 'Beds & Bedroom', accessories: 'Accessories' },
     hints: {
         desking: 'Desks, workstations, meeting & conference tables',
         seating: 'Task chairs, executive chairs, operational chairs',
         softSeating: 'Sofas, lounge seating, armchairs, ottomans',
+        beds: 'Beds, mattresses, bedside tables & dressers',
         accessories: 'Lighting, acoustic pods, electrifications'
     }
 };
+
+/** Optional fast visual lookup via Auto Browser extension's residential Lens session (no-op if not installed). */
+async function requestExtensionLensCandidates(imageUrl, timeoutMs = 3200) {
+    if (!imageUrl || typeof window === 'undefined') return [];
+    if (document.documentElement?.getAttribute('data-auto-browser-extension-installed') !== 'true') return [];
+    return new Promise((resolve) => {
+        const requestId = `lens_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const timer = window.setTimeout(() => {
+            window.removeEventListener('message', onMsg);
+            resolve([]);
+        }, timeoutMs);
+        const onMsg = (ev) => {
+            if (ev.source !== window || !ev.data || ev.data.source !== 'auto-browser-extension' || ev.data.requestId !== requestId) return;
+            window.clearTimeout(timer);
+            window.removeEventListener('message', onMsg);
+            const matches = ev.data?.result?.matches || ev.data?.result?.visualMatches || [];
+            resolve(Array.isArray(matches) ? matches.slice(0, 6) : []);
+        };
+        window.addEventListener('message', onMsg);
+        try {
+            window.postMessage({ source: 'auto-browser-app', requestId, action: 'lensVisualMatch', args: { imageUrl } }, '*');
+        } catch {
+            window.clearTimeout(timer);
+            window.removeEventListener('message', onMsg);
+            resolve([]);
+        }
+    });
+}
 
 const VE_TABLE_HEADER = ['#', 'Image', 'Description', 'Brand', 'Model', 'Qty', 'Unit', 'Rate', 'Amount'];
 /** Catalogue prices as they are (VAT 5%), for a one-click run started without costing factors. */
@@ -143,7 +172,7 @@ export default function ValueEngineeredModal({
     const [brandMode, setBrandMode] = useState('auto_detect');
     const [globalBrand, setGlobalBrand] = useState('');
     const [categoryBrands, setCategoryBrands] = useState({
-        desking: '', seating: '', softSeating: '', accessories: ''
+        desking: '', seating: '', softSeating: '', beds: '', accessories: ''
     });
 
     const [isDragging, setIsDragging] = useState(false);
@@ -416,6 +445,8 @@ export default function ValueEngineeredModal({
                 selectedBrand: row.selectedBrand || '',
                 selectedMainCat: row.selectedMainCat || '',
                 selectedSubCat: row.selectedSubCat || '',
+                ...(row.modelGlbUrl ? { modelGlbUrl: row.modelGlbUrl } : {}),
+                ...(row.modelGlbDimensionsM ? { modelGlbDimensionsM: row.modelGlbDimensionsM } : {}),
                 sectionLabel: row.sectionLabel || '',
                 sectionCategory: row.sectionCategory || '',
                 sectionSubheader: row.sectionSubheader || '',
@@ -2141,7 +2172,7 @@ export default function ValueEngineeredModal({
         }
         
         // Initialize Swarm Lanes
-        const categoryKeys = effectiveMode === 'auto_detect' ? ['specifications'] : ['desking', 'seating', 'softSeating', 'accessories'];
+        const categoryKeys = effectiveMode === 'auto_detect' ? ['specifications'] : ['desking', 'seating', 'softSeating', 'beds', 'accessories'];
         const initialLanes = {};
         for (const catKey of categoryKeys) {
             const label = catKey === 'specifications' ? 'Specification Matcher' : VE_UI_CONFIG.labels[catKey];
@@ -2508,6 +2539,9 @@ export default function ValueEngineeredModal({
                 setRows(prev => prev.map((r, i) => i === rowIndex ? { ...r, setOption: plannedOption } : r));
             }
 
+            const lensCandidates = (row.imageRef && isAuto)
+                ? await requestExtensionLensCandidates(row.imageRef)
+                : [];
             const payload = {
                 description: enrichedDesc,
                 qty: row.qty,
@@ -2516,6 +2550,7 @@ export default function ValueEngineeredModal({
                 providerModel: aiSettings?.model,
                 projectType: projectTypeOf(),
                 ...(row.imageRef && isAuto ? { imageUrl: row.imageRef } : {}),
+                ...(lensCandidates.length > 0 ? { lensCandidates } : {}),
                 ...(!isAuto ? { brand: effectiveBrand } : {}),
                 ...(categoryScope && !isAuto && !isFitoutRow ? { category: categoryScope } : {})
             };
@@ -2640,6 +2675,8 @@ export default function ValueEngineeredModal({
                                     subCategory: resolvedSubCat,
                                     imageUrl: finalImageUrl,
                                     productUrl: resolvedModelUrl,
+                                    ...(match.modelGlbUrl ? { modelGlbUrl: match.modelGlbUrl } : {}),
+                                    ...(match.modelGlbDimensionsM ? { modelGlbDimensionsM: match.modelGlbDimensionsM } : {}),
                                     price: finalBasePrice,
                                     description: finalBrandDesc
                                 }]
@@ -2658,6 +2695,8 @@ export default function ValueEngineeredModal({
                         selectedModel: finalModel,
                         selectedModelUrl: resolvedModelUrl,
                         brandImage: finalImageUrl,
+                        ...(match.modelGlbUrl ? { modelGlbUrl: match.modelGlbUrl } : {}),
+                        ...(match.modelGlbDimensionsM ? { modelGlbDimensionsM: match.modelGlbDimensionsM } : {}),
                         brandLogo: match.brandLogo || localBrand?.logo || result.newBrand?.logo || '',
                         brandDesc: finalBrandDesc || match.description || finalModel || '',
                         finishes: resolveItemFinishes({

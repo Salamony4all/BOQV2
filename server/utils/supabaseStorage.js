@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import 'dotenv/config';
 import process from 'node:process';
 import { Buffer } from 'node:buffer';
+import { resolveSafeSessionPrefix } from './sessionStorage.js';
 
 
 const cleanEnvStr = (str) => {
@@ -311,13 +312,13 @@ export async function getSupabaseStats() {
  * Creates a signed upload URL in the private `plan-uploads` bucket so large multi-sheet CAD/PDFs
  * bypass Vercel's 4.5 MB request payload ceiling cleanly.
  */
-export async function createSignedPlanUploadUrl(filename = 'plan.pdf') {
+export async function createSignedPlanUploadUrl(filename = 'plan.pdf', sessionId = '') {
     const client = supabaseAdmin || supabase;
     if (!client) throw new Error('Supabase client not initialized');
     await ensureBucket('plan-uploads', { public: false, fileSizeLimit: 52428800 });
 
     const safeName = String(filename || 'plan.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
-    const storagePath = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safeName}`;
+    const storagePath = `${resolveSafeSessionPrefix(sessionId)}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safeName}`;
     const { data, error } = await client.storage
         .from('plan-uploads')
         .createSignedUploadUrl(storagePath);

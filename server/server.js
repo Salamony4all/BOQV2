@@ -75,7 +75,7 @@ import { enrichBrandFromOfficialSite } from './utils/brandEnricher.js';
 import { enrichBrandFromArchitonic } from './utils/architonicAdapter.js';
 import { fetchProductFacts } from './utils/jsonldVerifier.js';
 import { VE_CATEGORY_CONFIG, classifyFurnishingCategory, isGenuineContractBrand, findBrandInCatalog, NON_BRAND_MODEL_WORDS, BRAND_ALIASES } from './utils/veCategoryPriority.js';
-import { isHospitalitySpec, hospitalityPriority, isBudgetBrand } from '../src/utils/hospitalityTier.js';
+import { isHospitalitySpec, hospitalityPriority, isBudgetBrand, HOSPITALITY_EXCLUDED_BRANDS } from '../src/utils/hospitalityTier.js';
 import { itemTypeSearch } from './utils/itemTypes.js';
 import { closestNote, itemCacheTag, keepIndoor, lineItemOf, productItemOf, productsForItem, setsForLine } from './utils/catalogItemTags.js';
 import { isBedSpecHeadline, expandNumberWords } from './utils/specArchetypes.js';
@@ -87,6 +87,9 @@ import { resolveItemFinishes } from '../src/utils/officialBrandFinishes.js';
 import { verifyImagePairing } from './utils/veImageVerification.js';
 import { discoverOfficialOriginViaWeb } from './utils/webSearchUtils.js';
 import { assertSafeExternalUrl, safeAxiosGet } from './utils/urlSecurity.js';
+import { resolveProductGlbUrl, packShapeOnlyGlb } from './utils/glbModelCatalog.js';
+import { resolveProductTier } from './utils/productTierUtils.js';
+import { resolveSafeSessionPrefix } from './utils/sessionStorage.js';
 import {
   getRouterHealthSnapshot,
   ingestLiveGoogleModels,
@@ -291,7 +294,7 @@ async function extractAndUploadNativePdfImages(filePath, sessionId) {
 
   await Promise.all(imagesToUpload.map(async (img) => {
     try {
-      const filename = `mupdf-crops/${sessionId}/${crypto.randomUUID()}.png`;
+      const filename = `${resolveSafeSessionPrefix(req)}/mupdf-crops/${crypto.randomUUID()}.png`;
       if (supabase) {
         const uploadResult = await uploadToSupabase('assets', filename, Buffer.from(img.pngBytes), {
           contentType: 'image/png'
@@ -984,6 +987,8 @@ const CATALOG_ADMIN_ROUTES = [
   ['POST', /^\/brands\/?$/], ['DELETE', /^\/brands\/[^/]+$/], ['POST', /^\/brands\/[^/]+\/(import|refresh-official)$/],
   ['POST', /^\/brands\/(sync|enrich)$/], ['POST', /^\/scrape-(brand|ai|scrapling)$/],
   ['POST', /^\/catalog-review\/(approve|reject)$/],
+  ['POST', /^\/fabrication-catalog$/], ['DELETE', /^\/fabrication-catalog\/[^/]+$/],
+  ['POST', /^\/reset$/], ['POST', /^\/ai\/save-settings$/],
 ];
 const isCatalogAdminRoute = (req) => CATALOG_ADMIN_ROUTES.some(([m, rx]) => m === req.method && rx.test(req.path));
 const catalogWriteContext = new AsyncLocalStorage();
@@ -1856,7 +1861,7 @@ async function executeExtractionPipeline({
     // Extract data from Excel
     extractedData = await extractExcelData(filePath, () => { }, (blob) => {
       cleanupService.trackBlob(sessionId, blob);
-    });
+    }, sessionId);
   }
 
   return extractedData;
@@ -2072,7 +2077,7 @@ app.post('/api/blobs/upload', planUpload.single('file'), async (req, res) => {
     let result;
 
     if (supabase) {
-      result = await uploadToSupabase('assets', `manual-upload/${fileName}`, fileBuffer, {
+      result = await uploadToSupabase('assets', `${resolveSafeSessionPrefix(req)}/manual-upload/${fileName}`, fileBuffer, {
         contentType: req.file.mimetype
       });
     }
@@ -2305,6 +2310,47 @@ app.post('/api/models/refresh-routing', async (req, res) => {
     || process.env.GOOGLE_FREE_KEY || process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY || '';
   await refreshLiveGoogleCatalog(activeKey, { force: true });
   res.json(getRouterHealthSnapshot(aiKeyStorage));
+});
+
+// Self-contained binary GLB 2.0 endpoint backed by Poly Haven CC0 furniture models
+const GLB_MEMORY_CACHE = new Map();
+app.get('/api/models/glb/:id', async (req, res) => {
+  const cleanId = String(req.params.id || '').replace(/\.glb$/i, '');
+  if (!/^[A-Za-z0-9_-]{2,80}$/.test(cleanId)) {
+    return res.status(400).json({ error: 'Invalid model id' });
+  }
+  const cached = GLB_MEMORY_CACHE.get(cleanId);
+  if (cached) {
+    res.setHeader('Content-Type', 'model/gltf-binary');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800');
+    return res.send(cached);
+  }
+  try {
+    const filesRes = await axios.get(`https://api.polyhaven.com/files/${encodeURIComponent(cleanId)}`, { timeout: 15000 });
+    const gltfEntry = filesRes.data?.gltf?.['1k']?.gltf;
+    const gltfUrl = gltfEntry?.url;
+    if (!gltfUrl || !/^https:\/\/dl\.polyhaven\.org\//.test(gltfUrl)) {
+      return res.status(404).json({ error: 'Model glTF not found' });
+    }
+    const gltfRes = await axios.get(gltfUrl, { timeout: 15000 });
+    const gltf = gltfRes.data;
+    const binName = gltf?.buffers?.[0]?.uri || '';
+    const binUrl = (binName && gltfEntry?.include?.[binName]?.url) || (binName ? new URL(binName, gltfUrl).toString() : '');
+    if (!binUrl || !/^https:\/\/dl\.polyhaven\.org\//.test(binUrl)) {
+      return res.status(404).json({ error: 'Model geometry buffer not found' });
+    }
+    const binRes = await axios.get(binUrl, { responseType: 'arraybuffer', timeout: 15000 });
+    const glb = packShapeOnlyGlb(gltf, Buffer.from(binRes.data));
+    if (GLB_MEMORY_CACHE.size >= 32) GLB_MEMORY_CACHE.delete(GLB_MEMORY_CACHE.keys().next().value);
+    GLB_MEMORY_CACHE.set(cleanId, glb);
+    res.setHeader('Content-Type', 'model/gltf-binary');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800');
+    return res.send(glb);
+  } catch (err) {
+    return res.status(502).json({ error: err.message || 'GLB fetch failed' });
+  }
 });
 
 /**
@@ -4286,6 +4332,7 @@ app.post('/api/ve-match', async (req, res) => {
           brand: identifiedBrand,
           brandLogo: resolveBrandLogo(localBrand || { name: identifiedBrand, websiteUrl: p.websiteUrl }, p.websiteUrl || ''),
           mainCategory: identifiedCategory,
+          modelGlbUrl: resolveProductGlbUrl({ ...p, itemType: lineItem.itemType, itemShape: lineItem.shape }).modelGlbUrl || undefined,
           finishes: resolveItemFinishes({
             brand: identifiedBrand,
             model: p.model || identifiedModel,
@@ -4437,6 +4484,7 @@ async function resolveAndMergeLiveProduct({
   model,
   boqDescription,
   directUrl = '',
+  candidateUrls = [],
   localBrand = null,
   categoryHint = '',
   subCategoryHint = '',
@@ -4502,6 +4550,7 @@ async function resolveAndMergeLiveProduct({
         model,
         description: boqDescription,
         directUrl: enrichDirectUrl,
+        candidateUrls,
         localBrand,
         categoryHint,
         providerModel,
@@ -4663,6 +4712,7 @@ async function resolveAndMergeLiveProduct({
     description: decodeHtmlEntities(resolvedDesc),
     imageUrl: toProxiedImageUrl(req, rawImg),
     rawImageUrl: rawImg,
+    modelGlbUrl: live?.modelGlbUrl || '',
     price: resolvedPrice,
     currency: resolvedCurrency,
     websiteUrl: resolvedUrl,
@@ -4680,6 +4730,63 @@ const VE_AUTO_RESULT_CACHE = new Map();
 const VE_AUTO_INFLIGHT = new Map();
 const VE_AUTO_CACHE_TTL_MS = 15 * 60 * 1000;
 
+async function gatherLensVisualEvidence({ imageUrl = '', imageAssets = [], clientLensCandidates = [], allLocalBrands = [] } = {}) {
+  const LENS_NOISE_RE = /(pinterest|amazon\.|ebay\.|alibaba|aliexpress|etsy|temu|wayfair|reddit|youtube|instagram|facebook|tiktok|made-in-china)/i;
+  const normalizeList = (raw = []) => raw
+    .filter(c => c && c.url && /^https?:\/\//i.test(c.url) && !LENS_NOISE_RE.test(c.url))
+    .map(c => {
+      const domainBrand = cleanDomainToBrand(c.url);
+      const matchedCat = domainBrand ? findBrandInCatalog(domainBrand.name, allLocalBrands) : null;
+      return {
+        title: String(c.title || '').trim(),
+        url: String(c.url).trim(),
+        domain: String(c.domain || c.source || (() => { try { return new URL(c.url).hostname.replace(/^www\./, ''); } catch { return ''; } })()),
+        imageUrl: c.imageUrl || null,
+        brandHint: matchedCat?.name || domainBrand?.name || c.brandHint || ''
+      };
+    })
+    .slice(0, 6);
+
+  if (Array.isArray(clientLensCandidates) && clientLensCandidates.length > 0) {
+    return normalizeList(clientLensCandidates);
+  }
+
+  let candidateUrl = String(imageUrl || '').trim();
+  if (!candidateUrl && Array.isArray(imageAssets) && imageAssets.length > 0) {
+    candidateUrl = String(imageAssets[0]?.url || '').trim();
+  }
+  if (!candidateUrl) return [];
+
+  if (candidateUrl.includes('/api/image-proxy')) {
+    try {
+      const m = candidateUrl.match(/[?&]url=([^&]+)/);
+      if (m) candidateUrl = decodeURIComponent(m[1]);
+    } catch { /* keep */ }
+  }
+
+  try {
+    let imageBytes = null;
+    if (candidateUrl.startsWith('data:image/')) {
+      const b64 = candidateUrl.split(',')[1] || '';
+      if (b64.length > 50) imageBytes = Buffer.from(b64, 'base64');
+    } else if (/^https?:\/\//i.test(candidateUrl) && !candidateUrl.includes('localhost') && !candidateUrl.includes('127.0.0.1')) {
+      imageBytes = await Promise.race([
+        fetchImageBytes(candidateUrl),
+        new Promise(r => setTimeout(() => r(null), 2000))
+      ]);
+    }
+    if (!imageBytes) return [];
+    const fast = await Promise.race([
+      searchViaJar({ imageBytes }),
+      new Promise(r => setTimeout(() => r({ ok: false }), 3800))
+    ]);
+    if (fast?.ok && Array.isArray(fast.result?.matches)) {
+      return normalizeList(fast.result.matches);
+    }
+  } catch { /* non-blocking visual aid */ }
+  return [];
+}
+
 app.post('/api/ve-match-auto', async (req, res) => {
   let settleInFlight = () => { };
   try {
@@ -4692,6 +4799,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
       imageAssets = [],
       rowBoundingBox = null,
       ocrTokens = [],
+      lensCandidates: clientLensCandidates = [],
       includeLiveAlternatives = false
     } = req.body;
 
@@ -4777,7 +4885,25 @@ app.post('/api/ve-match-auto', async (req, res) => {
       VE_AUTO_INFLIGHT.delete(veCacheKey);
     };
     const origResJson = res.json.bind(res);
+    const requestOrigin = (() => {
+      const forwardedProto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+      const host = req?.get?.('host') || req?.headers?.host || '';
+      const isLocal = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host);
+      const proto = forwardedProto === 'https' ? 'https' : ((process.env.VERCEL === '1' || (!isLocal && host)) ? 'https' : (req?.protocol || 'http'));
+      return host ? `${proto}://${host}` : undefined;
+    })();
     res.json = (payload) => {
+      if (payload && payload.status === 'success' && payload.product && !payload.product.modelGlbUrl) {
+        const glb = resolveProductGlbUrl({
+          ...payload.product,
+          itemType: payload.product.itemType || payload.itemType || lineItem.itemType || undefined,
+          itemShape: payload.product.itemShape || payload.itemShape || lineItem.shape || undefined,
+        }, { origin: requestOrigin });
+        if (glb.modelGlbUrl) {
+          payload.product.modelGlbUrl = glb.modelGlbUrl;
+          if (glb.modelGlbDimensionsM) payload.product.modelGlbDimensionsM = glb.modelGlbDimensionsM;
+        }
+      }
       settleInFlight(payload);
       return origResJson(payload);
     };
@@ -5064,7 +5190,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
 
         const b = findBrandInCatalog(priorityBrandName, allLocalBrands);
         if (!b || !b.products || b.products.length === 0) continue;
-        if (hospitality && isBudgetBrand(b.name, b)) continue;
+        if (hospitality && HOSPITALITY_EXCLUDED_BRANDS?.has?.(String(b.name || '').toLowerCase().trim())) continue;
 
         const PRIORITY_CAT_FALLBACK_BUCKET = {
           desking: 'desking',
@@ -5089,6 +5215,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
           !isScrapedChromeEntry(p)
           && !isGarbageProductDesc(p.description)
           && !isArchetypeConflict(priorityConflictTarget, p)
+          && (!hospitality || !isBudgetBrand(b.name, { ...b, ...p, productTier: resolveProductTier(p, b.budgetTier || b.budget_tier, b.name) }))
           && (!itemFitOpt || itemKinds.includes(productItemOf(p).itemType))
         ), enrichedDesc, (p) => `${p.model} ${p.subCategory || ''} ${String(p.description || '').slice(0, 160)} ${p.productUrl || p.officialProductUrl || ''}`), enrichedDesc, { seats: lineItem.seats });
         if (eligibleProducts.length === 0) continue;
@@ -5136,6 +5263,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
           softSeating: /\b(sofa|lounge|armchair|soft\s*seating|pouf|banquette)\b/i,
           taskSeating: /\b(task\s*chair|office\s*chair|staff\s*chair|swivel|visitor|meeting\s*chair|seating)\b/i,
           storage: /\b(cabinet|credenza|pedestal|bookcase|wardrobe|locker|storage)\b/i,
+          steelStorage: /\b(locker|steel|cupboard|cabinet|filing|wardrobe|shelving|pedestal)\b/i,
+          bedsAndAccommodation: /\b(bed|mattress|nightstand|bedside|dresser|chest|bedroom|headboard|bunk|divan)\b/i,
           diningSeating: /\b(dining|cafe|bar\s*stool|stool)\b/i,
         };
         const catFallbackRe = CATEGORY_FALLBACK_PATTERNS[furnishingCat] || null;
@@ -5354,10 +5483,20 @@ app.post('/api/ve-match-auto', async (req, res) => {
       }
     }
 
+    let lensCandidates = [];
+    if (imageUrl || normalizedImageAssets.length > 0 || (Array.isArray(clientLensCandidates) && clientLensCandidates.length > 0)) {
+      lensCandidates = await gatherLensVisualEvidence({
+        imageUrl: imageUrl || '',
+        imageAssets: normalizedImageAssets,
+        clientLensCandidates,
+        allLocalBrands
+      });
+    }
+
     let llmQuotaExhausted = false;
     let identityResult;
     try {
-      identityResult = await veMatchAuto(enrichedDesc, providerModel, normalizedImageAssets, availableBrandNames, allLocalBrands, { hospitality });
+      identityResult = await veMatchAuto(enrichedDesc, providerModel, normalizedImageAssets, availableBrandNames, allLocalBrands, { hospitality, lensCandidates });
     } catch (veAutoErr) {
       const msg = String(veAutoErr?.message || '');
       if (veAutoErr?.allModelsExhausted || /429|503|quota|spending cap|rate-limit|resource_exhausted|high demand|overloaded|unavailable|timed out|timeout|aborted|all google/i.test(msg)) {
@@ -5604,16 +5743,15 @@ app.post('/api/ve-match-auto', async (req, res) => {
       furnishingCatPrecheck !== 'genericAccessories' &&
       furnishingCatPrecheck !== 'fitoutArchitectural'
     ) {
-      const availablePreferred = (catCfgPre.priorityBrands || [])
+      const rawLaneBrands = hospitality
+        ? hospitalityPriority(furnishingCatPrecheck, catCfgPre.priorityBrands || [])
+        : (catCfgPre.priorityBrands || []);
+      const availablePreferred = rawLaneBrands
         .filter(name => !/\bstructure\s*test\b/i.test(name))
         .map(name => findBrandInCatalog(name, allLocalBrands))
         .filter(b => b && Array.isArray(b.products) && b.products.length > 0);
       const topPreferredBrand = availablePreferred[0];
-      // Hotel lines: the web's best match stands when its maker is mid/high range (West Elm, Yataş
-      // ...); the lane's own list starts with HADID, which hotels never get.
-      const chosenInHotelLane = Boolean(hospitality && canonicalBrand
-        && !isBudgetBrand(canonicalBrand, findBrandInCatalog(canonicalBrand, allLocalBrands)));
-      if (topPreferredBrand && !chosenInHotelLane) {
+      if (topPreferredBrand) {
         const topNameNorm = topPreferredBrand.name.toLowerCase().trim();
         const chosenNorm = String(canonicalBrand || '').toLowerCase().trim();
         if (chosenNorm !== topNameNorm) {
@@ -5874,37 +6012,87 @@ app.post('/api/ve-match-auto', async (req, res) => {
     const SLOGAN_BLACKLIST = /\b(right tools|solutions|welcome|home|featured|contact|about us|cookie|privacy|copyright|all rights reserved|failed|null|undefined|n\/a)\b/i;
     const isSloganOrInvalid = !identifiedModel || identifiedModel.length < 3 || SLOGAN_BLACKLIST.test(identifiedModel) || String(identifiedModel).trim().toUpperCase() === 'FAILED';
 
-    // ── STAGE 3: WEB DISCOVERY (Deep Product Details for genuine manufacturers only) ──
+    const discoveryCandidateUrls = Array.from(new Set([
+      explicitDetails?.url && !isMarketplaceUrl(explicitDetails.url) ? explicitDetails.url : '',
+      identityResult?.productUrl && !isMarketplaceUrl(identityResult.productUrl) ? identityResult.productUrl : '',
+      ...((identityResult?.searchSources || []).map(s => s?.url).filter(Boolean)),
+      ...(lensCandidates || []).map(c => c?.url).filter(Boolean)
+    ].filter(u => u && /^https?:\/\//i.test(u))));
+
+    // ── STAGE 3: WEB DISCOVERY (Direct Scrape of Search Sources First → Single LLM Fallback Only If Needed) ──
     if (!isSloganOrInvalid && isGenuine && !isGenericBrand && !llmQuotaExhausted) {
-      console.log(`  🌐 [VE Auto-Detect Stage 3] Fetching live details for ${canonicalBrand} ${identifiedModel}...`);
-      const detailResult = await veGetProductDetails(canonicalBrand, identifiedModel, providerModel, identityResult.productUrl, identifiedCategory);
+      let detailProduct = {
+        brand: canonicalBrand,
+        model: identifiedModel,
+        family: identityResult.family || '',
+        mainCategory: identifiedCategory || '',
+        subCategory: identifiedSubCategory || '',
+        imageUrl: identityResult.imageUrl || '',
+        modelGlbUrl: identityResult.modelGlbUrl || '',
+        description: identityResult.description || identityResult.logic || '',
+        price: parseFloat(identityResult.estimatedPrice) || 0,
+        currency: identityResult.currency || 'USD',
+        websiteUrl: discoveryCandidateUrls[0] || identityResult.productUrl || ''
+      };
 
-      if (detailResult.status === 'success' && detailResult.product && detailResult.product.model && !SLOGAN_BLACKLIST.test(detailResult.product.model) && String(detailResult.product.model).trim().toUpperCase() !== 'FAILED') {
-        const p = detailResult.product;
-        const preferredUrl = (explicitDetails?.url && !isMarketplaceUrl(explicitDetails.url)) ? explicitDetails.url : (p.websiteUrl || identityResult.productUrl || '');
-
-        const liveMerged = await resolveAndMergeLiveProduct({
+      let liveMerged = null;
+      if (discoveryCandidateUrls.length > 0 || detailProduct.imageUrl) {
+        console.log(`  🌐 [VE Auto-Detect Stage 3 Fast Scrape] Scraping ${discoveryCandidateUrls.length} discovered URL(s) for ${canonicalBrand} ${identifiedModel}...`);
+        liveMerged = await resolveAndMergeLiveProduct({
           req,
           brand: canonicalBrand,
-          model: p.model || identifiedModel,
+          model: detailProduct.model,
           boqDescription: enrichedDesc,
-          directUrl: preferredUrl,
+          directUrl: detailProduct.websiteUrl,
+          candidateUrls: discoveryCandidateUrls,
           localBrand,
-          categoryHint: p.mainCategory || identifiedCategory,
-          subCategoryHint: p.subCategory || identifiedSubCategory,
-          familyHint: p.family || '',
+          categoryHint: detailProduct.mainCategory,
+          subCategoryHint: detailProduct.subCategory,
+          familyHint: detailProduct.family,
           providerModel,
-          currentImageUrl: p.imageUrl || '',
-          currentDescription: p.description || '',
-          currentPrice: parseFloat(p.price) || parseFloat(identityResult.estimatedPrice) || 0,
-          currentCurrency: p.currency || 'USD',
-          persistToCatalog: Boolean(localBrand && !isMarketplace)
+          currentImageUrl: detailProduct.imageUrl,
+          currentDescription: detailProduct.description,
+          currentPrice: detailProduct.price,
+          currentCurrency: detailProduct.currency,
+          persistToCatalog: Boolean(localBrand && !isMarketplace),
+          skipLlm: true
         });
+      }
 
+      if (!liveMerged || (!liveMerged.verifiedLiveScrape && isBadOrLogoUrl(liveMerged.rawImageUrl))) {
+        console.log(`  🌐 [VE Auto-Detect Stage 3] Fetching live details for ${canonicalBrand} ${identifiedModel}...`);
+        const detailResult = await veGetProductDetails(canonicalBrand, identifiedModel, providerModel, identityResult.productUrl, identifiedCategory);
+        if (detailResult.status === 'success' && detailResult.product && detailResult.product.model && !SLOGAN_BLACKLIST.test(detailResult.product.model) && String(detailResult.product.model).trim().toUpperCase() !== 'FAILED') {
+          const p = detailResult.product;
+          const preferredUrl = (explicitDetails?.url && !isMarketplaceUrl(explicitDetails.url)) ? explicitDetails.url : (p.websiteUrl || identityResult.productUrl || '');
+          const extraUrls = [...discoveryCandidateUrls, ...((p.searchSources || []).map(s => s?.url).filter(Boolean))];
+          detailProduct = { ...detailProduct, ...p };
+          liveMerged = await resolveAndMergeLiveProduct({
+            req,
+            brand: canonicalBrand,
+            model: p.model || identifiedModel,
+            boqDescription: enrichedDesc,
+            directUrl: preferredUrl,
+            candidateUrls: extraUrls,
+            localBrand,
+            categoryHint: p.mainCategory || identifiedCategory,
+            subCategoryHint: p.subCategory || identifiedSubCategory,
+            familyHint: p.family || '',
+            providerModel,
+            currentImageUrl: p.imageUrl || detailProduct.imageUrl || '',
+            currentDescription: p.description || detailProduct.description || '',
+            currentPrice: parseFloat(p.price) || parseFloat(identityResult.estimatedPrice) || 0,
+            currentCurrency: p.currency || 'USD',
+            persistToCatalog: Boolean(localBrand && !isMarketplace)
+          });
+        }
+      }
+
+      if (liveMerged) {
         const newProduct = {
-          ...p,
+          ...detailProduct,
           brand: canonicalBrand,
-          model: p.model || identifiedModel,
+          model: liveMerged.model || detailProduct.model || identifiedModel,
           family: liveMerged.family,
           mainCategory: liveMerged.mainCategory,
           subCategory: liveMerged.subCategory,
@@ -5913,13 +6101,12 @@ app.post('/api/ve-match-auto', async (req, res) => {
           currency: liveMerged.currency,
           websiteUrl: liveMerged.websiteUrl,
           productUrl: liveMerged.websiteUrl,
+          ...(liveMerged.modelGlbUrl || detailProduct.modelGlbUrl ? { modelGlbUrl: liveMerged.modelGlbUrl || detailProduct.modelGlbUrl } : {}),
           supplierReferences: explicitDetails?.supplierUrls || identityResult.supplierReferences || [],
           lastUpdated: new Date().toISOString(),
           source: 'VE-AI-AutoDetect-Discovery'
         };
 
-        // A product the model only named (no picture, details it says it could not verify) is
-        // not shown: a real catalogue product of a partner maker, with its picture, is better.
         const stage3Usable = liveMerged.verifiedLiveScrape || Boolean(liveMerged.rawImageUrl && !isBadOrLogoUrl(liveMerged.rawImageUrl));
         if (!stage3Usable && !isMarketplace && furnishingCatPrecheck !== 'genericAccessories') {
           console.log(`  ⤵️ [VE Auto-Detect Stage 3] "${canonicalBrand} ${newProduct.model}" unverified and without a picture — trying partner catalogue products.`);
@@ -5928,6 +6115,19 @@ app.post('/api/ve-match-auto', async (req, res) => {
         }
         console.log(`  ✨ [VE Auto-Detect Stage 3] Discovered live product "${newProduct.model}" for brand "${canonicalBrand}".`);
         const alternatives = await getFormattedAlternatives(canonicalBrand, newProduct.model, liveMerged.mainCategory);
+        if (lensCandidates.length > 0 && isUnbrandedSpec) {
+          const topLens = lensCandidates[0];
+          if (topLens?.url && topLens.url !== newProduct.websiteUrl) {
+            alternatives.unshift({
+              brand: topLens.brandHint || 'Visual Match',
+              model: topLens.title || identifiedModel,
+              websiteUrl: topLens.url,
+              productUrl: topLens.url,
+              imageUrl: topLens.imageUrl || '',
+              source: 'Lens Visual Reference'
+            });
+          }
+        }
 
         return res.json({
           status: 'success',
@@ -6311,7 +6511,7 @@ app.post('/api/image/lens-share', async (req, res) => {
     // Build a unique storage key — use timestamp so old files are naturally replaced
     const ext = path.extname(absolutePath) || '.jpg';
     const fileName = `${Date.now()}_${path.basename(absolutePath, ext)}${ext}`;
-    const storagePath = `lens-share/${fileName}`;
+    const storagePath = `${resolveSafeSessionPrefix(req)}/lens-share/${fileName}`;
     const BUCKET = 'assets';
 
     const fileBuffer = fs_sync.readFileSync(absolutePath);
@@ -6500,7 +6700,7 @@ app.post('/api/ve-match-lens', async (req, res) => {
         try {
           const ext = path.extname(absolutePath) || '.jpg';
           const mimeType = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
-          const storagePath = `lens-share/${Date.now()}_${path.basename(absolutePath, ext)}${ext}`;
+          const storagePath = `${resolveSafeSessionPrefix(req)}/lens-share/${Date.now()}_${path.basename(absolutePath, ext)}${ext}`;
           const up = await uploadToSupabase('assets', storagePath, imageBytes, { contentType: mimeType, cacheControl: '3600' });
           if (up?.url) publicUrl = up.url;
         } catch (upErr) {
@@ -7105,8 +7305,8 @@ app.post('/api/ai/match-fitout', async (req, res) => {
 // Signed Plan Upload URL (bypasses Vercel 4.5MB limit using Supabase Storage `plan-uploads` bucket)
 app.post('/api/plans/upload-url', async (req, res) => {
   try {
-    const { filename = 'plan.pdf' } = req.body || {};
-    const signed = await createSignedPlanUploadUrl(filename);
+    const { filename = 'plan.pdf', sessionId = '' } = req.body || {};
+    const signed = await createSignedPlanUploadUrl(filename, req.headers['x-session-id'] || sessionId);
     res.json({ success: true, ...signed });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -7278,15 +7478,18 @@ app.post('/api/cleanup', async (req, res) => {
   res.json({ success: true });
 });
 
-// Session cleanup, called by the frontend on refresh, reload, close and a new session:
-// this server's files for the session, then all session data in storage (everything but
-// the brand database: extracted images, Lens share copies, crops, uploads, plans).
-app.post('/api/cleanup/session', async (req, res) => {
-  const sessionId = req.body?.sessionId || 'default';
-  console.log(`[Cleanup] Cleanup request for session: ${sessionId}`);
+// Session-scoped zero-residue cleanup: immediately purges 100% of storage files and plan_jobs
+// belonging to this sessionId (without disturbing concurrent active sessions or brand catalogs).
+app.post('/api/cleanup/session', express.text({ type: 'text/plain', limit: '64kb' }), async (req, res) => {
+  let bodyObj = req.body;
+  if (typeof bodyObj === 'string') {
+    try { bodyObj = JSON.parse(bodyObj); } catch { bodyObj = {}; }
+  }
+  const sessionId = bodyObj?.sessionId || req.headers['x-session-id'] || '';
+  console.log(`[Cleanup] Session-scoped cleanup requested: "${sessionId}"`);
   await cleanupService.cleanupSession(sessionId);
-  const { removed } = await cleanupService.wipeSessionStorage();
-  res.json({ success: true, removed });
+  const { removed, jobsRemoved, errors } = await cleanupService.wipeSingleSession(sessionId);
+  res.json({ success: true, sessionId, removed, jobsRemoved, errors });
 });
 
 // Global Error Handler

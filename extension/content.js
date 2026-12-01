@@ -87,13 +87,26 @@ window.addEventListener("DOMContentLoaded", () => {
           data.boqData.forEach((item, index) => {
             const tr = document.createElement("tr");
             tr.className = "boq-row";
-            tr.innerHTML = `
-              <td>${item.item_code || (index + 1)}</td>
-              <td>${item.description || 'Item Description'}</td>
-              <td>${item.quantity || 1}</td>
-              <td><input type="text" name="txtUnitRate_${index}" class="rate-input" placeholder="0.000" /></td>
-              <td><input type="text" readonly placeholder="0.000" /></td>
-            `;
+            const tdCode = document.createElement("td");
+            tdCode.textContent = String(item.item_code || (index + 1));
+            const tdDesc = document.createElement("td");
+            tdDesc.textContent = String(item.description || 'Item Description');
+            const tdQty = document.createElement("td");
+            tdQty.textContent = String(item.quantity || 1);
+            const tdRate = document.createElement("td");
+            const rateInput = document.createElement("input");
+            rateInput.type = "text";
+            rateInput.name = `txtUnitRate_${index}`;
+            rateInput.className = "rate-input";
+            rateInput.placeholder = "0.000";
+            tdRate.appendChild(rateInput);
+            const tdTotal = document.createElement("td");
+            const totalInput = document.createElement("input");
+            totalInput.type = "text";
+            totalInput.readOnly = true;
+            totalInput.placeholder = "0.000";
+            tdTotal.appendChild(totalInput);
+            tr.append(tdCode, tdDesc, tdQty, tdRate, tdTotal);
             tbody.appendChild(tr);
           });
           console.log("[Auto Browser Extension] Sandbox table successfully populated with", data.boqData.length, "items.");

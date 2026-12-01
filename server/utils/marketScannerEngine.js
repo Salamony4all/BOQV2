@@ -17,8 +17,11 @@ import {
   callGoogle,
   callOpenRouter,
   callNvidia,
+  claudeSettings,
   safeParseJSON,
 } from './llmUtils.js';
+import { callClaude, DEFAULT_CLAUDE_MODEL } from './anthropic.js';
+import { assertSafeExternalUrl } from './urlSecurity.js';
 import { readSettings } from '../settings.js';
 import { isArticleUrl, cleanArticleUrl, pickSourceLink, siteOfHost } from './sourceLinkResolver.js';
 
@@ -844,7 +847,11 @@ function detectValueFromText(text = '', defaultRate = 1.0, defaultCurrency = 'OM
   const rawNum = parseFloat((m[2] && /[\d.]/.test(m[2]) ? m[2] : m[1]).replace(/,/g, ''));
   if (!Number.isFinite(rawNum) || rawNum <= 0) return { valueOmr: null, note: null };
   const mult = (m[3] || m[2] || '').toLowerCase();
-  const scaled = mult.startsWith('b') ? rawNum * 1000 : rawNum;
+  const hasBillion = mult.startsWith('b');
+  const hasMillion = mult.startsWith('m');
+  const scaled = hasBillion
+    ? rawNum * 1000
+    : (hasMillion ? rawNum : (rawNum >= 1000 ? rawNum / 1_000_000 : rawNum));
   const cur = (m[1] && !/[\d.]/.test(m[1]) ? m[1] : (m[3] && !/million|mn|bn|billion/i.test(m[3]) ? m[3] : defaultCurrency)).toLowerCase();
   const rates = {
     omr: 1.0, ro: 1.0, usd: 0.385, '$': 0.385, aed: 0.105, sar: 0.103, qar: 0.106, kwd: 1.25, bhd: 1.02, egp: 0.008, jod: 0.543,
@@ -1003,9 +1010,17 @@ async function callScannerLLM(systemPrompt, userPrompt) {
   );
   const hasOpenRouter = Boolean(store.openrouterApiKey || saved.openrouterApiKey);
   const hasNvidia = Boolean(store.nvidiaApiKey || saved.nvidiaApiKey);
+  const claudeCfg = claudeSettings();
+  const claudeKey = String(claudeCfg?.apiKey || store.anthropicApiKey || saved.anthropicApiKey || process.env.ANTHROPIC_API_KEY || '').trim();
+  const claudeModel = claudeCfg?.model || store.anthropicModel || saved.anthropicModel || DEFAULT_CLAUDE_MODEL;
+  const hasClaude = Boolean(claudeKey);
 
   const execCall = async () => {
     const provider = (store.aiProvider || saved.engine || 'google').toLowerCase();
+    if ((provider === 'anthropic' || provider === 'claude') && hasClaude) {
+      const out = await callClaude({ apiKey: claudeKey, model: claudeModel, system: systemPrompt, user: userPrompt, json: true });
+      return out?.text || '';
+    }
     if (provider === 'openrouter' && hasOpenRouter) {
       return await callOpenRouter(systemPrompt, userPrompt);
     }
@@ -1015,10 +1030,16 @@ async function callScannerLLM(systemPrompt, userPrompt) {
     if (hasGoogle) {
       return await callGoogle(systemPrompt, userPrompt, false, null, 'market_scanner');
     }
+    if (hasClaude) {
+      const out = await callClaude({ apiKey: claudeKey, model: claudeModel, system: systemPrompt, user: userPrompt, json: true });
+      return out?.text || '';
+    }
+    if (hasOpenRouter) return await callOpenRouter(systemPrompt, userPrompt);
+    if (hasNvidia) return await callNvidia(systemPrompt, userPrompt);
     return '';
   };
 
-  if (!hasGoogle && !hasOpenRouter && !hasNvidia) return null;
+  if (!hasGoogle && !hasOpenRouter && !hasNvidia && !hasClaude) return null;
 
   try {
     let raw = '';
@@ -1288,9 +1309,26 @@ async function maybeRunOpportunisticObserver() {
 
 // ── Core Database Reads ─────────────────────────────────────────────────────
 
+const SCANNER_READ_CACHE = {
+  TTL_MS: 60_000,
+  projectsByNewsFlag: new Map(),
+  contactCounts: null,
+};
+
+export function invalidateScannerReadCache() {
+  SCANNER_READ_CACHE.projectsByNewsFlag.clear();
+  SCANNER_READ_CACHE.contactCounts = null;
+}
+
+const STATS_PROJECT_COLS = 'id,country,scopes,top_scope,stage,score,last_seen,enrichment';
+
 async function fetchContactCountsMap(projectIds = []) {
   const counts = new Map();
   if (!Array.isArray(projectIds) || projectIds.length === 0) return counts;
+  const cached = SCANNER_READ_CACHE.contactCounts;
+  if (cached && (Date.now() - cached.fetchedAt) < SCANNER_READ_CACHE.TTL_MS) {
+    return cached.map;
+  }
   const db = getDbClient();
   if (db) {
     try {
@@ -1302,6 +1340,7 @@ async function fetchContactCountsMap(projectIds = []) {
         for (const r of data) {
           counts.set(r.project_id, (counts.get(r.project_id) || 0) + 1);
         }
+        SCANNER_READ_CACHE.contactCounts = { map: counts, fetchedAt: Date.now() };
         return counts;
       }
     } catch { /* fallback below */ }
@@ -1314,6 +1353,11 @@ async function fetchContactCountsMap(projectIds = []) {
 }
 
 async function fetchRawProjects({ includeNews = false } = {}) {
+  const cacheKey = includeNews ? 'withNews' : 'noNews';
+  const cached = SCANNER_READ_CACHE.projectsByNewsFlag.get(cacheKey);
+  if (cached && (Date.now() - cached.fetchedAt) < SCANNER_READ_CACHE.TTL_MS) {
+    return cached.rows;
+  }
   const db = getDbClient();
   if (db) {
     try {
@@ -1325,6 +1369,7 @@ async function fetchRawProjects({ includeNews = false } = {}) {
         .order('score', { ascending: false })
         .limit(500);
       if (!error && Array.isArray(data) && data.length > 0) {
+        SCANNER_READ_CACHE.projectsByNewsFlag.set(cacheKey, { rows: data, fetchedAt: Date.now() });
         return data;
       }
     } catch (err) {
@@ -1336,8 +1381,27 @@ async function fetchRawProjects({ includeNews = false } = {}) {
 }
 
 export async function getStats({ country = 'ALL' } = {}) {
-  maybeRunOpportunisticObserver().catch(() => {});
-  const raw = await fetchRawProjects({ includeNews: false });
+  const cachedFull = SCANNER_READ_CACHE.projectsByNewsFlag.get('noNews');
+  let raw = (cachedFull && (Date.now() - cachedFull.fetchedAt) < SCANNER_READ_CACHE.TTL_MS)
+    ? cachedFull.rows
+    : null;
+  if (!raw) {
+    const db = getDbClient();
+    if (db) {
+      try {
+        const { data, error } = await db
+          .from('scanner_projects')
+          .select(STATS_PROJECT_COLS)
+          .eq('is_news', false)
+          .order('score', { ascending: false })
+          .limit(500);
+        if (!error && Array.isArray(data) && data.length > 0) {
+          raw = data;
+        }
+      } catch { /* fallback below */ }
+    }
+    if (!raw) raw = await fetchRawProjects({ includeNews: false });
+  }
   const targetMeta = country && country.toUpperCase() !== 'ALL' ? resolveCountryMeta(country) : null;
   const filtered = targetMeta
     ? raw.filter((p) => resolveCountryMeta(p.country).code === targetMeta.code)
@@ -1566,6 +1630,7 @@ export async function patchProject(id, patch = {}) {
     }
   }
 
+  invalidateScannerReadCache();
   return await getProjectDetail(numId);
 }
 
@@ -1612,6 +1677,7 @@ export async function addProjectContact(projectId, contact = {}) {
     });
   }
 
+  invalidateScannerReadCache();
   return await getProjectDetail(numId);
 }
 
@@ -2384,6 +2450,7 @@ export async function runLiveScan({ mode = 'standard', country = 'ALL' } = {}) {
     }).eq('id', runId);
   }
 
+  invalidateScannerReadCache();
   return {
     ok: true,
     run_id: runId,
@@ -2453,6 +2520,7 @@ export async function runObserverCycle({ limit = 12 } = {}) {
     }).eq('id', p.id);
   }));
 
+  invalidateScannerReadCache();
   return { ok: true, checked, changes };
 }
 
@@ -2530,6 +2598,7 @@ export async function enrichLead(id) {
     });
   }
 
+  invalidateScannerReadCache();
   return await getProjectDetail(detail.id);
 }
 
@@ -2570,6 +2639,10 @@ export async function buildTop10Digest({ country = 'ALL', autoEnrich = false, no
   let dispatched = false;
   if (notify && cfg?.webhook_url && /^https?:\/\//i.test(cfg.webhook_url)) {
     try {
+      const parsedWebhook = new URL(cfg.webhook_url);
+      if (parsedWebhook.hostname !== 'localhost' && parsedWebhook.hostname !== '127.0.0.1') {
+        await assertSafeExternalUrl(cfg.webhook_url);
+      }
       const res = await fetch(cfg.webhook_url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2630,7 +2703,9 @@ export function toPublicDigestRow(d = {}) {
   const recipient = String(d.recipient || '');
   return {
     ...d,
-    recipient: recipient.includes('@') ? 'Email' : recipient,
+    recipient: recipient.includes('@')
+      ? 'Email'
+      : (/^https?:\/\//i.test(recipient) ? 'Webhook' : recipient),
     digest_md: d.summary_text || '',
   };
 }

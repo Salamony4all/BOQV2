@@ -32,7 +32,7 @@ const PAID = [
     /^\/llm-proxy\//,
     /^\/models\/enrich$/,
     /^\/brands\/enrich$/,
-    /^\/scanner\/(scan|enrich|projects\/[^/]+\/(starter-boq|enrich)|enrich\/)/,
+    /^\/scanner\/(scan|enrich|digest\/run|projects\/[^/]+\/(starter-boq|enrich)|enrich\/)/,
 ];
 
 /** AI calls a user may make on the app's keys in one day (UTC). */

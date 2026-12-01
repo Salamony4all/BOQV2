@@ -101,6 +101,7 @@ export default function MarketScannerModal({
   initialCountry = 'ALL',
   initialScope = '',
   onEstimateLead,
+  onCreateStarterBoq,
 }) {
   const apiBase = getApiBase();
   const { theme } = useTheme();
@@ -115,6 +116,12 @@ export default function MarketScannerModal({
   const [stageFilter, setStageFilter] = useState('');
   const [sortBy, setSortBy] = useState('heat');
   const [searchQ, setSearchQ] = useState('');
+  const [debouncedSearchQ, setDebouncedSearchQ] = useState('');
+
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearchQ(searchQ), 300);
+    return () => clearTimeout(id);
+  }, [searchQ]);
 
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -180,6 +187,7 @@ export default function MarketScannerModal({
     setScope('');
     setStageFilter('');
     setSearchQ('');
+    setDebouncedSearchQ('');
     setNearMe(null);
   };
 
@@ -188,7 +196,7 @@ export default function MarketScannerModal({
     [projects, selectedLeadId, inspectorDetail],
   );
 
-  const fetchProjects = useCallback(async () => {
+  const fetchProjects = useCallback(async (signal) => {
     if (!isOpen) return;
     setLoading(true);
     setLoadError('');
@@ -201,7 +209,7 @@ export default function MarketScannerModal({
           country,
           scope,
         });
-        const res = await fetch(`${apiBase}/api/scanner/projects/nearby?${params.toString()}`);
+        const res = await fetch(`${apiBase}/api/scanner/projects/nearby?${params.toString()}`, { signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (!Array.isArray(data?.projects)) throw new Error('Invalid scanner response');
@@ -212,16 +220,17 @@ export default function MarketScannerModal({
           scope,
           stage: stageFilter,
           sort: sortBy,
-          q: searchQ,
+          q: debouncedSearchQ,
           limit: '200',
         });
-        const res = await fetch(`${apiBase}/api/scanner/projects?${params.toString()}`);
+        const res = await fetch(`${apiBase}/api/scanner/projects?${params.toString()}`, { signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (!Array.isArray(data?.projects)) throw new Error('Invalid scanner response');
         setProjects(data.projects);
       }
     } catch (apiErr) {
+      if (apiErr?.name === 'AbortError') return;
       if (hasDirectSupabaseScanner()) {
         try {
           const directProjects = nearMe
@@ -237,7 +246,7 @@ export default function MarketScannerModal({
               scope,
               stage: stageFilter,
               sort: sortBy,
-              q: searchQ,
+              q: debouncedSearchQ,
               limit: 200,
             });
           setProjects(directProjects);
@@ -256,10 +265,12 @@ export default function MarketScannerModal({
     } finally {
       setLoading(false);
     }
-  }, [isOpen, apiBase, nearMe, country, scope, stageFilter, sortBy, searchQ]);
+  }, [isOpen, apiBase, nearMe, country, scope, stageFilter, sortBy, debouncedSearchQ]);
 
   useEffect(() => {
-    fetchProjects();
+    const controller = new AbortController();
+    fetchProjects(controller.signal);
+    return () => controller.abort();
   }, [fetchProjects]);
 
   const loadLeadDetail = useCallback(async (leadId) => {
@@ -657,6 +668,24 @@ export default function MarketScannerModal({
       }
     } catch (err) {
       setToast(`Action failed: ${err.message}`);
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleStarterBoq = async (lead) => {
+    if (!lead?.id || busyAction) return;
+    setBusyAction('starter');
+    try {
+      const res = await fetch(`${apiBase}/api/scanner/projects/${lead.id}/starter-boq`, { method: 'POST' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+      const tables = Array.isArray(data.tables) ? data.tables : (data.table ? [data.table] : []);
+      if (!tables.length) throw new Error('Starter BOQ returned no rows');
+      onCreateStarterBoq?.({ ...data, tables });
+      setToast(`Created Starter BOQ (${data.items?.length || tables[0]?.rows?.length || 0} items)`);
+    } catch (err) {
+      setToast(`Starter BOQ failed: ${err.message}`);
     } finally {
       setBusyAction('');
     }
@@ -1256,7 +1285,17 @@ export default function MarketScannerModal({
                       )}
                     </div>
 
-                    <div className={styles.inspectorFoot}>
+                    <div className={styles.inspectorFoot} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                      {onCreateStarterBoq && (
+                        <button
+                          type="button"
+                          className={styles.estimateBigBtn}
+                          disabled={busyAction === 'starter'}
+                          onClick={() => handleStarterBoq(inspectorDetail)}
+                        >
+                          {busyAction === 'starter' ? 'Generating Starter BOQ...' : '⚡ 1-Click Starter BOQ →'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={styles.estimateBigBtn}

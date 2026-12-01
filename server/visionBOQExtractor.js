@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { callGoogleMultimodalFallback } from './utils/llmPDFTable.js';
 import { uploadToSupabase, supabase } from './utils/supabaseStorage.js';
+import { resolveSafeSessionPrefix } from './utils/sessionStorage.js';
 import chromium from 'playwright';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -217,8 +218,8 @@ async function cropAndUpload(buffer, bbox, onBlobCreated = null) {
     const croppedBuffer = await page.screenshot({ clip });
     await browser.close();
 
-    // Upload to Storage
-    const filename = `vision-crops/vision_crop_${Date.now()}_${Math.floor(Math.random()*1000)}.png`;
+    // Upload to Storage under per-session prefix
+    const filename = `${resolveSafeSessionPrefix('')}/vision-crops/vision_crop_${Date.now()}_${Math.floor(Math.random()*1000)}.png`;
     let url;
     
     if (supabase) {

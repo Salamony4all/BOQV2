@@ -28,7 +28,27 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 // Listen for messages from content scripts
 let reactTabId = null;
 
+function isAllowedBridgeSender(sender) {
+  const url = String(sender?.url || sender?.tab?.url || '').trim();
+  if (!url) return false;
+  try {
+    const u = new URL(url);
+    return (
+      u.hostname === 'localhost' ||
+      u.hostname === '127.0.0.1' ||
+      /^boqv?-?2\.vercel\.app$/i.test(u.hostname) ||
+      /(^|\.)tenderboard\.gov\.om$/i.test(u.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (!isAllowedBridgeSender(sender)) {
+    sendResponse({ success: false, error: 'Origin not permitted for Auto Browser Extension.' });
+    return false;
+  }
   const { action, args } = request;
   
   // Dynamically identify the React App tab (any sender tab that isn't the target portal or sandbox)

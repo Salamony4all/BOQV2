@@ -2,7 +2,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { deleteFromSupabase, supabase, supabaseAdmin } from './utils/supabaseStorage.js';
-import { wipeSessionStorage as wipeStorage } from './utils/sessionStorage.js';
+import { wipeSessionStorage as wipeStorage, wipeSingleSessionStorage } from './utils/sessionStorage.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -18,7 +18,7 @@ const admin = () => supabaseAdmin || supabase;
 // database stays (its tables, `product-images` and `fabrication-assets`).
 // Start-up and the periodic sweep only take session files over a day old: a serverless cold
 // start can happen while a BOQ is open, and must not pull its images away.
-const STALE_MS = 24 * 60 * 60 * 1000;
+const STALE_MS = 2 * 60 * 60 * 1000;
 
 /**
  * Service to manage file and cloud blob cleanup on session end
@@ -186,6 +186,16 @@ class CleanupService {
             this.timers.delete(sessionId);
         }
         console.log(`[Cleanup] Session ${sessionId} cleaned successfully.`);
+    }
+
+    async wipeSingleSession(sessionId, options = {}) {
+        const client = admin();
+        if (!client) return { removed: 0, left: 0, timedOut: false, errors: [], jobsRemoved: 0 };
+        const result = await wipeSingleSessionStorage(client, sessionId, options);
+        const left = result.left ? `, ${result.left} left` : '';
+        console.log(`[Cleanup] 🗑️ Session "${sessionId}" storage: ${result.removed} files removed${left}.`);
+        for (const err of (result.errors || []).slice(0, 5)) console.warn('[Cleanup]', err);
+        return result;
     }
 
     /**

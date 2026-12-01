@@ -79,7 +79,7 @@ await check('route classes', () => {
     assert.equal(needsSignIn('GET', '/brands'), false);
     assert.equal(needsSignIn('options', '/upload'), false);
     assert.equal(needsSignIn('post', '/upload'), true);
-    for (const p of ['/analyze-plan', '/auto-match-multi-swarm', '/ai/semantic-match', '/ve-prescan-brands', '/multi-budget/match-batch', '/llm-proxy/chat/completions', '/scanner/scan', '/scanner/projects/12/starter-boq', '/scanner/enrich/4']) assert.equal(isPaid(p), true, p);
+    for (const p of ['/analyze-plan', '/auto-match-multi-swarm', '/ai/semantic-match', '/ve-prescan-brands', '/multi-budget/match-batch', '/llm-proxy/chat/completions', '/scanner/scan', '/scanner/digest/run', '/scanner/projects/12/starter-boq', '/scanner/enrich/4']) assert.equal(isPaid(p), true, p);
     for (const p of ['/upload', '/brands', '/scanner/projects/12', '/scanner/digest/config', '/ai/save-settings']) assert.equal(isPaid(p), false, p);
     assert.equal(usesOwnKey({ 'x-google-api-key': '[]' }), false);
     assert.equal(usesOwnKey({ 'x-openrouter-key': 'sk-or-v1-0123456789abcdef' }), true);

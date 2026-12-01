@@ -1,9 +1,10 @@
 /**
  * Session storage: everything BOQ Flow keeps in Supabase Storage while a BOQ is open —
  * extracted product images, Lens share copies, crops, temporary and manual uploads,
- * uploaded plans. None of it outlives the session: it is wiped on refresh, reload, close
- * and reset. Only the brand database stays: its tables, and its images in
- * `product-images` and `fabrication-assets`.
+ * uploaded plans. None of it outlives the session: it is wiped immediately on session end
+ * (zero files kept after session) while isolating concurrent active sessions by session prefix.
+ * Only the brand database stays: its tables, and its images in `product-images` and
+ * `fabrication-assets`.
  *
  * Pure: takes a Supabase client (or anything with the same `storage.from(bucket)`
  * `list` / `remove` calls), so it can be tested without a network.
@@ -22,6 +23,22 @@ const PAGE = 1000;
 const FOLDERS_AT_ONCE = 8;
 const BATCHES_AT_ONCE = 4;
 const MAX_DEPTH = 8;
+
+/** Sanitize a session ID for safe Supabase storage prefixes (returns '' if invalid). */
+export function normalizeSessionId(raw) {
+    const clean = String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+    if (!clean || clean === 'default' || clean === 'undefined' || clean === 'null' || clean.length < 4) return '';
+    return clean;
+}
+
+/** Resolve canonical per-session storage prefix (`sessions/<sessionId>`). */
+export function resolveSafeSessionPrefix(reqOrSid) {
+    const raw = typeof reqOrSid === 'string'
+        ? reqOrSid
+        : (reqOrSid?.headers?.['x-session-id'] || reqOrSid?.body?.sessionId || reqOrSid?.query?.sessionId || '');
+    const clean = normalizeSessionId(raw);
+    return clean ? `sessions/${clean}` : 'sessions/ephemeral';
+}
 
 /** Every entry in one folder. Storage may return fewer than asked for, so page until empty. */
 async function listFolder(store, prefix) {
@@ -50,8 +67,12 @@ async function collectFiles(store, prefix, before, deadline, found, errors, dept
         if (!item?.name) continue;
         const path = prefix ? `${prefix}/${item.name}` : item.name;
         if (item.id) {
-            const created = Date.parse(item.created_at || item.updated_at || '');
-            if (!(created >= before)) found.push(path);
+            if (before === Infinity) {
+                found.push(path);
+            } else {
+                const created = Date.parse(item.created_at || item.updated_at || '');
+                if (!(created >= before)) found.push(path);
+            }
         } else if (depth < MAX_DEPTH) {
             folders.push(path);
         }
@@ -84,14 +105,73 @@ async function removeFiles(store, paths, deadline, errors) {
 }
 
 /**
- * Deletes the session files in every session bucket.
- *
- * @param client  Supabase client with storage rights (service role: the other buckets refuse anon deletes)
- * @param options.now          the moment of the wipe; files uploaded after it (less CLOCK_SLACK_MS) stay
- * @param options.olderThanMs  keep files younger than this (start-up sweeps, so a cold start never
- *                             pulls images from under an open BOQ)
- * @param options.budgetMs     stop after this long; what is left goes at the next wipe
- * @returns {{ removed: number, left: number, timedOut: boolean, errors: string[] }}
+ * Deletes ALL files belonging strictly to one `sessionId` immediately (`before = Infinity`,
+ * zero files retained after session end), without touching concurrent active users' sessions
+ * or brand buckets. Also purges matching `public.plan_jobs` rows if a DB client is available.
+ */
+export async function wipeSingleSessionStorage(client, sessionId, { budgetMs = 20000, buckets = SESSION_BUCKETS } = {}) {
+    const result = { removed: 0, left: 0, timedOut: false, errors: [], jobsRemoved: 0 };
+    const cleanSid = normalizeSessionId(sessionId);
+    if (!cleanSid) {
+        result.errors.push('invalid sessionId');
+        return result;
+    }
+    if (!client?.storage?.from) return result;
+
+    const prefixes = [
+        `sessions/${cleanSid}`,
+        `extracted-images/${cleanSid}`,
+        `mupdf-crops/${cleanSid}`,
+        `temp-uploads/${cleanSid}`,
+    ];
+    const deadline = Date.now() + budgetMs;
+
+    for (const bucket of buckets) {
+        if (BRAND_BUCKETS.includes(bucket)) continue;
+        if (Date.now() > deadline) { result.timedOut = true; break; }
+        const store = client.storage.from(bucket);
+        const found = [];
+        for (const prefix of prefixes) {
+            if (Date.now() > deadline) { result.timedOut = true; break; }
+            try {
+                await collectFiles(store, prefix, Infinity, deadline, found, result.errors);
+            } catch (err) {
+                const msg = err.message || String(err);
+                if (!/not found/i.test(msg)) result.errors.push(`${bucket}/${prefix}: ${msg}`);
+            }
+        }
+        if (found.length > 0) {
+            const uniqueFound = Array.from(new Set(found));
+            const removed = await removeFiles(store, uniqueFound, deadline, result.errors);
+            result.removed += removed;
+            result.left += uniqueFound.length - removed;
+        }
+        if (Date.now() > deadline) result.timedOut = true;
+    }
+
+    // Best-effort purge of transient plan_jobs rows linked to this session prefix
+    if (typeof client.from === 'function') {
+        try {
+            const { data: rows } = await client
+                .from('plan_jobs')
+                .select('id, storage_paths')
+                .limit(200);
+            const victimIds = (Array.isArray(rows) ? rows : [])
+                .filter((r) => JSON.stringify(r?.storage_paths || '').includes(cleanSid))
+                .map((r) => r.id)
+                .filter(Boolean);
+            if (victimIds.length > 0) {
+                const { error } = await client.from('plan_jobs').delete().in('id', victimIds);
+                if (!error) result.jobsRemoved = victimIds.length;
+            }
+        } catch { /* non-fatal */ }
+    }
+
+    return result;
+}
+
+/**
+ * Deletes stale session files across all session buckets (used by orphan/deep sweep & admin /reset).
  */
 export async function wipeSessionStorage(client, { now = Date.now(), olderThanMs = 0, budgetMs = 25000, buckets = SESSION_BUCKETS } = {}) {
     const result = { removed: 0, left: 0, timedOut: false, errors: [] };

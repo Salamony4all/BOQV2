@@ -21,6 +21,7 @@ import { callUniversalMultimodalAI, GOOGLE_MODEL } from './llmUtils.js';
 import { getEmbedding } from '../embeddingService.js';
 import { itemTypeLabel } from './itemTypes.js';
 import { closestNote, itemCacheTag, keepIndoor, lineItemOf, lineListsSetParts, missingNote, setsForLine } from './catalogItemTags.js';
+import { resolveProductGlbUrl } from './glbModelCatalog.js';
 
 const BATCH_RERANK_SYSTEM = `You are an Elite Commercial FF&E & Value Engineering Selector.
 For each BOQ item and budget tier ("budgetary", "mid", "high"), choose the SINGLE best matching candidate index from that tier's provided CANDIDATES array.
@@ -150,6 +151,7 @@ export async function matchMultiBudgetBatch({
               workshopTrade: top.workshop_trade || 'Joinery',
               leadTimeDays: top.lead_time_days || 21,
               pricingBasis: top.pricingBasis || '',
+              modelGlbUrl: top.model_glb_url || resolveProductGlbUrl({ itemType: top.design_build_kind || fabDetect.designBuildKind || 'cabinet' }).modelGlbUrl || undefined,
             },
           };
           results[rowId][tier] = payload;
@@ -184,7 +186,7 @@ export async function matchMultiBudgetBatch({
       }
 
       const queryEmbedding = await ensureQueryVec();
-      const candidates = await searchProductsHybrid({
+      let candidates = await searchProductsHybrid({
         queryText: rawDesc,
         queryEmbedding,
         tier,
@@ -196,6 +198,20 @@ export async function matchMultiBudgetBatch({
         itemType: lineItem.itemType,
         withSets: lineListsSetParts(rawDesc),
       });
+      if (candidates.length === 0 && lineItem.itemType && !allowedBrands && !allowTierFallback) {
+        candidates = await searchProductsHybrid({
+          queryText: rawDesc,
+          queryEmbedding,
+          tier,
+          archetype,
+          brandNames: null,
+          allowTierFallback: true,
+          topK: 6,
+          apiKey,
+          itemType: lineItem.itemType,
+          withSets: lineListsSetParts(rawDesc),
+        });
+      }
       if (candidates.length > 0) {
         // the drawn shape and seat count first (a round table for a round line, a 3-seater for 3 seats)
         const fit = (c) => (lineItem.shape && c.item_shape === lineItem.shape ? 0.15 : 0)
@@ -303,7 +319,12 @@ export async function matchMultiBudgetBatch({
               itemType: c.item_type || null,
               itemShape: c.item_shape || null,
               itemSeats: c.item_seats != null ? Number(c.item_seats) : null,
-              logic: c.itemFit === 'near' ? `${closestNote(entry.lineItem.itemType, tier)}. ${pickLogic}` : pickLogic,
+              modelGlbUrl: c.model_glb_url || c.modelGlbUrl || resolveProductGlbUrl(c).modelGlbUrl || undefined,
+              logic: [
+                c.tierFallback ? `Nearest available price tier (${c.brand_tier || tier}) for ${itemTypeLabel(entry.lineItem.itemType || c.item_type)}` : '',
+                c.itemFit === 'near' ? closestNote(entry.lineItem.itemType, tier) : '',
+                pickLogic,
+              ].filter(Boolean).join('. '),
             },
           };
           results[entry.rowId][tier] = payload;

@@ -625,6 +625,19 @@ async function runEnrichOne(projectId: number, aiConfig?: { provider?: string; a
 
 Deno.serve(async (req) => {
   try {
+    const authHeader = req.headers.get('authorization') || '';
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    const cronSecret = Deno.env.get('SCANNER_CRON_SECRET') ?? '';
+    const authorized = Boolean(
+      token && ((SUPABASE_SERVICE_ROLE_KEY && token === SUPABASE_SERVICE_ROLE_KEY) || (cronSecret && token === cronSecret)),
+    );
+    if (!authorized) {
+      return new Response(JSON.stringify({ ok: false, error: 'Unauthorized: service role or cron secret required' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
     const body = await req.json().catch(() => ({}));
     const action = String(body?.action || 'scan').toLowerCase();
 

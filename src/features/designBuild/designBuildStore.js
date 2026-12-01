@@ -427,6 +427,8 @@ export function productsFromTables(tables) {
                 imageUrl: /^https?:\/\//i.test(imageRef) ? imageRef : '',
                 imageRef,
                 productUrl: /^https?:\/\//i.test(productUrl) ? productUrl : '',
+                ...(row.modelGlbUrl && /^https?:\/\//i.test(String(row.modelGlbUrl)) ? { modelGlbUrl: String(row.modelGlbUrl) } : {}),
+                ...(row.modelGlbDimensionsM ? { modelGlbDimensionsM: row.modelGlbDimensionsM } : {}),
                 productText: offerText,
                 sn: col.sn >= 0 ? String(cellValue(row, col.sn) ?? '') : '',
                 rate,

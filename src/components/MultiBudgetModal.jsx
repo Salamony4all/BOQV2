@@ -743,6 +743,8 @@ export default function MultiBudgetModal({ isOpen, onClose, originalTables, onAp
             basePrice,
             amount: (basePrice * (parseFloat(row.qty) || 0)).toFixed(2),
             priceSource: match.priceSource || result.priceSource || '',
+            ...(match.modelGlbUrl ? { modelGlbUrl: match.modelGlbUrl } : {}),
+            ...(match.modelGlbDimensionsM ? { modelGlbDimensionsM: match.modelGlbDimensionsM } : {}),
             ...(result.fulfillmentType === 'custom_fabrication' || match.fabricationId ? {
                 fulfillmentType: 'custom_fabrication',
                 fabricationId: match.fabricationId || '',
@@ -2044,6 +2046,8 @@ export default function MultiBudgetModal({ isOpen, onClose, originalTables, onAp
                 selectedBrand: row.selectedBrand || '',
                 selectedMainCat: row.selectedMainCat || '',
                 selectedSubCat: row.selectedSubCat || '',
+                ...(row.modelGlbUrl ? { modelGlbUrl: row.modelGlbUrl } : {}),
+                ...(row.modelGlbDimensionsM ? { modelGlbDimensionsM: row.modelGlbDimensionsM } : {}),
                 sectionLabel: row.sectionLabel || '',
                 sectionCategory: row.sectionCategory || '',
                 sectionSubheader: row.sectionSubheader || '',

@@ -554,6 +554,7 @@ export async function enrichProductFromLiveWeb({
     model = '',
     description = '',
     directUrl = '',
+    candidateUrls = [],
     localBrand = null,
     categoryHint = '',
     providerModel = null,
@@ -580,12 +581,25 @@ export async function enrichProductFromLiveWeb({
     let enriched = null;
     let directFetchOk = false;
 
-    // 1. Direct deep product URL passed in specification
-    if (directProductUrl) {
-        const directFacts = await fetchProductFacts(directProductUrl, { timeoutMs: FACT_TIMEOUT_MS });
+    // 1. Direct deep product URL or Claude/Lens search source URLs passed in specification
+    const urlsToTry = Array.from(new Set([
+        directProductUrl,
+        ...(Array.isArray(candidateUrls) ? candidateUrls : [])
+    ].filter(u => u && isDeepProductUrl(u) && !isMarketplaceUrl(u) && !isLikelyNonProductPath(u)))).slice(0, 4);
+
+    for (const urlCand of urlsToTry) {
+        const directFacts = await fetchProductFacts(urlCand, { timeoutMs: FACT_TIMEOUT_MS });
         if (directFacts.ok && directFacts.product) {
             directFetchOk = true;
-            enriched = directFacts.product;
+            enriched = {
+                ...(enriched || {}),
+                ...directFacts.product,
+                imageUrl: directFacts.product.imageUrl || enriched?.imageUrl || '',
+                modelGlbUrl: directFacts.product.modelGlbUrl || enriched?.modelGlbUrl || '',
+                description: (directFacts.product.description && directFacts.product.description.length >= 30) ? directFacts.product.description : (enriched?.description || directFacts.product.description || ''),
+                officialProductUrl: directFacts.product.officialProductUrl || urlCand,
+            };
+            if (enriched.imageUrl && !/logo|favicon|\.svg(\?|$)/i.test(enriched.imageUrl)) break;
         }
     }
 
@@ -666,6 +680,7 @@ export async function enrichProductFromLiveWeb({
         model: enriched?.model || model,
         description: enriched?.description || '',
         imageUrl: finalImage || '',
+        modelGlbUrl: enriched?.modelGlbUrl || '',
         price: parseFloat(enriched?.price) || 0,
         currency: enriched?.currency || 'USD',
         websiteUrl: finalUrl,

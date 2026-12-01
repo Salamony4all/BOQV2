@@ -100,8 +100,61 @@ function isBadProductImage(url) {
   return /logo|favicon|icon|avatar|pixel|spinner|placeholder|badge|\.svg(\?|$)/i.test(low);
 }
 
+function pickBestFromSrcset(srcset = '') {
+  if (!srcset || typeof srcset !== 'string') return '';
+  let bestUrl = '';
+  let bestWidth = -1;
+  for (const part of srcset.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const pieces = trimmed.split(/\s+/);
+    const url = pieces[0] || '';
+    const desc = pieces[1] || '';
+    const w = /(\d+)w/i.test(desc) ? parseInt(RegExp.$1, 10) : (/(\d+(?:\.\d+)?)x/i.test(desc) ? Math.round(parseFloat(RegExp.$1) * 800) : 0);
+    if (url && w >= bestWidth) {
+      bestWidth = w;
+      bestUrl = url;
+    }
+  }
+  return bestUrl;
+}
+
+function extractBrandGlbUrl($, pageUrl, blocks = []) {
+  const candidates = [];
+  const mvSrc = $('model-viewer').first().attr('src') || $('model-viewer').first().attr('data-src') || '';
+  if (mvSrc) candidates.push(mvSrc);
+  $('a[href*=".glb" i], source[src*=".glb" i], [data-model-url*=".glb" i]').each((_, el) => {
+    const raw = $(el).attr('href') || $(el).attr('src') || $(el).attr('data-model-url') || '';
+    if (raw) candidates.push(raw);
+  });
+  const walk = (n) => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(walk); return; }
+    const types = Array.isArray(n['@type']) ? n['@type'] : [n['@type']];
+    const fmt = String(n.encodingFormat || '').toLowerCase();
+    if (types.some(t => /3dmodel/i.test(String(t))) || fmt.includes('gltf')) {
+      if (typeof n.contentUrl === 'string') candidates.push(n.contentUrl);
+      if (typeof n.url === 'string') candidates.push(n.url);
+    }
+    Object.values(n).forEach(v => { if (v && typeof v === 'object') walk(v); });
+  };
+  try { walk(blocks); } catch {}
+  const nextRaw = $('script#__NEXT_DATA__').html() || '';
+  if (nextRaw && nextRaw.includes('.glb')) {
+    const m = nextRaw.match(/https?:\/\/[^"'\s\\]+\.glb(?:\?[^"'\s\\]*)?/i);
+    if (m) candidates.push(m[0]);
+  }
+  for (const c of candidates) {
+    const resolved = resolveImgUrl(c, pageUrl);
+    if (resolved && /\.glb(?:\?|$)/i.test(resolved)) return resolved;
+  }
+  return '';
+}
+
 function extractBestImage($, pageUrl, jsonLdImg = '') {
   const ogImg = resolveImgUrl(
+    $('meta[property="og:image:secure_url"]').attr('content') ||
+    $('meta[property="og:image:url"]').attr('content') ||
     $('meta[property="og:image"]').attr('content') ||
     $('meta[name="og:image"]').attr('content') ||
     $('meta[name="twitter:image"]').attr('content') ||
@@ -123,15 +176,25 @@ function extractBestImage($, pageUrl, jsonLdImg = '') {
     '.product-cover img, .js-qv-product-cover, img.wp-post-image, .woocommerce-product-gallery__image img, ' +
     '.product-images img, .product-gallery img, img.pds-slider__image--selected, img[class*="gallery"]--selected, ' +
     '.field--name-field-image img, .field--type-image img, .swiper-slide img, .carousel-item img, .slick-slide img, ' +
-    '[itemprop="image"], main img, article img, img[src*="/sites/default/files/"], img[src*="/wp-content/uploads/"]'
+    'picture source[srcset], [itemprop="image"], main img, article img, img[src*="/sites/default/files/"], img[src*="/wp-content/uploads/"]'
   );
   for (let i = 0; i < galleryImgs.length; i++) {
     const el = galleryImgs[i];
     const w = parseInt($(el).attr('width') || '0', 10);
     if (w > 0 && w < 180) continue;
-    const raw = $(el).attr('data-large_image') || $(el).attr('data-src') || $(el).attr('data-lazy-src') || $(el).attr('src');
+    const srcsetPick = pickBestFromSrcset($(el).attr('data-srcset') || $(el).attr('srcset') || '');
+    const raw = $(el).attr('data-zoom-image') || $(el).attr('data-large_image') || srcsetPick || $(el).attr('data-src') || $(el).attr('data-lazy-src') || $(el).attr('src');
     const resolved = resolveImgUrl(raw, pageUrl);
     if (resolved && !isBadProductImage(resolved)) return resolved;
+  }
+
+  const nextRaw = $('script#__NEXT_DATA__').html() || '';
+  if (nextRaw) {
+    const matches = nextRaw.match(/https?:\/\/[^"'\s\\]+\.(?:jpe?g|png|webp)(?:\?[^"'\s\\]*)?/gi) || [];
+    for (const m of matches) {
+      const resolved = resolveImgUrl(m, pageUrl);
+      if (resolved && !isBadProductImage(resolved)) return resolved;
+    }
   }
   return ogImg || ldResolved || '';
 }
@@ -240,6 +303,7 @@ export async function fetchProductFacts(pageUrl, opts = {}) {
     const trail = breadcrumbTrail(blocks);
     const description = extractDescription($, node);
     const offer = extractOffer($, node);
+    const modelGlbUrl = extractBrandGlbUrl($, pageUrl, blocks);
 
     if (!node) {
       // Fallback: many maker pages (Sitecore et al.) ship zero JSON-LD.
@@ -276,6 +340,7 @@ export async function fetchProductFacts(pageUrl, opts = {}) {
           brand: '',
           description,
           imageUrl: fbImg,
+          ...(modelGlbUrl ? { modelGlbUrl } : {}),
           price: offer.price,
           currency: offer.currency || 'USD',
           category: fbCat,
@@ -303,6 +368,7 @@ export async function fetchProductFacts(pageUrl, opts = {}) {
         brand,
         description,
         imageUrl,
+        ...(modelGlbUrl ? { modelGlbUrl } : {}),
         price: offer.price,
         currency: offer.currency || 'USD',
         category,

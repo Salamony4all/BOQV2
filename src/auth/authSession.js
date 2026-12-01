@@ -143,16 +143,22 @@ export function installAuthFetch() {
     installed = true;
     authClient().catch(() => { /* sign-in unavailable: requests go out without a token */ });
 
+    const sessionHeaders = (headers) => {
+        try {
+            const sid = typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('boq_session_id') || '') : '';
+            if (sid && !headers.has('x-session-id')) headers.set('x-session-id', sid);
+        } catch { /* ignore */ }
+    };
+
     const nativeFetch = window.fetch.bind(window);
     window.fetch = async (input, init) => {
         const url = typeof input === 'string' || input instanceof URL ? String(input) : input?.url;
-        if (!token || !isOwnApi(url)) {
-            const res = await nativeFetch(input, init);
-            if (isOwnApi(url)) announce(res.status, () => res.clone().json());
-            return res;
+        if (!isOwnApi(url)) {
+            return nativeFetch(input, init);
         }
         const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
-        if (!headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
+        if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
+        sessionHeaders(headers);
         const res = input instanceof Request && !init
             ? await nativeFetch(new Request(input, { headers }))
             : await nativeFetch(input, { ...init, headers });
@@ -173,6 +179,10 @@ export function installAuthFetch() {
                 if (token) {
                     try { this.setRequestHeader('Authorization', `Bearer ${token}`); } catch { /* already sent */ }
                 }
+                try {
+                    const sid = typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('boq_session_id') || '') : '';
+                    if (sid) this.setRequestHeader('x-session-id', sid);
+                } catch { /* ignore */ }
                 this.addEventListener('load', () => {
                     announce(this.status, () => (this.responseType === '' || this.responseType === 'text' ? JSON.parse(this.responseText) : this.response));
                 });

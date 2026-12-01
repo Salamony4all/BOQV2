@@ -48,18 +48,22 @@ scannerRouter.get('/stats', async (req, res) => {
 
 scannerRouter.get('/projects', async (req, res) => {
   try {
-    const projects = await listProjects({
-      country: req.query.country || 'ALL',
-      scope: req.query.scope || '',
-      city: req.query.city || '',
-      stage: req.query.stage || '',
-      priority: req.query.priority || '',
-      q: req.query.q || '',
-      includeNews: req.query.includeNews === 'true' || req.query.includeNews === '1',
-      sort: req.query.sort || 'heat',
-      limit: req.query.limit ? Number(req.query.limit) : 200,
-    });
-    res.json({ ok: true, count: projects.length, projects });
+    const includeStats = req.query.includeStats === '1' || req.query.includeStats === 'true';
+    const [projects, stats] = await Promise.all([
+      listProjects({
+        country: req.query.country || 'ALL',
+        scope: req.query.scope || '',
+        city: req.query.city || '',
+        stage: req.query.stage || '',
+        priority: req.query.priority || '',
+        q: req.query.q || '',
+        includeNews: req.query.includeNews === 'true' || req.query.includeNews === '1',
+        sort: req.query.sort || 'heat',
+        limit: req.query.limit ? Number(req.query.limit) : 200,
+      }),
+      includeStats ? getStats({ country: 'ALL' }) : Promise.resolve(null),
+    ]);
+    res.json({ ok: true, count: projects.length, projects, ...(stats ? { stats } : {}) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -391,11 +391,13 @@ function AppContent({ onOpenSettings }) {
       }).catch(err => console.warn('[App] Previous session cleanup failed:', err));
     }
 
-    // 2. Register beforeunload to cleanup current session on close/refresh
+    // 2. Register pagehide + beforeunload with once-guard so session cleanup fires reliably on close/refresh
+    let cleanupFired = false;
     const handleUnload = () => {
+      if (cleanupFired) return;
+      cleanupFired = true;
       const currentSid = sessionStorage.getItem('boq_session_id');
       if (currentSid) {
-        // navigator.sendBeacon is more reliable for cleanup on close
         const url = apiUrl('/api/cleanup/session');
         const data = JSON.stringify({ sessionId: currentSid });
         const blob = new Blob([data], { type: 'application/json' });
@@ -403,6 +405,7 @@ function AppContent({ onOpenSettings }) {
       }
     };
 
+    window.addEventListener('pagehide', handleUnload);
     window.addEventListener('beforeunload', handleUnload);
 
     // Fetch brands once at the top level — feeds allBrands prop consumers
@@ -428,6 +431,7 @@ function AppContent({ onOpenSettings }) {
       });
 
     return () => {
+      window.removeEventListener('pagehide', handleUnload);
       window.removeEventListener('beforeunload', handleUnload);
     };
   }, []);
@@ -942,8 +946,27 @@ function AppContent({ onOpenSettings }) {
   };
 
   const handleStartNewBOQ = () => {
+    const oldSid = sessionStorage.getItem('boq_session_id');
+    if (oldSid) {
+      fetch(apiUrl('/api/cleanup/session'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: oldSid })
+      }).catch(() => {});
+      const freshSid = `sess_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      setSessionId(freshSid);
+      sessionStorage.setItem('boq_session_id', freshSid);
+    }
     setShowLanding(false);
     setMultiBudgetOpen(true);
+  };
+
+  const handleCreateStarterBoqFromScanner = (starterPayload) => {
+    const tables = Array.isArray(starterPayload?.tables) ? starterPayload.tables : [];
+    if (!tables.length) return;
+    setExtractedData({ tables, recategorizeMode: 'item' });
+    setScannerModalState((prev) => ({ ...prev, isOpen: false }));
+    setShowLanding(false);
   };
 
   // A VE / Multi-Budget offer is already priced & costed. Keep the original extracted
@@ -1078,6 +1101,7 @@ function AppContent({ onOpenSettings }) {
         initialCountry={scannerModalState.initialCountry}
         initialScope={scannerModalState.initialScope}
         onEstimateLead={handleEstimateLead}
+        onCreateStarterBoq={handleCreateStarterBoqFromScanner}
       />
     </Suspense>
   ) : null;

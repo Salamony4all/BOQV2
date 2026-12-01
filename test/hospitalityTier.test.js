@@ -1,5 +1,6 @@
 // Hotel FF&E matching (src/utils/hospitalityTier.js): a hotel BOQ keeps to mid-to-high range
-// makers; staff-accommodation schedules keep their own (budget) lane.
+// products (without banning multi-range bedroom houses like Danube Home or Raha), and never
+// misclassifies ordinary residential villas/bedrooms as hotel-only.
 import assert from 'node:assert/strict';
 import { isHospitalitySpec, isHospitalityProject, hospitalityPriority, isBudgetBrand } from '../src/utils/hospitalityTier.js';
 import { VE_CATEGORY_CONFIG, classifyFurnishingCategory } from '../server/utils/veCategoryPriority.js';
@@ -18,15 +19,18 @@ const studio = [
 ];
 
 check('hotel lines read as hotel FF&E', () => {
+    assert.equal(isHospitalitySpec(studio[0]), true);
     assert.equal(isHospitalitySpec(studio[1]), true);
+    assert.equal(isHospitalitySpec(studio[2]), true);
     assert.equal(isHospitalitySpec('Minibar cabinet with fridge niche'), true);
-    assert.equal(isHospitalitySpec('King size bed with upholstered headboard'), true);
+    assert.equal(isHospitalitySpec('Hotel King size bed with upholstered headboard, 184 keys'), true);
 });
 
-check('staff-accommodation and office lines do not', () => {
+check('staff-accommodation, office lines and plain residential bedrooms do not force hotel-only', () => {
     assert.equal(isHospitalitySpec('Steel bunk bed for labour camp, 190x90 cm'), false);
     assert.equal(isHospitalitySpec('Single bed hostel dormitory, MS strip base'), false);
     assert.equal(isHospitalitySpec('Task chair with mesh back and 5-star base'), false);
+    assert.equal(isHospitalityProject(['King bed 180x200', 'Twin bed 120x200', 'Nightstand', 'Wardrobe']), false);
 });
 
 check('a whole hotel BOQ is a hotel project; a staff camp or an office is not', () => {
@@ -35,28 +39,30 @@ check('a whole hotel BOQ is a hotel project; a staff camp or an office is not', 
     assert.equal(isHospitalityProject(['Workstation 1600', 'Task chair', 'Meeting table 8 pax', 'Pedestal']), false);
 });
 
-check('budget makers are kept out (catalogue tier or known budget names)', () => {
+check('institutional camp makers and budgetary items are identified without banning multi-tier Danube Home or Raha', () => {
     assert.equal(isBudgetBrand('HADID'), true);
-    assert.equal(isBudgetBrand('Danube Home'), true);
     assert.equal(isBudgetBrand('Some Maker', { budget_tier: 'budgetary' }), true);
+    assert.equal(isBudgetBrand('Danube Home'), false);
+    assert.equal(isBudgetBrand('Danube Home', { productTier: 'high' }), false);
+    assert.equal(isBudgetBrand('Danube Home', { productTier: 'budgetary' }), true);
     assert.equal(isBudgetBrand('Home Centre', { budget_tier: 'mid' }), false);
     assert.equal(isBudgetBrand('Cloud Nine by Raha'), false);
-    // Raha is mid-range for hotels, whatever tier the catalogue gives it
     assert.equal(isBudgetBrand('Raha', { budget_tier: 'budgetary' }), false);
     assert.equal(isBudgetBrand('Arper', { budgetTier: 'high' }), false);
 });
 
-check('the hotel beds lane starts with mid/high makers and has no budget ones', () => {
+check('the hotel beds lane keeps Raha, Cloud Nine, Home Centre and Danube Home while excluding HADID steel', () => {
     const seq = hospitalityPriority('bedsAndAccommodation', VE_CATEGORY_CONFIG.bedsAndAccommodation.priorityBrands);
-    assert.equal(seq[0], 'Home Centre');
-    assert.equal(seq.includes('Raha'), true);
-    for (const b of ['HADID', 'Danube Home', 'Nurus', 'NARBUTAS', 'Arper']) assert.equal(seq.includes(b), false, b);
+    assert.equal(seq[0], 'Raha');
+    assert.equal(seq.includes('Home Centre'), true);
+    assert.equal(seq.includes('Danube Home'), true);
+    assert.equal(seq.includes('Cloud Nine by Raha'), true);
+    for (const b of ['HADID', 'Nurus', 'NARBUTAS', 'Arper']) assert.equal(seq.includes(b), false, b);
 });
 
-check('other lanes keep their mid/high makers and drop budget ones', () => {
+check('other lanes keep their mid/high makers and drop institutional camp/steel makers', () => {
     const soft = hospitalityPriority('softSeating', VE_CATEGORY_CONFIG.softSeating.priorityBrands);
     assert.equal(soft[0], 'B&T Design');
-    assert.equal(soft.includes('AMARA'), false);
     const steel = hospitalityPriority('steelStorage', VE_CATEGORY_CONFIG.steelStorage.priorityBrands);
     assert.equal(steel.includes('HADID'), false);
     assert.equal(new Set(soft).size, soft.length);

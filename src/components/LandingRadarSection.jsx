@@ -91,11 +91,12 @@ export default function LandingRadarSection({
     }
   }, [apiBase]);
 
-  const loadLeads = useCallback(async (c = country, s = scope) => {
+  const loadLeads = useCallback(async (c = country, s = scope, withStats = false) => {
     setLoading(true);
     setLoadError('');
     try {
       const params = new URLSearchParams({ limit: '6', sort: 'heat' });
+      if (withStats) params.set('includeStats', '1');
       if (c && c !== 'ALL') params.set('country', c);
       if (s) params.set('scope', s);
       const res = await fetch(`${apiBase}/api/scanner/projects?${params.toString()}`);
@@ -103,7 +104,14 @@ export default function LandingRadarSection({
       const data = await res.json();
       if (!Array.isArray(data?.projects)) throw new Error('Invalid scanner feed response');
       setLeads(data.projects);
+      if (data?.stats && typeof data.stats.total_projects === 'number') {
+        setStats(data.stats);
+        onScannerStatsRef.current?.(data.stats);
+      } else if (withStats) {
+        loadStats();
+      }
     } catch (apiErr) {
+      if (withStats) loadStats();
       const direct = await loadDirectScanner().catch(() => null);
       if (direct?.hasDirectSupabaseScanner()) {
         try {
@@ -121,15 +129,11 @@ export default function LandingRadarSection({
     } finally {
       setLoading(false);
     }
-  }, [apiBase, country, scope]);
+  }, [apiBase, country, scope, loadStats]);
 
   useEffect(() => {
-    if (active) loadStats();
-  }, [active, loadStats]);
-
-  useEffect(() => {
-    if (active) loadLeads(country, scope);
-  }, [active, country, scope, loadLeads]);
+    if (active) loadLeads(country, scope, !stats);
+  }, [active, country, scope, loadLeads, stats]);
 
   const handleLiveScan = async () => {
     if (scanning) return;
@@ -144,7 +148,7 @@ export default function LandingRadarSection({
       const data = await res.json();
       if (data?.ok) {
         setScanMsg(`Scanned ${data.discovered || 0} feeds (${data.inserted || 0} new, ${data.updated || 0} updated)`);
-        if (active) await Promise.all([loadStats(), loadLeads(country, scope)]);
+        if (active) await loadLeads(country, scope, true);
         else setActive(true);
       } else {
         setScanMsg(data?.error || 'Live scan completed with partial results');

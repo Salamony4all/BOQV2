@@ -47,6 +47,8 @@ Return ONLY valid JSON:
   "mainCategory": "Main Category",
   "subCategory": "Sub-Category",
   "productUrl": "https://... (official manufacturer link)",
+  "imageUrl": "https://... (direct product photo URL if verified on product page, else empty string)",
+  "modelGlbUrl": "https://... (.glb 3D asset URL if found on product page, else empty string)",
   "estimatedPrice": 0,
   "confidenceScore": 100,
   "logic": "Exact manufacturer specification verified."
@@ -88,6 +90,8 @@ Return ONLY valid JSON:
   "subCategory": "Matched Sub-Category",
   "estimatedPrice": 0,
   "productUrl": "https://...",
+  "imageUrl": "https://... (direct product photo URL if verified on product page, else empty string)",
+  "modelGlbUrl": "https://... (.glb 3D asset URL if found on product page, else empty string)",
   "logic": "Brief deterministic reasoning"
 }`;
 
@@ -593,35 +597,12 @@ export function extractSpecifiedProductDetails(text, localCatalogs = []) {
         if (seriesVal.length >= 2 && seriesVal.length <= 40 && !/^(?:standard|n\/?a|none|various|tbd)$/i.test(seriesVal)) candidateModel = seriesVal;
     }
 
-    // 2. Direct model extraction from description keywords
+    // 2. Structural prefixed series code (e.g. "se:living" OFML colon notation) without hardcoded model names
     if (!candidateModel) {
-        const modelPatterns = [
-            /\b([Ss][Ee]:[a-z0-9_\-]+(?:\s+(?!version\b)[a-z][a-z0-9]+)?)\b/,
-            /\b(nova\s*wood|nova)\b/i,
-            /\b(wind\s+(?:visitor|chair|armchair|seating))\b/i,
-            /\b(scala\s*148|scala)\b/i,
-            /\b(mesa\s*cuvier|cuvier)\b/i,
-            /\b(halo\s*modern|halo)\b/i,
-            /\b(piper)\b/i,
-            /\b(stella)\b/i,
-            /\b(skill)\b/i,
-            /\b(limone)\b/i,
-            /\b(arco)\b/i,
-            /\b(lobby)\b/i,
-            /\b(pila)\b/i,
-            /\b(p\.o\.v\.|pov)\b/i,
-            /\b(boom\s*curve|boom)\b/i,
-            /\b(satellite)\b/i,
-            /\b(minglez[a-z0-9 -]*cart|vendor\s*cart)\b/i
-        ];
-        // "Fabric: Nova light grey" names a cover, not the product
         const MATERIAL_BEFORE_RE = /(?:fabric|upholstery|textile|leather|membrane|felt|cover|colou?r(?:\s+number)?|finish(?:es)?|laminate|veneer|mesh)\s*:\s*[^:|;\n]{0,40}$/i;
-        for (const pattern of modelPatterns) {
-            const match = pattern.exec(text);
-            if (match && !MATERIAL_BEFORE_RE.test(text.slice(Math.max(0, match.index - 60), match.index))) {
-                candidateModel = match[1].trim();
-                break;
-            }
+        const colonSeriesMatch = /\b([Ss][Ee]:[a-z0-9_\-]+(?:\s+(?!version\b)[a-z][a-z0-9]+)?)\b/.exec(text);
+        if (colonSeriesMatch && !MATERIAL_BEFORE_RE.test(text.slice(Math.max(0, colonSeriesMatch.index - 60), colonSeriesMatch.index))) {
+            candidateModel = colonSeriesMatch[1].trim();
         }
     }
 
@@ -1059,6 +1040,13 @@ export async function veMatchAuto(description, providerModel = null, assets = []
         const hasValidImage = validAssets.length > 0;
         const isBranded = Boolean(specifiedDetails && specifiedDetails.brand);
 
+        const lensCandidates = Array.isArray(opts?.lensCandidates)
+            ? opts.lensCandidates.filter(c => c && (c.url || c.title)).slice(0, 6)
+            : [];
+        const lensBlock = lensCandidates.length > 0
+            ? `\nVISUAL LENS EVIDENCE (Real web visual search results for the attached reference image):\n${lensCandidates.map((c, idx) => `  [${idx + 1}] ${c.brandHint ? `${c.brandHint} — ` : ''}${c.title || 'Product'} (${c.domain || ''}) URL: ${c.url || ''}`).join('\n')}`
+            : '';
+
         let system;
         let user;
 
@@ -1068,7 +1056,8 @@ export async function veMatchAuto(description, providerModel = null, assets = []
             if (specifiedDetails.brand) user += `\nSpecified Contract Manufacturer: "${specifiedDetails.brand}"`;
             if (specifiedDetails.model) user += `\nSpecified Model/Collection: "${specifiedDetails.model}"`;
             if (specifiedDetails.url) user += `\nReference Link: ${specifiedDetails.url}`;
-            user += `\nTask: What is this exact model from this manufacturer? Identify genuine official model name, canonical manufacturer, and product line.`;
+            if (lensBlock) user += `${lensBlock}\nUse the Visual Lens Evidence to cross-verify the exact manufacturer model & official product URL when the picture silhouette matches.`;
+            user += `\nTask: What is this exact model from this manufacturer? Identify genuine official model name, canonical manufacturer, product line, exact productUrl, and direct imageUrl.`;
         } else {
             const detectedCat = classifyFurnishingCategory(description);
             const catCfg = VE_CATEGORY_CONFIG[detectedCat] || VE_CATEGORY_CONFIG.desking;
@@ -1087,17 +1076,14 @@ export async function veMatchAuto(description, providerModel = null, assets = []
 
             system = VE_MATCH_AUTO_SYSTEM(hasValidImage, brandList);
             if (searchTheWeb) {
-                // The question as the user puts it: which real model, from which brand, matches this
-                // best? Answered from the web; the partner brands are a preference, not a cage that
-                // makes the model invent a product the brand does not sell.
-                user = `Specification Item Description: "${description}"\nDetected Category: ${catCfg.label}\nTask: Search the web: what is the best-matching real product for this description, and from which brand? Prefer these partner brands when one of them sells a product that truly matches: ${effectivePriority.join(', ')}. Otherwise choose the best-matching real product from any established maker. Give the model name exactly as its product page lists it, with that page's URL as "productUrl" and the product image URL as "imageUrl".`;
+                user = `Specification Item Description: "${description}"\nDetected Category: ${catCfg.label}\nMANDATORY PREFERRED PARTNER PRIORITY (STRICT ORDER — NON-BRANDED BOQ): ${effectivePriority.join(' -> ')}\nTask: Because this BOQ line names NO specific brand or model, match from our preferred partners in STRICT priority order (${effectivePriority.join(' -> ')}): check "${effectivePriority[0]}"'s real official website/catalog first, stepping down the list only if earlier partners lack that exact item type. ONLY search outside this partner list if NONE of the preferred partners make that product type (or if the spec is a generic consumer accessory). Provide the exact official "productUrl" and direct product "imageUrl" from the brand's page.${lensBlock ? `\nAlso use Visual Lens Evidence purely to sharpen the visual archetype (armrests, base, dimensions, upholstery) so the preferred partner match mirrors the drawing/photo closely:${lensBlock}` : ''}`;
             } else {
-                user = `Specification Item Description: "${description}"\nDetected Category: ${catCfg.label}\nMANDATORY PREFERRED PARTNER PRIORITY (STRICT ORDER): ${effectivePriority.join(' -> ')}\nTask: Match from the #1 preferred partner ("${effectivePriority[0]}") first if they manufacture this exact product archetype; only step down the priority list if the #1 brand lacks this product type. Do NOT default to Narbutas for soft seating, coffee tables, dining, outdoor, or classroom items when ${effectivePriority[0]} is preferred.`;
+                user = `Specification Item Description: "${description}"\nDetected Category: ${catCfg.label}\nMANDATORY PREFERRED PARTNER PRIORITY (STRICT ORDER): ${effectivePriority.join(' -> ')}\nTask: Match from the #1 preferred partner ("${effectivePriority[0]}") first if they manufacture this exact product archetype; only step down the priority list if the #1 brand lacks this product type. Do NOT default to Narbutas for soft seating, coffee tables, dining, outdoor, or classroom items when ${effectivePriority[0]} is preferred.${lensBlock}`;
             }
             if (hospitality) user += `\n${HOSPITALITY_PROMPT_NOTE}`;
         }
 
-        console.log(`  🤖 [VE Match Auto] Executing ${isBranded ? '🌟 BRANDED' : '🏢 CATEGORY PRIORITY'} match for: ${description.substring(0, 50)}... (Images: ${validAssets.length})`);
+        console.log(`  🤖 [VE Match Auto] Executing ${isBranded ? '🌟 BRANDED' : '🏢 CATEGORY PRIORITY'} match for: ${description.substring(0, 50)}... (Images: ${validAssets.length}, Lens: ${lensCandidates.length})`);
 
         // Respect user selection, fallback to environment default only if null
         let effectiveModel = providerModel || GOOGLE_MODEL;
@@ -1121,6 +1107,11 @@ export async function veMatchAuto(description, providerModel = null, assets = []
         }
 
         if (!parsed || parsed.model === 'FAILED') throw new Error('AI failed to match specification');
+
+        // Preserve non-enumerable _sources (Claude web search URLs / Google grounding chunks)
+        const searchSources = Array.isArray(parsed._sources)
+            ? parsed._sources.filter(s => s && s.url).map(s => ({ url: s.url, title: s.title || '' }))
+            : [];
 
         // Normalize mainCategory and subCategory using TAXONOMY keys
         const rawMain = parsed.mainCategory || '';
@@ -1154,7 +1145,12 @@ export async function veMatchAuto(description, providerModel = null, assets = []
         parsed.mainCategory = mainCat;
         parsed.subCategory = subCat;
 
-        return { status: 'success', ...parsed };
+        return {
+            status: 'success',
+            ...parsed,
+            ...(searchSources.length > 0 ? { searchSources } : {}),
+            ...(lensCandidates.length > 0 ? { lensEvidence: lensCandidates } : {})
+        };
 
     }, 3, 3000).catch(err => {
         console.error(`  ❌ [VE Match Auto] Failed:`, err.message);

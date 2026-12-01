@@ -33,7 +33,7 @@
         "http://127.0.0.1:5173/*",
         "http://127.0.0.1:5174/*",
         "https://*.tenderboard.gov.om/*",
-        "https://*.vercel.app/*",
+        "https://boqv-2.vercel.app/*",
         "https://boqv2.vercel.app/*",
         "https://boq-v2.vercel.app/*"
       ],

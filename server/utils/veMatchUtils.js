@@ -259,12 +259,15 @@ export async function veGetProductDetails(brand, model, providerModel = null, di
                 parsed.websiteUrl = directUrl;
             }
             // Claude's web search found pages but the answer named none: the first product-looking page
-            if ((!parsed.websiteUrl || parsed.websiteUrl.length < 5) && Array.isArray(parsed._sources)) {
-                const page = parsed._sources.map((s) => s.url).find((u) => /^https?:\/\/[^/]+\/.+/.test(u) && !/(amazon|noon|ebay|aliexpress|pinterest)\./i.test(u));
+            const searchSources = Array.isArray(parsed._sources)
+                ? parsed._sources.filter((s) => s && s.url).map((s) => ({ url: s.url, title: s.title || '' }))
+                : [];
+            if ((!parsed.websiteUrl || parsed.websiteUrl.length < 5) && searchSources.length > 0) {
+                const page = searchSources.map((s) => s.url).find((u) => /^https?:\/\/[^/]+\/.+/.test(u) && !/(amazon|noon|ebay|aliexpress|pinterest)\./i.test(u));
                 if (page) parsed.websiteUrl = page;
             }
 
-            return { status: 'success', product: parsed };
+            return { status: 'success', product: { ...parsed, ...(searchSources.length > 0 ? { searchSources } : {}) } };
         } catch (err) {
             console.error(`  ❌ [VE Details] Failed for ${brand} ${model}:`, err.message);
             return { status: 'error', error_message: err.message };
@@ -284,6 +287,7 @@ CRITICAL: Output ONLY valid JSON exactly matching this structure, with no markdo
   "desking": ["id1"],
   "seating": ["id2"],
   "softSeating": [],
+  "beds": [],
   "accessories": []
 }`;
 
@@ -294,7 +298,7 @@ CRITICAL: Output ONLY valid JSON exactly matching this structure, with no markdo
         const result = await callGoogle(system, user, false, providerModel, 'matching');
 
         if (!result || typeof result !== 'object') throw new Error("Router returned non-object");
-        if (result.desking === undefined && result.seating === undefined && result.softSeating === undefined && result.accessories === undefined) {
+        if (result.desking === undefined && result.seating === undefined && result.softSeating === undefined && result.beds === undefined && result.accessories === undefined) {
             throw new Error("Router returned invalid schema, missing category arrays");
         }
 
@@ -302,11 +306,12 @@ CRITICAL: Output ONLY valid JSON exactly matching this structure, with no markdo
             desking: Array.isArray(result.desking) ? result.desking.map(String) : [],
             seating: Array.isArray(result.seating) ? result.seating.map(String) : [],
             softSeating: Array.isArray(result.softSeating) ? result.softSeating.map(String) : [],
+            beds: Array.isArray(result.beds) ? result.beds.map(String) : [],
             accessories: Array.isArray(result.accessories) ? result.accessories.map(String) : [],
             status: 'success'
         };
     }, 3, 2000).catch(err => {
         console.error(`  ❌ [VE Route] Categorization failed after retries:`, err.message);
-        return { desking: [], seating: [], softSeating: [], accessories: [], status: 'error', error_message: err.message };
+        return { desking: [], seating: [], softSeating: [], beds: [], accessories: [], status: 'error', error_message: err.message };
     });
 }

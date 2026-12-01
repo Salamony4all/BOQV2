@@ -92,7 +92,9 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
             if (pageRes.status === 200 && pageRes.data) {
                 const $ = cheerio.load(pageRes.data);
                 
-                const ogImg = $('meta[property="og:image"]').attr('content') || 
+                const ogImg = $('meta[property="og:image:secure_url"]').attr('content') ||
+                              $('meta[property="og:image:url"]').attr('content') ||
+                              $('meta[property="og:image"]').attr('content') || 
                               $('meta[name="og:image"]').attr('content') ||
                               $('meta[name="twitter:image"]').attr('content') ||
                               $('meta[property="twitter:image"]').attr('content') ||
@@ -105,18 +107,28 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
                     }
                 }
 
-                // Check page image gallery elements
+                // Check page image gallery elements (including picture source / srcset / data-zoom-image)
                 const candidateImages = [];
-                $('.product-cover img, .js-qv-product-cover, img.wp-post-image, .woocommerce-product-gallery__image img, .product-images img, .product-gallery img, .gallery img, img[itemprop="image"], .main-image img, main img, img').each((_, el) => {
-                    const src = $(el).attr('data-large_image') || $(el).attr('data-src') || $(el).attr('data-lazy-src') || $(el).attr('src');
+                $('.product-cover img, .js-qv-product-cover, img.wp-post-image, .woocommerce-product-gallery__image img, .product-images img, .product-gallery img, .gallery img, img[itemprop="image"], .main-image img, picture source[srcset], main img, img').each((_, el) => {
+                    const srcset = $(el).attr('data-srcset') || $(el).attr('srcset') || '';
+                    const lastSrcset = srcset ? (srcset.split(',').pop() || '').trim().split(/\s+/)[0] : '';
+                    const src = $(el).attr('data-zoom-image') || $(el).attr('data-large_image') || lastSrcset || $(el).attr('data-src') || $(el).attr('data-lazy-src') || $(el).attr('src');
                     if (src) candidateImages.push(src);
                 });
 
+                const nextData = $('script#__NEXT_DATA__').html() || '';
+                if (nextData) {
+                    const nextImgs = nextData.match(/https?:\/\/[^"'\s\\]+\.(?:jpe?g|png|webp)(?:\?[^"'\s\\]*)?/gi) || [];
+                    candidateImages.push(...nextImgs.slice(0, 8));
+                }
+
                 for (const imgSrc of candidateImages) {
-                    const fullSrc = imgSrc.startsWith('http') ? imgSrc : new URL(imgSrc, directUrl).href;
-                    if (!fullSrc.includes('logo') && !fullSrc.includes('icon') && !fullSrc.includes('pixel') && !fullSrc.includes('avatar') && await verifyImageUrl(fullSrc, directUrl)) {
-                        return fullSrc;
-                    }
+                    try {
+                        const fullSrc = imgSrc.startsWith('http') ? imgSrc : new URL(imgSrc, directUrl).href;
+                        if (!/logo|icon|pixel|avatar|favicon|placeholder|\.svg(\?|$)/i.test(fullSrc) && await verifyImageUrl(fullSrc, directUrl)) {
+                            return fullSrc;
+                        }
+                    } catch { /* ignore malformed URL */ }
                 }
             }
         } catch (e) {}

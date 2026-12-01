@@ -19,6 +19,8 @@ import { computeTokenOverlapDetail, cosineSimilarity, getEmbedding } from '../em
 import { isBadOrPlaceholderImageUrl, resolveAndPersistMissingImage } from '../utils/catalogHygiene.js';
 import { itemTypeSearch } from '../utils/itemTypes.js';
 import { productItemOf, searchByItem } from '../utils/catalogItemTags.js';
+import { resolveProductTier } from '../utils/productTierUtils.js';
+import { resolveProductGlbUrl } from '../utils/glbModelCatalog.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -627,11 +629,11 @@ export async function searchProductsHybrid({
       if (!qVec) {
         qVec = await getEmbedding(queryText, apiKey).catch(() => null);
       }
-      const rpc = async (kinds, arch, vec = qVec) => {
+      const rpc = async (kinds, arch, vec = qVec, overrideTier = normTier) => {
         const { data, error } = await client.rpc('match_products_hybrid', {
           query_embedding: vec || null,
           query_text: queryText,
-          filter_tier: normTier,
+          filter_tier: overrideTier,
           filter_archetype: arch || null,
           filter_brand_slugs: brandSlugs,
           match_count: topK,
@@ -643,10 +645,11 @@ export async function searchProductsHybrid({
 
       let merged = [];
       let itemFit = null;
+      let usedTierFallback = false;
       if (typed) {
         // the item tag replaces the archetype guess: the line's own kind, else the closest kind, else nothing
         // ...and the best of a words-only search of the same item, for products with no vector yet
-        const found = await searchByItem(itemType, async (kinds) => {
+        let found = await searchByItem(itemType, async (kinds) => {
           const rows = await rpc(kinds, null);
           return qVec ? withWordMatches(rows, await rpc(kinds, null, null).catch(() => []), topK) : rows;
         });
@@ -660,6 +663,21 @@ export async function searchProductsHybrid({
           const seen = new Set(merged.map((r) => r.product_id));
           const added = sets.filter((r) => !seen.has(r.product_id)).map((r) => ({ ...r, setFit: 'exact' }));
           if (added.length) merged = [...added, ...merged];
+        }
+        if (merged.length === 0 && allowTierFallback && normTier) {
+          const adjTiers = normTier === 'high' ? ['mid', 'budgetary'] : normTier === 'budgetary' ? ['mid', 'high'] : ['high', 'budgetary'];
+          for (const adj of adjTiers) {
+            const adjFound = await searchByItem(itemType, async (kinds) => {
+              const rows = await rpc(kinds, null, qVec, adj);
+              return qVec ? withWordMatches(rows, await rpc(kinds, null, null, adj).catch(() => []), topK) : rows;
+            });
+            if (adjFound.rows.length > 0) {
+              merged = adjFound.rows;
+              itemFit = adjFound.fit;
+              usedTierFallback = true;
+              break;
+            }
+          }
         }
         if (merged.length === 0) return [];
       } else {
@@ -683,15 +701,21 @@ export async function searchProductsHybrid({
           const healedImg = await resolveAndPersistMissingImage(merged[0], client, 4500);
           if (healedImg) merged[0].image_url = healedImg;
         }
-        return merged.map(r => ({
-          ...r,
-          price: Number(r.price) > 0 ? Number(r.price) : resolveBenchmarkPriceOMR(r.archetype || archetype || 'desking', r.brand_tier || normTier || 'mid'),
-          // a benchmark price is in rials, whatever currency the product row carries
-          currency: Number(r.price) > 0 ? (r.currency || 'USD') : 'OMR',
-          priceSource: Number(r.price) > 0 ? (r.price_source || 'scraped_retail') : 'category_benchmark',
-          tierFallback: false,
-          itemFit: r.setFit || itemFit,
-        }));
+        return merged.map(r => {
+          const glb = resolveProductGlbUrl(r);
+          return {
+            ...r,
+            price: Number(r.price) > 0 ? Number(r.price) : resolveBenchmarkPriceOMR(r.archetype || archetype || 'desking', r.brand_tier || normTier || 'mid'),
+            // a benchmark price is in rials, whatever currency the product row carries
+            currency: Number(r.price) > 0 ? (r.currency || 'USD') : 'OMR',
+            priceSource: Number(r.price) > 0 ? (r.price_source || 'scraped_retail') : 'category_benchmark',
+            tierFallback: usedTierFallback,
+            itemFit: r.setFit || itemFit,
+            model_glb_url: r.model_glb_url || glb.modelGlbUrl || null,
+            modelGlbUrl: r.model_glb_url || glb.modelGlbUrl || null,
+            modelGlbDimensionsM: glb.modelGlbDimensionsM || null,
+          };
+        });
       }
     } catch { /* fallback below */ }
   }
@@ -700,32 +724,27 @@ export async function searchProductsHybrid({
   const allBrands = await brandStorage.getAllBrands();
   const effectiveArch = archetype || classifyFurnishingCategory(queryText);
 
-  const pickPool = (enforceTier) => allBrands.filter((b) => {
+  const pickPool = (enforceBrandFilter) => allBrands.filter((b) => {
     if (!b || !b.name || /fitout/i.test(b.name) || b.type === 'fitout') return false;
     if (!Array.isArray(b.products) || b.products.length === 0) return false;
-    if (Array.isArray(brandNames) && brandNames.length > 0) {
+    if (enforceBrandFilter && Array.isArray(brandNames) && brandNames.length > 0) {
       const bLow = b.name.toLowerCase().trim();
       if (!brandNames.some(req => String(req).toLowerCase().trim() === bLow)) return false;
-    }
-    if (enforceTier && normTier) {
-      if (normalizeBudgetTier(b.budgetTier || b.budget_tier) !== normTier) return false;
     }
     return true;
   });
 
-  let poolBrands = pickPool(true);
-  let usedTierFallback = false;
-  if (poolBrands.length === 0 && allowTierFallback) {
-    poolBrands = pickPool(false);
-    usedTierFallback = true;
-  }
+  const poolBrands = pickPool(true);
 
-  const scoreProducts = (kinds) => {
+  const scoreProducts = (kinds, enforceProductTier = true, tierOverride = normTier, usedFallbackFlag = false) => {
     const scored = [];
     for (const b of poolBrands) {
       for (const p of b.products) {
         if (!p || !p.model) continue;
-        if (kinds && !kinds.includes(productItemOf(p).itemType)) continue;
+        const pTier = resolveProductTier(p, b.budgetTier || b.budget_tier, b.slug || b.name);
+        if (enforceProductTier && tierOverride && pTier !== tierOverride) continue;
+        const tag = productItemOf(p);
+        if (kinds && !kinds.includes(tag.itemType)) continue;
         const tok = computeTokenOverlapDetail(queryText, p);
         if (tok.score <= 0.05) continue;
         const vecSim = (queryEmbedding && Array.isArray(p._vector)) ? cosineSimilarity(queryEmbedding, p._vector) : null;
@@ -736,10 +755,11 @@ export async function searchProductsHybrid({
           : (0.86 * tok.score + verifiedBoost + imageBoost);
 
         const rawPrice = parseFloat(p.price) || 0;
-        const tag = productItemOf(p);
+        const glb = resolveProductGlbUrl({ ...p, itemType: tag.itemType, itemShape: tag.shape });
         scored.push({
           brand_name: b.name,
-          brand_tier: normalizeBudgetTier(b.budgetTier || b.budget_tier),
+          brand_tier: pTier,
+          product_tier: pTier,
           brand_logo: b.logo || '',
           model: p.model,
           family: p.family || '',
@@ -747,17 +767,20 @@ export async function searchProductsHybrid({
           sub_category: p.subCategory || '',
           archetype: effectiveArch,
           description: p.description || '',
-          price: rawPrice > 0 ? rawPrice : resolveBenchmarkPriceOMR(effectiveArch, normTier || b.budgetTier || 'mid'),
+          price: rawPrice > 0 ? rawPrice : resolveBenchmarkPriceOMR(effectiveArch, tierOverride || b.budgetTier || 'mid'),
           currency: rawPrice > 0 ? (p.currency || 'USD') : 'OMR',
           priceSource: rawPrice > 0 ? 'scraped_retail' : 'category_benchmark',
           image_url: p.imageUrl || (p.images && p.images[0]) || '',
           official_url: p.officialProductUrl || p.productUrl || p.websiteUrl || '',
           verified: Boolean(p.verified),
           hybrid_score: Number(finalScore.toFixed(4)),
-          tierFallback: usedTierFallback,
+          tierFallback: usedFallbackFlag,
           item_type: tag.itemType,
           item_shape: tag.shape,
           item_seats: tag.seats,
+          model_glb_url: glb.modelGlbUrl || null,
+          modelGlbUrl: glb.modelGlbUrl || null,
+          modelGlbDimensionsM: glb.modelGlbDimensionsM || null,
         });
       }
     }
@@ -765,8 +788,22 @@ export async function searchProductsHybrid({
     return scored.slice(0, topK);
   };
 
-  if (!typed) return scoreProducts(null);
-  const found = await searchByItem(itemType, async (kinds) => scoreProducts(kinds));
+  if (!typed) {
+    let rows = scoreProducts(null, true, normTier, false);
+    if (rows.length === 0 && allowTierFallback) rows = scoreProducts(null, false, normTier, true);
+    return rows;
+  }
+  let found = await searchByItem(itemType, async (kinds) => scoreProducts(kinds, true, normTier, false));
+  if (found.rows.length === 0 && allowTierFallback && normTier) {
+    const adjTiers = normTier === 'high' ? ['mid', 'budgetary'] : normTier === 'budgetary' ? ['mid', 'high'] : ['high', 'budgetary'];
+    for (const adj of adjTiers) {
+      const adjFound = await searchByItem(itemType, async (kinds) => scoreProducts(kinds, true, adj, true));
+      if (adjFound.rows.length > 0) {
+        found = adjFound;
+        break;
+      }
+    }
+  }
   return found.rows.map((r) => ({ ...r, itemFit: found.fit }));
 }
 

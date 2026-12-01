@@ -10,6 +10,7 @@ import { fileURLToPath } from 'url';
 import axios from 'axios';
 import FormData from 'form-data';
 import { uploadToSupabase, supabase } from './utils/supabaseStorage.js';
+import { resolveSafeSessionPrefix } from './utils/sessionStorage.js';
 import { convertEmfToPng } from './utils/emfConverter.js';
 import { extractLegacyExcelData } from './legacyExtractor.js';
 import { convertXlsToXlsx } from './utils/xlsToXlsxConverter.js';
@@ -1190,7 +1191,7 @@ async function parseDrawingAnchors(filePath) {
     return { anchorsBySheetId, anchorsBySheetName, mediaEntriesByName };
 }
 
-async function uploadMatchedMedia(matchedCandidates, mediaEntriesByName, imagesDir, onBlobCreated = null) {
+async function uploadMatchedMedia(matchedCandidates, mediaEntriesByName, imagesDir, onBlobCreated = null, sessionId = '') {
     const neededMediaNames = new Set();
     for (const candidate of matchedCandidates) {
         for (const colMap of candidate.matchedAnchorsByRow.values()) {
@@ -1258,7 +1259,7 @@ async function uploadMatchedMedia(matchedCandidates, mediaEntriesByName, imagesD
 
             let directUrl = null;
             const bucketName = 'extracted-images';
-            const supabasePath = `boq/${timestamp}_${currentFileName}`;
+            const supabasePath = `${resolveSafeSessionPrefix(sessionId)}/boq/${timestamp}_${currentFileName}`;
 
             if (supabase) {
                 try {
@@ -1377,7 +1378,7 @@ async function readWorkbookSheets(filePath) {
  * - Aligns multi-sheet columns by BOQ role and header name
  * - Filters out cover/header logos and footer stamps before uploading only matched product images
  */
-async function extractExcelData(filePath, progressCallback = () => { }, onBlobCreated = null) {
+async function extractExcelData(filePath, progressCallback = () => { }, onBlobCreated = null, sessionId = '') {
     try {
         await fs.access(filePath);
 
@@ -1434,7 +1435,8 @@ async function extractExcelData(filePath, progressCallback = () => { }, onBlobCr
             preResult.matchedCandidates,
             anchorData.mediaEntriesByName,
             imagesDir,
-            onBlobCreated
+            onBlobCreated,
+            sessionId
         );
         anchorData.mediaEntriesByName = null;
 

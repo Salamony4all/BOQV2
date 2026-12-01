@@ -15,6 +15,7 @@ import ProjectSettingsPanel from './ProjectSettingsPanel';
 import { useCompanyProfile } from '../context/CompanyContext';
 import { useProject } from '../context/ProjectContext';
 import { getApiBase } from '../utils/apiBase';
+import { currentToken } from '../auth/authSession';
 import { SUITE_GROUPS, buildExportSuite, saveExportSuite } from '../features/designBuild/exportSuite';
 import { suiteGroupState } from '../features/designBuild/exportGroups';
 import { buildGeometricEnrichmentPlan } from '../features/boq/geometricBoqEnricher';
@@ -417,6 +418,27 @@ function DockSession({ s }) {
         }
     }, [post]);
 
+    const sendAuthAiSync = useCallback(() => {
+        if (!readyRef.current) return;
+        let provider = null;
+        try {
+            const raw = localStorage.getItem('boqflow_company_profile');
+            const ai = raw ? JSON.parse(raw)?.aiSettings : null;
+            if (ai && typeof ai === 'object') {
+                const engine = String(ai.engine || 'google').toLowerCase();
+                if (engine === 'anthropic' && ai.anthropicApiKey) {
+                    provider = { providerType: 'anthropic', baseUrl: 'https://api.anthropic.com', apiKey: ai.anthropicApiKey, modelId: ai.model || 'claude-sonnet-4-6' };
+                } else if (engine === 'openrouter' && ai.openrouterApiKey) {
+                    provider = { providerType: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: ai.openrouterApiKey, modelId: ai.model || 'google/gemini-2.5-flash' };
+                } else if (ai.googleApiKey || ai.googleFreeKey) {
+                    provider = { providerType: 'gemini', apiKey: ai.googleApiKey || ai.googleFreeKey, modelId: ai.model || 'gemini-2.5-flash' };
+                }
+            }
+        } catch { /* ignore */ }
+        const token = currentToken() || '';
+        if (token || provider) post('auth-ai-sync', { ...(token ? { token } : {}), ...(provider ? { provider } : {}) });
+    }, [post]);
+
     // Products of the applied offer go to the finished model to furnish it, with small
     // pictures of each product (the renders use them to show the real products).
     const sendProductsIfNeeded = useCallback(async () => {
@@ -522,6 +544,7 @@ function DockSession({ s }) {
                 case 'ready':
                     readyRef.current = true;
                     setTimedOut(false);
+                    sendAuthAiSync();
                     sendPlanIfNeeded();
                     break;
                 case 'progress':

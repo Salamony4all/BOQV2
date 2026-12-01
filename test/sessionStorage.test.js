@@ -1,7 +1,7 @@
 // Session storage wipe (server/utils/sessionStorage.js): everything but the brand database goes
 // on refresh, reload, close and reset. Pure: a fake storage stands in for Supabase.
 import assert from 'node:assert/strict';
-import { wipeSessionStorage, SESSION_BUCKETS, BRAND_BUCKETS, CLOCK_SLACK_MS } from '../server/utils/sessionStorage.js';
+import { wipeSessionStorage, wipeSingleSessionStorage, resolveSafeSessionPrefix, SESSION_BUCKETS, BRAND_BUCKETS, CLOCK_SLACK_MS } from '../server/utils/sessionStorage.js';
 
 let passed = 0;
 const check = async (name, fn) => {
@@ -118,4 +118,36 @@ await check('no client, no wipe', async () => {
     assert.deepEqual(await wipeSessionStorage(null), { removed: 0, left: 0, timedOut: false, errors: [] });
 });
 
-console.log(`✅ ${passed}/4 session storage checks passed`);
+await check('wipeSingleSessionStorage removes 100% of one session immediately without touching concurrent sessions or brand buckets', async () => {
+    const files = {
+        assets: [
+            { path: 'sessions/sess_alpha/lens-share/1.jpg', created_at: new Date(NOW).toISOString() },
+            { path: 'extracted-images/sess_alpha/crop.png', created_at: new Date(NOW).toISOString() },
+            { path: 'sessions/sess_beta/lens-share/2.jpg', created_at: new Date(NOW).toISOString() },
+        ],
+        'extracted-images': [
+            { path: 'sessions/sess_alpha/boq/img.png', created_at: new Date(NOW).toISOString() },
+            { path: 'sessions/sess_beta/boq/img.png', created_at: new Date(NOW).toISOString() },
+        ],
+        'plan-uploads': [
+            { path: 'sessions/sess_alpha/plan.pdf', created_at: new Date(NOW).toISOString() },
+            { path: 'sessions/sess_beta/plan.pdf', created_at: new Date(NOW).toISOString() },
+        ],
+        'product-images': [{ path: 'raha/ahlam.jpg', created_at: at(HOUR) }],
+    };
+    const { client, left } = fakeStorage(files);
+    const bad = await wipeSingleSessionStorage(client, '');
+    assert.equal(bad.removed, 0);
+    assert.ok(bad.errors.includes('invalid sessionId'));
+
+    const res = await wipeSingleSessionStorage(client, 'sess_alpha');
+    assert.equal(res.removed, 4);
+    assert.deepEqual(res.errors, []);
+    assert.deepEqual(left('assets'), ['sessions/sess_beta/lens-share/2.jpg']);
+    assert.deepEqual(left('extracted-images'), ['sessions/sess_beta/boq/img.png']);
+    assert.deepEqual(left('plan-uploads'), ['sessions/sess_beta/plan.pdf']);
+    assert.deepEqual(left('product-images'), ['raha/ahlam.jpg']);
+    assert.equal(resolveSafeSessionPrefix({ headers: { 'x-session-id': 'sess_alpha' } }), 'sessions/sess_alpha');
+});
+
+console.log(`✅ ${passed}/5 session storage checks passed`);
