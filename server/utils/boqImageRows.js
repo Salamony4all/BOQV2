@@ -112,28 +112,43 @@ const norm = (s) => String(s || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
  */
 export function pairRowsByAnchors(items = [], pages = []) {
     const anchors = items.map(() => null); // { page, y }
-    let cur = { page: 0, idx: -1 };
+    // cur: where the last row was found (page, word index, y). A row is looked for after it and,
+    // on the same page, below it: two rows with the same wording (6 and 7 "LOCAL UAE - OPEN
+    // STORAGE ...") must not both land on the first one's text.
+    let cur = { page: 0, idx: -1, y: -Infinity };
     items.forEach((item, i) => {
         const sn = norm(item?.sn);
         const desc = String(item?.description || '').split(/\s+/).map(norm).filter((w) => w.length > 3);
         for (let p = cur.page; p < pages.length && !anchors[i]; p++) {
             const words = pages[p].words || [];
-            const start = p === cur.page ? cur.idx + 1 : 0;
-            const below = (w) => pages[p].headerY == null || pages[p].headerY < 0 || w.y >= pages[p].headerY - 10;
+            const samePage = p === cur.page;
+            const start = samePage ? cur.idx + 1 : 0;
+            const minY = samePage ? cur.y + 5 : -Infinity;
+            const ok = (w) => (pages[p].headerY == null || pages[p].headerY < 0 || w.y >= pages[p].headerY - 10) && w.y > minY;
             let hit = -1;
-            for (let k = start; k < words.length && hit < 0; k++) {
-                const w = words[k];
-                if (!below(w)) continue;
-                const t = norm(w.str);
-                if (sn && t === sn && w.x < 150) { hit = k; break; }
-                if (desc.length && t === desc[0]) {
+            // 1. Its serial number on the left: the surest anchor, so it is looked for first.
+            if (sn) {
+                for (let k = 0; k < words.length; k++) {
+                    const w = words[k];
+                    if (ok(w) && w.x < 150 && norm(w.str) === sn) { hit = k; break; }
+                }
+            }
+            // 2. Else its description's first two significant words, after and below the last row.
+            if (hit < 0 && desc.length) {
+                for (let k = start; k < words.length && hit < 0; k++) {
+                    if (!ok(words[k]) || norm(words[k].str) !== desc[0]) continue;
                     if (desc.length === 1) { hit = k; break; }
                     for (let n = k + 1; n < Math.min(words.length, k + 6); n++) {
                         if (norm(words[n].str) === desc[1]) { hit = k; break; }
                     }
                 }
             }
-            if (hit >= 0) { anchors[i] = { page: p, y: words[hit].y }; cur = { page: p, idx: hit }; }
+            if (hit >= 0) {
+                // A serial number sits mid-row; a description's first words sit at the row's top.
+                const bySn = !!sn && norm(words[hit].str) === sn && words[hit].x < 150;
+                anchors[i] = { page: p, y: words[hit].y, top: !bySn };
+                cur = { page: p, idx: hit, y: words[hit].y };
+            }
         }
     });
     if (!anchors.some(Boolean)) return null;
@@ -152,16 +167,18 @@ export function pairRowsByAnchors(items = [], pages = []) {
 
     const out = items.map(() => []);
     pages.forEach((page, p) => {
-        const rows = anchors.map((a, i) => (a && a.page === p ? { i, y: a.y } : null)).filter(Boolean).sort((x, y) => x.y - y.y);
+        const rows = anchors.map((a, i) => (a && a.page === p ? { i, y: a.y, top: a.top } : null)).filter(Boolean).sort((x, y) => x.y - y.y);
         if (!rows.length || !(page.images || []).length) return;
         const gaps = rows.slice(1).map((r, k) => r.y - rows[k].y).filter((g) => g > 0).sort((x, y) => x - y);
         const typical = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 120;
-        const lead = Math.min(45, typical / 2);
+        // How far above its anchor a row starts: a mid-row S.N about half a row (≤ 45 pt),
+        // a top-of-row description line only a little.
+        const lead = (r) => (r.top ? Math.min(12, typical / 4) : Math.min(45, typical / 2));
         const bands = rows.map((r, k) => ({
             i: r.i,
             y: r.y,
-            lo: k === 0 ? -Infinity : r.y - lead,
-            hi: k === rows.length - 1 ? r.y + Math.max(typical, 600) : rows[k + 1].y - lead,
+            lo: k === 0 ? -Infinity : r.y - lead(r),
+            hi: k === rows.length - 1 ? r.y + Math.max(typical, 600) : rows[k + 1].y - lead(rows[k + 1]),
         }));
         for (const img of [...page.images].sort((x, y) => (x.top - y.top) || (x.x - y.x))) {
             const cy = (img.top + img.bottom) / 2;

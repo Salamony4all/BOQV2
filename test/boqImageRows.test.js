@@ -77,8 +77,29 @@ check('rows found by S.N words keep every picture in their band (built-in pairin
 });
 
 check('a row with no S.N on the page is found by its description words', () => {
-    const noSn = { ...page1, words: page1.words.filter((x) => !/^\d/.test(x.str)) };
+    // As on the live page, a description starts at its row's top line (S.N is mid-row).
+    const rowTop = { 232: 222, 316: 297, 400: 380, 479: 454 };
+    const noSn = { ...page1, words: page1.words.filter((x) => !/^\d/.test(x.str)).map((x) => ({ ...x, y: rowTop[x.y] ?? x.y })) };
     assert.deepEqual(pairRowsByAnchors(aiItems, [noSn]), [['rubber'], ['table', 'chair'], ['three-seater'], ['high-back']]);
+});
+
+check('two rows with the same wording each keep their own picture (rows 6 and 7 of the live PDF)', () => {
+    // Reading order as mupdf gives it: each row's S.N block, then its origin line ABOVE the S.N.
+    const page = {
+        headerY: 161,
+        words: [w('5', 68, 555), w('FAR', 89, 526), w('EAST', 105, 526), w('STOOL', 200, 540),
+            w('6', 68, 625), w('LOCAL', 89, 593), w('UAE', 116, 593), w('OPEN', 200, 610), w('STORAGE', 223, 610),
+            w('7', 68, 695), w('LOCAL', 89, 666), w('UAE', 116, 666), w('OPEN', 200, 676), w('STORAGE', 223, 676)],
+        images: [pic('stool', 532, 100, 50), pic('shelves-6', 603, 100, 50), pic('shelves-7', 673, 100, 50)],
+    };
+    const rows = [
+        { sn: '5', description: 'FAR EAST - STOOL (N)' },
+        { sn: '6', description: 'LOCAL UAE - OPEN STORAGE SHELVES' },
+        { sn: '7', description: 'LOCAL UAE - OPEN STORAGE SHELVES' },
+    ];
+    assert.deepEqual(pairRowsByAnchors(rows, [page]), [['stool'], ['shelves-6'], ['shelves-7']]);
+    // Same without serial numbers: the second "LOCAL UAE" row is found below the first.
+    assert.deepEqual(pairRowsByAnchors(rows.map((r) => ({ ...r, sn: '' })), [page]), [['stool'], ['shelves-6'], ['shelves-7']]);
 });
 
 check('no row found anywhere hands back null (caller falls back)', () => {
