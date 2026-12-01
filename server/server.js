@@ -4715,7 +4715,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
     // Persistent + In-Memory Cache & In-Flight Request Coalescing
     const veSpecHash = buildSpecHash({
       description: effectiveMatchDesc,
-      mode: `ve_auto_v4${hotelTag}:${itemCacheTag(lineItem.itemType)}:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
+      mode: `ve_auto_v5${hotelTag}:${itemCacheTag(lineItem.itemType)}:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
       tier: req.body.tier || req.body.budgetTier || 'mid',
       qty,
       unit
@@ -4726,7 +4726,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
       String(imageUrl || ''),
       String(req.body.tier || req.body.budgetTier || ''),
       includeLiveAlternatives === true ? 'liveAlt' : 'localAlt',
-      itemCacheTag(lineItem.itemType) + hotelTag
+      itemCacheTag(lineItem.itemType) + hotelTag,
+      'v5'
     ].join('||');
 
     const cachedEntry = VE_AUTO_RESULT_CACHE.get(veCacheKey);
@@ -4758,7 +4759,11 @@ app.post('/api/ve-match-auto', async (req, res) => {
       if (inFlightSettled) return;
       inFlightSettled = true;
       if (payload && payload.status === 'success') {
-        if (!payload.llmQuotaFallback) {
+        // A match with no picture, or details the model says it could not verify, is not kept:
+        // the next run looks again (with web search) instead of replaying it for good.
+        const p = payload.product || {};
+        const weakMatch = !p.imageUrl || /\bunverified\b|could\s+not\s+(?:browse|open|access|verify)/i.test(String(p.description || '').slice(0, 400));
+        if (!payload.llmQuotaFallback && !weakMatch) {
           if (VE_AUTO_RESULT_CACHE.size >= 500) {
             VE_AUTO_RESULT_CACHE.delete(VE_AUTO_RESULT_CACHE.keys().next().value);
           }
