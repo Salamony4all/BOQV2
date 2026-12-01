@@ -4579,8 +4579,12 @@ async function resolveAndMergeLiveProduct({
   );
 
   const liveSourceStr = String(live?.source || '');
+  // The model's own admission that it could not open the page ("UNVERIFIED: I could not browse
+  // the page...") is not a scrape: never shown as verified, never saved to the catalogue.
+  const admitsUnverified = /\bunverified\b|could\s+not\s+(?:browse|open|access|verify)|unable\s+to\s+(?:browse|access|verify)|not\s+verified/i.test(`${live?.description || ''} ${resolvedDesc || ''}`.slice(0, 600));
   const hasRealLiveScrape = Boolean(
-    liveSourceStr
+    !admitsUnverified
+    && liveSourceStr
     && /(jsonld:|og:|official-site|architonic|web-scrape|grounded)/i.test(liveSourceStr)
     && resolvedUrl
     && !isMarketplaceUrl(resolvedUrl)
@@ -4591,7 +4595,7 @@ async function resolveAndMergeLiveProduct({
     : model;
 
   let persistedBrandObj = localBrand || null;
-  if (persistToCatalog && brand && !/^(generic|unknown|local|custom)$/i.test(String(brand).trim()) && !isMarketplaceUrl(resolvedUrl) && (hasRealLiveScrape || (localBrand && rawImg && live?.description))) {
+  if (persistToCatalog && !admitsUnverified && brand && !/^(generic|unknown|local|custom)$/i.test(String(brand).trim()) && !isMarketplaceUrl(resolvedUrl) && (hasRealLiveScrape || (localBrand && rawImg && live?.description))) {
     try {
       let officialOrigin = '';
       try { officialOrigin = new URL(resolvedUrl).origin; } catch { /* ignore */ }
@@ -5905,6 +5909,14 @@ app.post('/api/ve-match-auto', async (req, res) => {
           source: 'VE-AI-AutoDetect-Discovery'
         };
 
+        // A product the model only named (no picture, details it says it could not verify) is
+        // not shown: a real catalogue product of a partner maker, with its picture, is better.
+        const stage3Usable = liveMerged.verifiedLiveScrape || Boolean(liveMerged.rawImageUrl && !isBadOrLogoUrl(liveMerged.rawImageUrl));
+        if (!stage3Usable && !isMarketplace && furnishingCatPrecheck !== 'genericAccessories') {
+          console.log(`  ⤵️ [VE Auto-Detect Stage 3] "${canonicalBrand} ${newProduct.model}" unverified and without a picture — trying partner catalogue products.`);
+          const altFromCatalog = await resolveLocalPriorityAlternative('ve-unverified-fallback', { requestedBrand: canonicalBrand, requestedModel: newProduct.model });
+          if (altFromCatalog) return res.json(altFromCatalog);
+        }
         console.log(`  ✨ [VE Auto-Detect Stage 3] Discovered live product "${newProduct.model}" for brand "${canonicalBrand}".`);
         const alternatives = await getFormattedAlternatives(canonicalBrand, newProduct.model, liveMerged.mainCategory);
 

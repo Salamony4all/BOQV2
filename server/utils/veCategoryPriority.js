@@ -233,7 +233,11 @@ export const NON_BRAND_MODEL_WORDS = new Set([
  * Classifies a BOQ item into one of the furnishing material categories.
  */
 export function classifyFurnishingCategory(description = '') {
-    const raw = String(description || '');
+    let raw = String(description || '');
+    // Hotel schedules lead each line with its room: "TWIN BED - SIDE LAMP: ...", "LIVING ROOM -
+    // TV STAND: ...". The item is what follows the room, so a lamp in the twin-bed room is a lamp.
+    const roomLed = raw.match(/^\s*[A-Z][A-Z0-9 &\/.']{1,30}?\s+[-–]\s+([A-Z][A-Z0-9 &\/().+'-]{1,60}:[\s\S]*)$/);
+    if (roomLed) raw = roomLed[1];
     const firstLine = raw.split(/[\r\n|]+/)[0].trim().toLowerCase();
     // Strip trailing room/table metadata pipes (e.g., "| Item: Theater | TOTAL: ... | Supplier: ...") so room names don't hijack item type
     const bodyText = raw.replace(/\|\s*(?:item|room|location|area|total(?:\s*qty)?|qty|unit|supplier|model)\s*:[^|]*/gi, ' ').toLowerCase();
@@ -244,7 +248,11 @@ export function classifyFurnishingCategory(description = '') {
         return 'desking';
     }
     if (/\b(electric\s*curtain|motorized\s*curtain|curtain\s*(?:blackout|sunscreen|roller|track|lift)|roller\s*blinds?|blackout\s*blinds?|sunscreen\s*blinds?|venetian\s*blinds?|vertical\s*blinds?|window\s*blinds?|window\s*curtains?|drapery|sheer\s*curtain)\b/i.test(firstLine)
-        || /\b(motorized\s*curtain|motorized\s*lift\s*curtain|blackout\s*roller\s*blind|sunscreen\s*roller\s*blind|roller\s*blind|steel\s*ball\s*chain.*bracket|aluminium\s*tube.*bottom\s*bar)\b/i.test(text)) {
+        || /\b(motorized\s*curtain|motorized\s*lift\s*curtain|blackout\s*roller\s*blind|sunscreen\s*roller\s*blind|roller\s*blind|steel\s*ball\s*chain.*bracket|aluminium\s*tube.*bottom\s*bar)\b/i.test(text)
+        // A plain curtain line ("CURTAIN - CURTAIN: Fabric + Chiffon with American Rail", "Drapes")
+        // is window treatment, not a desk
+        || /^(?:[a-z\s]+-\s*)?(?:curtains?|drapes?|draperies|sheers?)\b/i.test(firstLine)
+        || /\b(curtains?|drapes?)\b.*\b(rail|track|chiffon|sheer|blackout|fabric|pleat)/i.test(firstLine)) {
         return 'fitoutArchitectural';
     }
     if (/\b(prayer\s*room\s*carpet|wall[\s-]?to[\s-]?wall\s*carpet|carpet\s*for\b|carpet\s*tile|carpet\s*flooring|broadloom\s*carpet)\b/i.test(firstLine)
@@ -252,6 +260,22 @@ export function classifyFurnishingCategory(description = '') {
         return 'fitoutArchitectural';
     }
     if (/\b(plastic\s*sheet|chair\s*mat|floor\s*protector)\b/i.test(firstLine)) {
+        return 'genericAccessories';
+    }
+    // The item's own name (before its first ":" or "."): hotel room pieces that would otherwise
+    // fall to the desk default
+    const itemHead = firstLine.split(/[:.;]/)[0];
+    if (/\b(headboards?|luggage\s*racks?|bed\s*runners?|mini\s*-?\s*bar|minibar)\b/i.test(itemHead)) {
+        return 'bedsAndAccommodation';
+    }
+    if (/\b(tv\s*(?:stand|unit|console|cabinet)|media\s*(?:console|unit|cabinet)|sideboard)\b/i.test(itemHead)) {
+        return 'storage';
+    }
+    if (/\bbar\s*chairs?\b/i.test(itemHead)) {
+        return 'diningSeating';
+    }
+    if (/\b(lamps?|reading\s*lights?|sconces?|pendant\s*lights?|chandeliers?|mirrors?|rugs?|art\s*works?|artworks?|paintings?|wall\s*art|vases?|cushions?|throws?)\b/i.test(itemHead)
+        && !/\b(wardrobes?|cabinets?|desks?|tables?|beds?|chairs?|sofas?|dressers?|vanity|consoles?|shelv(?:es|ing)|cupboards?)\b/i.test(itemHead.replace(/\bdesk\s*lamps?\b|\btable\s*lamps?\b/g, ''))) {
         return 'genericAccessories';
     }
     if (/\b(mechanical\s*mobile\s*filing|mobile\s*filing\s*system|mobile\s*shelving|compactor\s*(?:filing|shelving)|high[\s-]?density\s*(?:filing|shelving)|filing\s*racks?)\b/i.test(text)) {

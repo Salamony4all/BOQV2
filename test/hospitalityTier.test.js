@@ -2,7 +2,7 @@
 // makers; staff-accommodation schedules keep their own (budget) lane.
 import assert from 'node:assert/strict';
 import { isHospitalitySpec, isHospitalityProject, hospitalityPriority, isBudgetBrand } from '../src/utils/hospitalityTier.js';
-import { VE_CATEGORY_CONFIG } from '../server/utils/veCategoryPriority.js';
+import { VE_CATEGORY_CONFIG, classifyFurnishingCategory } from '../server/utils/veCategoryPriority.js';
 
 let passed = 0;
 const check = (name, fn) => { fn(); passed++; console.log(`  ok ${name}`); };
@@ -56,6 +56,22 @@ check('other lanes keep their mid/high makers and drop budget ones', () => {
     const steel = hospitalityPriority('steelStorage', VE_CATEGORY_CONFIG.steelStorage.priorityBrands);
     assert.equal(steel.includes('HADID'), false);
     assert.equal(new Set(soft).size, soft.length);
+});
+
+check('hotel lines are classified by their item, not their room ("TWIN BED - SIDE LAMP" is a lamp)', () => {
+    const cases = {
+        'TWIN BED - BED BASE: Providing a spacious environment': 'bedsAndAccommodation',
+        'TWIN BED - HEADBOARD: Upholstered Headboard. Wooden Frame.': 'bedsAndAccommodation',
+        'TWIN BED - LUGGAGE RACK: Table top and legs: 30 mm': 'bedsAndAccommodation',
+        'TWIN BED - SIDE LAMP: Side Lamp. Origin: CHINA': 'genericAccessories',
+        'TWIN BED - RUG: Made of 100% Polyester': 'genericAccessories',
+        'LIVING ROOM - TV STAND: Contemporary design.': 'storage',
+        'BAR CHAIR - BAR CHAIR: Elevate your home bar': 'diningSeating',
+        'CURTAIN - CURTAIN: Fabric + Chiffon with American Rail. Total - 2812 SQM.': 'fitoutArchitectural',
+        'Wardrobe with mirror doors 2 door': 'storage',
+        'Workstation 1600x800 with screen': 'desking',
+    };
+    for (const [d, want] of Object.entries(cases)) assert.equal(classifyFurnishingCategory(d), want, d);
 });
 
 console.log(`hospitality tier: ${passed} checks passed`);
