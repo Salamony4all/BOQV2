@@ -15,12 +15,16 @@ const NON_HOTEL_RE = /\b(bunk|double[\s-]*deck|hostel|dormitor(?:y|ies)|labou?r\
 
 /** Budget-tier makers kept out of hotel matching (budget_tier 'budgetary' in the catalogue, plus retail marketplaces). */
 export const HOSPITALITY_EXCLUDED_BRANDS = new Set([
-    'hadid', 'danube home', 'raha', 'amara', 'ottimo furniture', 'ottimo', 'workspace.ae', 'xinda clover',
+    'hadid', 'danube home', 'amara', 'ottimo furniture', 'ottimo', 'workspace.ae', 'xinda clover',
     'sew ready', 'studio designs', 'ikea', 'amazon', 'noon',
 ].map((n) => n.toLowerCase()));
 
+/** Mid-range makers welcome in hotels whatever tier the catalogue gives them (Raha beds and mattresses). */
+export const HOSPITALITY_ALLOWED_BRANDS = new Set(['raha', 'cloud nine by raha', 'home centre', 'west elm']);
+
 /** Is this maker kept out of hotel matching? Uses the catalogue's budget tier when known. */
 export function isBudgetBrand(name = '', brandObj = null) {
+    if (HOSPITALITY_ALLOWED_BRANDS.has(String(name || brandObj?.name || '').toLowerCase().trim())) return false;
     const tier = String(brandObj?.budgetTier || brandObj?.budget_tier || '').toLowerCase();
     if (tier === 'budgetary' || tier === 'budget' || tier === 'low') return true;
     return HOSPITALITY_EXCLUDED_BRANDS.has(String(name || '').toLowerCase().trim());
@@ -43,9 +47,10 @@ export function isHospitalityProject(descriptions = []) {
 
 /** Mid / high makers for hotel lanes (only those in the catalogue are used). */
 const HOSPITALITY_PRIORITY = {
-    bedsAndAccommodation: ['Home Centre', 'West Elm', 'Cloud Nine by Raha', 'Nurus', 'NARBUTAS', 'Arper'],
-    storage: ['West Elm', 'Home Centre', 'NARBUTAS', 'Nurus', 'M&W', 'LAS', 'FREZZA'],
-    steelStorage: ['West Elm', 'Home Centre', 'NARBUTAS', 'Nurus', 'M&W', 'LAS'],
+    // Bedroom houses only: office makers (Nurus, NARBUTAS, Arper) do not make hotel beds
+    bedsAndAccommodation: ['Home Centre', 'Raha', 'Cloud Nine by Raha', 'West Elm'],
+    storage: ['Home Centre', 'West Elm', 'NARBUTAS', 'Nurus', 'M&W', 'LAS', 'FREZZA'],
+    steelStorage: ['Home Centre', 'West Elm', 'NARBUTAS', 'Nurus', 'M&W', 'LAS'],
     softSeating: ['B&T Design', 'Arper', 'Pedrali', 'FREZZA', 'Teknion ME', 'Dauphin', 'Nurus', 'NARBUTAS'],
     tables: ['B&T Design', 'Arper', 'Pedrali', 'FREZZA', 'NARBUTAS', 'Nurus'],
     diningSeating: ['Pedrali', 'Arper', 'B&T Design', 'TON', 'Andreu World', 'Magis'],
@@ -68,4 +73,4 @@ export function hospitalityPriority(furnishingCat, basePriority = []) {
 }
 
 /** The note given to the AI matcher for hotel lines. */
-export const HOSPITALITY_PROMPT_NOTE = 'HOTEL / HOSPITALITY FF&E: this line belongs to a hotel project. Match MID-TO-HIGH RANGE hospitality-grade products (hotel guest-room and public-area furniture from established contract or premium residential makers). NEVER choose budget, staff-accommodation, hostel, steel-strip or camp products (e.g. HADID steel beds, Danube Home, Raha, IKEA, Amazon).';
+export const HOSPITALITY_PROMPT_NOTE = 'HOTEL / HOSPITALITY FF&E: this line belongs to a hotel project. Match MID-TO-HIGH RANGE hospitality-grade products (hotel guest-room and public-area furniture from established contract or premium residential makers). NEVER choose budget, staff-accommodation, hostel, steel-strip or camp products (e.g. HADID steel beds, Danube Home, IKEA, Amazon). Name only a real product you know that maker sells; never make up a model name.';

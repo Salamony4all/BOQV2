@@ -40,13 +40,16 @@ check('budget makers are kept out (catalogue tier or known budget names)', () =>
     assert.equal(isBudgetBrand('Some Maker', { budget_tier: 'budgetary' }), true);
     assert.equal(isBudgetBrand('Home Centre', { budget_tier: 'mid' }), false);
     assert.equal(isBudgetBrand('Cloud Nine by Raha'), false);
+    // Raha is mid-range for hotels, whatever tier the catalogue gives it
+    assert.equal(isBudgetBrand('Raha', { budget_tier: 'budgetary' }), false);
     assert.equal(isBudgetBrand('Arper', { budgetTier: 'high' }), false);
 });
 
 check('the hotel beds lane starts with mid/high makers and has no budget ones', () => {
     const seq = hospitalityPriority('bedsAndAccommodation', VE_CATEGORY_CONFIG.bedsAndAccommodation.priorityBrands);
     assert.equal(seq[0], 'Home Centre');
-    for (const b of ['HADID', 'Danube Home', 'Raha']) assert.equal(seq.includes(b), false, b);
+    assert.equal(seq.includes('Raha'), true);
+    for (const b of ['HADID', 'Danube Home', 'Nurus', 'NARBUTAS', 'Arper']) assert.equal(seq.includes(b), false, b);
 });
 
 check('other lanes keep their mid/high makers and drop budget ones', () => {

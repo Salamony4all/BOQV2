@@ -4715,7 +4715,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
     // Persistent + In-Memory Cache & In-Flight Request Coalescing
     const veSpecHash = buildSpecHash({
       description: effectiveMatchDesc,
-      mode: `ve_auto_v5${hotelTag}:${itemCacheTag(lineItem.itemType)}:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
+      mode: `ve_auto_v6${hotelTag}:${itemCacheTag(lineItem.itemType)}:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
       tier: req.body.tier || req.body.budgetTier || 'mid',
       qty,
       unit
@@ -4727,7 +4727,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
       String(req.body.tier || req.body.budgetTier || ''),
       includeLiveAlternatives === true ? 'liveAlt' : 'localAlt',
       itemCacheTag(lineItem.itemType) + hotelTag,
-      'v5'
+      'v6'
     ].join('||');
 
     const cachedEntry = VE_AUTO_RESULT_CACHE.get(veCacheKey);
@@ -5326,10 +5326,13 @@ app.post('/api/ve-match-auto', async (req, res) => {
     }
 
     // ── LANE D: FAST-PATH HYBRID FOR UNBRANDED TEXT-ONLY CONTRACT FURNITURE (Zero LLM calls) ──
+    // Hotel lines take it even with a reference picture: a real catalogue product (Home Centre,
+    // Raha, West Elm ... with its photo and specification) beats a model name the AI makes up
+    // and then cannot find online.
     if (
       !hasExplicitBrandLock &&
       !hasExplicitMarketplaceUrlEarly &&
-      normalizedImageAssets.length === 0 &&
+      (normalizedImageAssets.length === 0 || hospitality) &&
       furnishingCatPrecheck &&
       furnishingCatPrecheck !== 'genericAccessories' &&
       furnishingCatPrecheck !== 'fitoutArchitectural'
@@ -5337,7 +5340,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
       let fastHybridPayload = await resolveLocalPriorityAlternative('category-priority-hybrid', null, { llmQuotaExhausted: true });
       // none of the line's item among the partner brands: their closest item, said so
       const nearKinds = itemTypeSearch(lineItem.itemType).near;
-      if (!(fastHybridPayload && fastHybridPayload.status === 'success') && nearKinds.length) {
+      // (a hotel line with no product of its own kind goes on to the AI and web search instead)
+      if (!(fastHybridPayload && fastHybridPayload.status === 'success') && nearKinds.length && !hospitality) {
         fastHybridPayload = await resolveLocalPriorityAlternative('category-priority-hybrid', null, { llmQuotaExhausted: true, itemKinds: nearKinds });
       }
       if (fastHybridPayload && fastHybridPayload.status === 'success') {
