@@ -152,6 +152,15 @@ export async function extractProductBoqFromPdf(filePath, progressCallback = () =
                     }
                 }
 
+                // A continuation page has no header row: the "best" header guess is then some row whose
+                // description happens to say "unit", "item" or "total" (Studio 184 keys, page 2 at
+                // y=340), and everything above it — pictures and text — was thrown away as a logo.
+                // A real header sits above the first serial number.
+                if (headerY !== -1 && tableStartY !== -1 && headerY >= tableStartY - 2) {
+                    console.log(`   ↪️ Page ${pageIdx + 1}: header guess at Y=${Math.round(headerY)} is below S.N 1st row (Y=${Math.round(tableStartY)}) — no header on this page.`);
+                    headerY = -1;
+                }
+
                 // Fallback: If no S.N. found, use headerY
                 // The header line, not the first S.N: row 1's picture often starts above its serial number.
                 const hardLogoBoundary = headerY !== -1 ? headerY : (tableStartY !== -1 ? tableStartY - 60 : 150);
