@@ -9,6 +9,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { callGoogleMultimodalFallback } from './utils/llmPDFTable.js';
 import { safeParseJSON, callUniversalMultimodalAI, getProviderForModel, VISION_MODEL } from './utils/llmUtils.js';
+import { imagesBySerialRow, imageRowGroups, pairRowImages, imageCell } from './utils/boqImageRows.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,7 +49,8 @@ export async function extractProductBoqFromPdf(filePath, progressCallback = () =
         // On Vercel (serverless), we embed images as base64 data URIs directly into
         // cell data because the in-memory tempImageStore is not shared across
         // invocations — /api/temp-image/:id requests hit a fresh instance.
-        const imageRefs = [];
+        // Per page: { bySerial: Map<sn, picture[]>, groups: picture[][] } (server/utils/boqImageRows.js).
+        const pagesImages = [];
         let mupdf = null;
         let doc = null;
         const startedAt = Date.now();
@@ -59,9 +61,8 @@ export async function extractProductBoqFromPdf(filePath, progressCallback = () =
             if (!mupdf) mupdf = await import('mupdf');
             if (!doc) doc = mupdf.Document.openDocument(new Uint8Array(data), 'application/pdf');
 
-            // Track SN to Image mapping: Map<sn_string, dataUri>
-            const snImageMap = new Map();
             let imgCounter = 1;
+            let anchoredCount = 0;
 
             for (let pageIdx = 0; pageIdx < doc.countPages(); pageIdx++) {
                 await new Promise(resolve => setImmediate(resolve));
@@ -159,34 +160,20 @@ export async function extractProductBoqFromPdf(filePath, progressCallback = () =
                             if (pngBytes.length < 500) return;
                             const dataUri = `data:image/png;base64,${Buffer.from(pngBytes).toString('base64')}`;
 
-                            // B. SPATIAL LOCK TO S.N.
-                            let matchedSN = null;
-                            let bestDist = 120;
-                            for (const anchor of snAnchors) {
-                                const vDist = Math.abs(anchor.y - imgY);
-                                if (vDist < bestDist) {
-                                    bestDist = vDist;
-                                    matchedSN = anchor.sn;
-                                }
-                            }
-
-                            if (matchedSN) {
-                                snImageMap.set(`${pageIdx}_${matchedSN}`, dataUri);
-                            }
-
-                            pageImgsForSort.push({ y: bbox[1], url: dataUri });
+                            pageImgsForSort.push({ top: bbox[1], bottom: bbox[3], x: imgX, y: imgY, url: dataUri });
                         } catch (err) { }
                     }
                 });
 
-                pageImgsForSort.sort((a, b) => a.y - b.y);
-                for (const img of pageImgsForSort) {
-                    imageRefs.push({ ref: imgCounter++, url: img.url });
-                }
+                // B. Every picture to the S.N row it sits in (a row keeps all its pictures);
+                // without serial numbers, pictures sharing a row band go together.
+                const bySerial = imagesBySerialRow(pageImgsForSort, snAnchors);
+                pagesImages.push({ bySerial, groups: imageRowGroups(pageImgsForSort) });
+                imgCounter += pageImgsForSort.length;
+                for (const list of bySerial.values()) anchoredCount += list.length;
             }
 
-            imageRefs.spatialMap = snImageMap;
-            console.log(`   📸 Extraction complete: ${imageRefs.length} images, ${snImageMap.size} spatial locks (${Date.now() - startedAt}ms).`);
+            console.log(`   📸 Extraction complete: ${imgCounter - 1} images, ${anchoredCount} in S.N rows (${Date.now() - startedAt}ms).`);
         } catch (err) {
             console.error(`   ❌ mupdf critical extraction error:`, err);
         }
@@ -272,41 +259,16 @@ Instructions:
             throw new Error(`${modelName || 'AI'} returned no items from PDF`);
         }
 
-        // Smart image-to-row mapping:
-        // 1. Try spatial S.N mapping first (Primary anchoring)
-        // 2. Fall back to hasImage-based sequential mapping
-        let imgCursor = 0;
-        const spatialMap = imageRefs.spatialMap;
+        // Each row's pictures (all of them): by its S.N row on the page, else, for a row the model
+        // says has a picture, the next group of pictures sharing a row band.
+        const rowImages = pairRowImages(items, pagesImages);
 
         const rows = items.map((item, index) => {
-            let imgMatch = null;
             const sn = item.sn ? String(item.sn) : null;
-
-            // Priority 1: Spatial SN anchoring (Look across all possible page prefixes)
-            if (sn && spatialMap) {
-                // Check if any page has this SN. Since we don't know the exact page from the AI,
-                // we try common prefixes or just finding any match for this SN if it's unique.
-                for (let pCandidate = 0; pCandidate < 50; pCandidate++) {
-                    const candidateKey = `${pCandidate}_${sn}`;
-                    if (spatialMap.has(candidateKey)) {
-                        imgMatch = { url: spatialMap.get(candidateKey) };
-                        break;
-                    }
-                }
-            }
-
-            // Priority 2: hasImage-based sequential (if spatial failed or no SN)
-            if (!imgMatch && Array.isArray(imageRefs)) {
-                if (item.hasImage && imgCursor < imageRefs.length) {
-                    imgMatch = imageRefs[imgCursor];
-                    imgCursor++;
-                }
-            }
-
             return {
                 cells: [
                     { value: sn || String(index + 1) },
-                    { value: '', image: imgMatch ? { url: imgMatch.url } : null },
+                    imageCell(rowImages[index]),
                     { value: item.description || '' },
                     { value: item.qty != null ? String(item.qty) : '' },
                     { value: item.unit || '' },
