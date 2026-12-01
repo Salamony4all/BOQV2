@@ -12,13 +12,14 @@ import { fetchProductFacts } from './jsonldVerifier.js';
 import { fetchLiveProductImage, verifyImageUrl } from './veImageEnricher.js';
 import { locsFromSitemap } from './brandEnricher.js';
 import { getCanonicalBrandWebsite } from './brandLogos.js';
-import { callGoogle, GROUNDING_MODEL } from './llmUtils.js';
+import { callGoogle, claudeSettings, GROUNDING_MODEL } from './llmUtils.js';
 import { isMarketplaceUrl } from './veAutoDetectUtils.js';
 import { discoverOfficialOriginViaWeb, searchWebHtml } from './webSearchUtils.js';
 
 const FETCH_TIMEOUT_MS = 4500;
 const FACT_TIMEOUT_MS = 8500;
 const GROUNDED_TIMEOUT_MS = 11000;
+const CLAUDE_GROUNDED_TIMEOUT_MS = 50000;
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
@@ -493,14 +494,17 @@ Return ONLY valid JSON:
         + `. Return JSON only.`;
 
     try {
+        // Claude searches the web inside the call, reading pages first: it gets longer than Gemini
         const parsed = await withTimeout(
             callGoogle(system, user, true, providerModel || GROUNDING_MODEL),
-            GROUNDED_TIMEOUT_MS,
+            claudeSettings() ? CLAUDE_GROUNDED_TIMEOUT_MS : GROUNDED_TIMEOUT_MS,
             null
         );
         if (!parsed || typeof parsed !== 'object' || parsed.model === 'FAILED') return null;
 
-        const candidateUrl = parsed.websiteUrl && /^https?:\/\//i.test(parsed.websiteUrl) ? parsed.websiteUrl : '';
+        // The answer's own link, else the first product page Claude's search found
+        const foundPage = (parsed._sources || []).map((s) => s.url).find((u) => isDeepProductUrl(u) && !isMarketplaceUrl(u)) || '';
+        const candidateUrl = parsed.websiteUrl && /^https?:\/\//i.test(parsed.websiteUrl) ? parsed.websiteUrl : foundPage;
         let scraped = null;
         if (candidateUrl && isDeepProductUrl(candidateUrl) && !isMarketplaceUrl(candidateUrl)) {
             const facts = await fetchProductFacts(candidateUrl, { timeoutMs: FACT_TIMEOUT_MS });

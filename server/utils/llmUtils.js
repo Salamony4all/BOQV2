@@ -170,6 +170,9 @@ export function claudeSettings() {
 /** Output room per pipeline: tables and plans are long answers (streamed, so a long answer is allowed). */
 const CLAUDE_MAX_TOKENS = { pdf_boq: 32000, plan_vision: 32000, tender_map: 12000 };
 
+/** Most web searches one Claude product lookup may run ($10 per 1,000 searches). */
+const CLAUDE_SEARCHES_PER_LOOKUP = Number(process.env.CLAUDE_SEARCHES_PER_LOOKUP || 3);
+
 /** Pipelines whose answer is streamed: at the time limit the lines written so far are kept. */
 const CLAUDE_STREAMED = new Set(['pdf_boq', 'plan_vision']);
 
@@ -186,7 +189,7 @@ export function claudeTimeoutMs(pipeline, budgetMs = Infinity) {
 }
 
 /** One answer from Claude for a pipeline, logged like the Gemini ones. */
-async function claudeCall(cfg, systemPrompt, userPrompt, { assets = [], pipeline = 'matching', budgetMs = Infinity } = {}) {
+async function claudeCall(cfg, systemPrompt, userPrompt, { assets = [], pipeline = 'matching', budgetMs = Infinity, search = false } = {}) {
     const t0 = Date.now();
     const out = await callClaude({
         ...cfg,
@@ -194,11 +197,14 @@ async function claudeCall(cfg, systemPrompt, userPrompt, { assets = [], pipeline
         user: userPrompt,
         assets,
         maxTokens: CLAUDE_MAX_TOKENS[pipeline] || 8192,
-        timeoutMs: claudeTimeoutMs(pipeline, budgetMs),
-        stream: CLAUDE_STREAMED.has(pipeline),
+        // a search turn reads pages before answering: the full minute a short call may have
+        timeoutMs: search ? Math.max(claudeTimeoutMs(pipeline, budgetMs), Math.min(60000, budgetMs)) : claudeTimeoutMs(pipeline, budgetMs),
+        stream: !search && CLAUDE_STREAMED.has(pipeline),
+        ...(search ? { webSearch: { maxUses: CLAUDE_SEARCHES_PER_LOOKUP } } : {}),
     });
     const why = out.partial ? ', cut at the time limit: the lines written so far are kept' : out.stopReason === 'max_tokens' ? ', cut at the output limit' : '';
-    console.log(`  🟠 [Claude:${pipeline}] "${out.model}" answered in ${Date.now() - t0}ms (${out.usage?.input_tokens ?? '?'} in, ${out.usage?.output_tokens ?? '?'} out${why}).`);
+    const searched = search ? `, ${out.searches ?? out.usage?.web_search_requests ?? 0} web search(es), ${out.sources?.length || 0} page(s)` : '';
+    console.log(`  🟠 [Claude:${pipeline}] "${out.model}" answered in ${Date.now() - t0}ms (${out.usage?.input_tokens ?? '?'} in, ${out.usage?.output_tokens ?? '?'} out${searched}${why}).`);
     return out;
 }
 
@@ -452,13 +458,18 @@ export async function callGoogle(systemPrompt, userPrompt, useSearch = false, mo
     const effectivePipeline = pipeline || (useSearch ? 'grounding' : 'matching');
     const timeoutMs = PIPELINE_TIMEOUT_MS[effectivePipeline] || 25000;
 
-    // Claude chosen in Settings: the same prompt goes to Claude (without web search: grounded
-    // lookups are answered from what the model knows, as the free tier's rescue path does).
+    // Claude chosen in Settings: the same prompt goes to Claude. A grounded lookup (a product's
+    // official page, picture, specification) uses Claude's own web search, as Gemini uses Google
+    // Search; the pages it found come back as _sources.
     const claude = claudeSettings();
     if (claude) {
-        const out = await claudeCall(claude, systemPrompt, userPrompt, { pipeline: effectivePipeline });
+        const out = await claudeCall(claude, systemPrompt, userPrompt, { pipeline: effectivePipeline, search: useSearch });
         try {
-            return safeParseJSON(out.text);
+            const parsed = safeParseJSON(out.text);
+            if (parsed && typeof parsed === 'object' && Array.isArray(out.sources) && out.sources.length) {
+                Object.defineProperty(parsed, '_sources', { value: out.sources, enumerable: false });
+            }
+            return parsed;
         } catch (parseErr) {
             const lower = String(out.text || '').toLowerCase();
             if (lower.includes('failed') || lower.includes('not found')) return { model: 'FAILED', logic: out.text };

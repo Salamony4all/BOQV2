@@ -258,6 +258,11 @@ export async function veGetProductDetails(brand, model, providerModel = null, di
             if (directUrl && (!parsed.websiteUrl || parsed.websiteUrl.length < 5)) {
                 parsed.websiteUrl = directUrl;
             }
+            // Claude's web search found pages but the answer named none: the first product-looking page
+            if ((!parsed.websiteUrl || parsed.websiteUrl.length < 5) && Array.isArray(parsed._sources)) {
+                const page = parsed._sources.map((s) => s.url).find((u) => /^https?:\/\/[^/]+\/.+/.test(u) && !/(amazon|noon|ebay|aliexpress|pinterest)\./i.test(u));
+                if (page) parsed.websiteUrl = page;
+            }
 
             return { status: 'success', product: parsed };
         } catch (err) {
