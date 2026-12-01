@@ -75,6 +75,7 @@ import { enrichBrandFromOfficialSite } from './utils/brandEnricher.js';
 import { enrichBrandFromArchitonic } from './utils/architonicAdapter.js';
 import { fetchProductFacts } from './utils/jsonldVerifier.js';
 import { VE_CATEGORY_CONFIG, classifyFurnishingCategory, isGenuineContractBrand, findBrandInCatalog, NON_BRAND_MODEL_WORDS, BRAND_ALIASES } from './utils/veCategoryPriority.js';
+import { isHospitalitySpec, hospitalityPriority, isBudgetBrand } from '../src/utils/hospitalityTier.js';
 import { itemTypeSearch } from './utils/itemTypes.js';
 import { closestNote, itemCacheTag, keepIndoor, lineItemOf, productItemOf, productsForItem, setsForLine } from './utils/catalogItemTags.js';
 import { isBedSpecHeadline, expandNumberWords } from './utils/specArchetypes.js';
@@ -4702,10 +4703,15 @@ app.post('/api/ve-match-auto', async (req, res) => {
     // The line's item (drawn by Design & Build, or read from its words): matches stay within it
     const lineItem = lineItemOf(req.body, effectiveMatchDesc);
 
+    // Hotel FF&E (the BOQ is a hotel project, or the line itself reads as one): mid-to-high range
+    // makers only, never budget / staff-accommodation brands (src/utils/hospitalityTier.js).
+    const hospitality = req.body.projectType === 'hospitality' || isHospitalitySpec(enrichedDesc);
+    const hotelTag = hospitality ? ':hotel' : '';
+
     // Persistent + In-Memory Cache & In-Flight Request Coalescing
     const veSpecHash = buildSpecHash({
       description: effectiveMatchDesc,
-      mode: `ve_auto_v4:${itemCacheTag(lineItem.itemType)}:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
+      mode: `ve_auto_v4${hotelTag}:${itemCacheTag(lineItem.itemType)}:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
       tier: req.body.tier || req.body.budgetTier || 'mid',
       qty,
       unit
@@ -4716,7 +4722,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
       String(imageUrl || ''),
       String(req.body.tier || req.body.budgetTier || ''),
       includeLiveAlternatives === true ? 'liveAlt' : 'localAlt',
-      itemCacheTag(lineItem.itemType)
+      itemCacheTag(lineItem.itemType) + hotelTag
     ].join('||');
 
     const cachedEntry = VE_AUTO_RESULT_CACHE.get(veCacheKey);
@@ -4869,7 +4875,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
           ? await generateCrossBrandAlternativesAsync(matchedBrand, matchedModel, enrichedDesc, allLocalBrands, catHint, 4)
           : generateCrossBrandAlternatives(matchedBrand, matchedModel, enrichedDesc, allLocalBrands, catHint, 4);
         const proxyBase = getProxyBase(req);
-        return rawAlts.map(alt => ({
+        return rawAlts.filter(alt => !hospitality || !isBudgetBrand(alt.brand, findBrandInCatalog(alt.brand || '', allLocalBrands))).map(alt => ({
           ...alt,
           imageUrl: alt.imageUrl && alt.imageUrl.startsWith('https://') && !alt.imageUrl.includes('image-proxy')
             ? `${proxyBase}${encodeURIComponent(alt.imageUrl)}`
@@ -4963,7 +4969,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
 
       const furnishingCat = furnishingCatPrecheck;
       const catConfig = VE_CATEGORY_CONFIG[furnishingCat] || VE_CATEGORY_CONFIG.desking;
-      const prioritySequence = catConfig.priorityBrands;
+      const prioritySequence = hospitality ? hospitalityPriority(furnishingCat, catConfig.priorityBrands) : catConfig.priorityBrands;
+      if (hospitality) console.log(`  🏨 [VE Hotel FF&E] Mid-to-high range makers only for "${effectiveMatchDesc.slice(0, 50)}..."`);
 
       console.log(`\n🎯 [VE Priority Matcher] ${requestedMeta ? `No verified exact match for "${requestedMeta.requestedBrand} ${requestedMeta.requestedModel}" — falling back to local alternatives.` : 'Specification is unbranded/generic.'} Auto-categorized as "${catConfig.label}" (${furnishingCat}). Priority Sequence: ${prioritySequence.join(' ➔ ')}`);
 
@@ -5048,6 +5055,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
 
         const b = findBrandInCatalog(priorityBrandName, allLocalBrands);
         if (!b || !b.products || b.products.length === 0) continue;
+        if (hospitality && isBudgetBrand(b.name, b)) continue;
 
         const PRIORITY_CAT_FALLBACK_BUCKET = {
           desking: 'desking',
@@ -5340,7 +5348,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
     let llmQuotaExhausted = false;
     let identityResult;
     try {
-      identityResult = await veMatchAuto(enrichedDesc, providerModel, normalizedImageAssets, availableBrandNames, allLocalBrands);
+      identityResult = await veMatchAuto(enrichedDesc, providerModel, normalizedImageAssets, availableBrandNames, allLocalBrands, { hospitality });
     } catch (veAutoErr) {
       const msg = String(veAutoErr?.message || '');
       if (veAutoErr?.allModelsExhausted || /429|503|quota|spending cap|rate-limit|resource_exhausted|high demand|overloaded|unavailable|timed out|timeout|aborted|all google/i.test(msg)) {

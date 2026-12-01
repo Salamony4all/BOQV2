@@ -16,6 +16,7 @@ import { getApiBase } from '../utils/apiBase';
 import { getFullUrl } from '../utils/urlUtils';
 import { findDescColumn, cellImageUrls } from '../utils/boqUtils';
 import { recategorizeBoqRows } from '../utils/boqGroupingUtils';
+import { isHospitalityProject } from '../utils/hospitalityTier';
 import {
     PROJECT_PALETTE_PRESETS,
     resolveItemFinishes,
@@ -98,6 +99,9 @@ export default function ValueEngineeredModal({
         [rows]
     );
     const rowsRef = useRef(rows);
+    // A hotel BOQ (guest rooms, headboards, luggage racks, "184 KEYS"): matching keeps to
+    // mid-to-high range makers (src/utils/hospitalityTier.js).
+    const projectTypeOf = () => (isHospitalityProject((rowsRef.current || []).map(r => r?.description)) ? 'hospitality' : undefined);
     useEffect(() => { rowsRef.current = rows; }, [rows]);
     const lastLoadedTablesRef = useRef(null);
 
@@ -923,6 +927,7 @@ export default function ValueEngineeredModal({
             qty,
             unit,
             providerModel: aiSettings?.model,
+            projectType: projectTypeOf(),
             ...(!isAuto && targetBrand && targetBrand !== 'Auto' ? { brand: targetBrand } : {})
         };
 
@@ -2509,6 +2514,7 @@ export default function ValueEngineeredModal({
                 unit: row.unit,
                 scope: row.scope || '',
                 providerModel: aiSettings?.model,
+                projectType: projectTypeOf(),
                 ...(row.imageRef && isAuto ? { imageUrl: row.imageRef } : {}),
                 ...(!isAuto ? { brand: effectiveBrand } : {}),
                 ...(categoryScope && !isAuto && !isFitoutRow ? { category: categoryScope } : {})

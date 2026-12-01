@@ -13,6 +13,7 @@ import { getCanonicalBrandLogo, getCanonicalBrandWebsite, resolveBrandLogo, clas
 import { computeTokenOverlapScore } from '../embeddingService.js';
 import { discoverLiveWebAndArchitonicAlternatives } from './liveAlternativesDiscovery.js';
 import { fetchLiveProductImage } from './veImageEnricher.js';
+import { isBudgetBrand, hospitalityPriority, HOSPITALITY_PROMPT_NOTE } from '../../src/utils/hospitalityTier.js';
 
 const ALLOWED_CATEGORIES = Object.keys(TAXONOMY).join(', ');
 const ALLOWED_SUB_CATEGORIES = Object.values(TAXONOMY).flatMap(cat => Object.keys(cat)).join(', ');
@@ -830,7 +831,10 @@ function findCatalogProductByHeadline(description, catalogBrand) {
     return best;
 }
 
-export async function veMatchAuto(description, providerModel = null, assets = [], brandList = [], localCatalogs = []) {
+export async function veMatchAuto(description, providerModel = null, assets = [], brandList = [], localCatalogs = [], opts = {}) {
+    // Hotel FF&E: mid-to-high range makers only (src/utils/hospitalityTier.js)
+    const hospitality = Boolean(opts.hospitality);
+    if (hospitality) brandList = (brandList || []).filter((name) => !isBudgetBrand(name, findBrandInCatalog(name, localCatalogs)));
     return withRetry(async () => {
         // ── 1. DETERMINISTIC EXACTMATCH SHORT-CIRCUIT (< 5ms) ────────────────
         const specifiedDetails = extractSpecifiedProductDetails(description, localCatalogs);
@@ -1066,7 +1070,8 @@ export async function veMatchAuto(description, providerModel = null, assets = []
         } else {
             const detectedCat = classifyFurnishingCategory(description);
             const catCfg = VE_CATEGORY_CONFIG[detectedCat] || VE_CATEGORY_CONFIG.desking;
-            const availablePriorityBrands = (catCfg.priorityBrands || [])
+            const lanePriority = hospitality ? hospitalityPriority(detectedCat, catCfg.priorityBrands || []) : (catCfg.priorityBrands || []);
+            const availablePriorityBrands = lanePriority
                 .map(name => {
                     const hit = Array.isArray(localCatalogs) && localCatalogs.length > 0
                         ? findBrandInCatalog(name, localCatalogs)
@@ -1076,10 +1081,11 @@ export async function veMatchAuto(description, providerModel = null, assets = []
                 .filter(Boolean);
             const effectivePriority = availablePriorityBrands.length > 0
                 ? Array.from(new Set(availablePriorityBrands)).slice(0, 5)
-                : (catCfg.priorityBrands || []).slice(0, 5);
+                : lanePriority.slice(0, 5);
 
             system = VE_MATCH_AUTO_SYSTEM(hasValidImage, brandList);
             user = `Specification Item Description: "${description}"\nDetected Category: ${catCfg.label}\nMANDATORY PREFERRED PARTNER PRIORITY (STRICT ORDER): ${effectivePriority.join(' -> ')}\nTask: Match from the #1 preferred partner ("${effectivePriority[0]}") first if they manufacture this exact product archetype; only step down the priority list if the #1 brand lacks this product type. Do NOT default to Narbutas for soft seating, coffee tables, dining, outdoor, or classroom items when ${effectivePriority[0]} is preferred.`;
+            if (hospitality) user += `\n${HOSPITALITY_PROMPT_NOTE}`;
         }
 
         console.log(`  🤖 [VE Match Auto] Executing ${isBranded ? '🌟 BRANDED' : '🏢 CATEGORY PRIORITY'} match for: ${description.substring(0, 50)}... (Images: ${validAssets.length})`);
