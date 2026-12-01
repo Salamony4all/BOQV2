@@ -9,7 +9,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { callGoogleMultimodalFallback } from './utils/llmPDFTable.js';
 import { safeParseJSON, callUniversalMultimodalAI, getProviderForModel, VISION_MODEL } from './utils/llmUtils.js';
-import { imagesBySerialRow, imageRowGroups, pairRowImages, imageCell } from './utils/boqImageRows.js';
+import { imagesBySerialRow, imageRowGroups, pairRowImages, pairRowsByAnchors, imageCell } from './utils/boqImageRows.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -74,9 +74,37 @@ export async function extractProductBoqFromPdf(filePath, progressCallback = () =
 
                 // 1. EXTRACT ALL TEXT LINES
                 const lines = [];
+                // Words in reading order ({ str, x, y }), like pdf.js text items: what the
+                // built-in extractor anchors its rows on.
+                const words = [];
+                let word = null;
+                let lineChars = [];
+                let lineBox = null;
+                const endWord = () => {
+                    if (word && word.str.trim()) words.push({ str: word.str, x: word.x, y: (word.top + word.bottom) / 2 });
+                    word = null;
+                };
+                // mupdf's walker has beginLine/onChar/endLine (no onLine): the old onLine hook never
+                // fired, so no text, header or S.N was ever seen and pictures were paired blind.
                 page.toStructuredText().walk({
-                    onLine(bbox, line) {
-                        lines.push({ bbox, text: line.trim().toLowerCase() });
+                    beginLine(bbox) { lineChars = []; lineBox = bbox; },
+                    onChar(c, _origin, _font, size, quad) {
+                        lineChars.push(c);
+                        const x0 = Math.min(quad[0], quad[4]);
+                        const x1 = Math.max(quad[2], quad[6]);
+                        const top = Math.min(quad[1], quad[3]);
+                        const bottom = Math.max(quad[5], quad[7]);
+                        if (/\s/.test(c)) { endWord(); return; }
+                        if (word && x0 - word.right > (size || 10) * 0.4) endWord();
+                        if (!word) word = { str: '', x: x0, right: x1, top, bottom };
+                        word.str += c;
+                        word.right = x1;
+                        word.top = Math.min(word.top, top);
+                        word.bottom = Math.max(word.bottom, bottom);
+                    },
+                    endLine() {
+                        endWord();
+                        if (lineBox) lines.push({ bbox: lineBox, text: lineChars.join('').trim().toLowerCase() });
                     }
                 });
 
@@ -125,7 +153,8 @@ export async function extractProductBoqFromPdf(filePath, progressCallback = () =
                 }
 
                 // Fallback: If no S.N. found, use headerY
-                const hardLogoBoundary = tableStartY !== -1 ? tableStartY : (headerY !== -1 ? headerY : 150);
+                // The header line, not the first S.N: row 1's picture often starts above its serial number.
+                const hardLogoBoundary = headerY !== -1 ? headerY : (tableStartY !== -1 ? tableStartY - 60 : 150);
                 console.log(`   🎯 Page ${pageIdx + 1}: Table Head at Y=${Math.round(hardLogoBoundary)}`);
 
                 // 4. EXTRACT AND FILTER IMAGES
@@ -168,7 +197,7 @@ export async function extractProductBoqFromPdf(filePath, progressCallback = () =
                 // B. Every picture to the S.N row it sits in (a row keeps all its pictures);
                 // without serial numbers, pictures sharing a row band go together.
                 const bySerial = imagesBySerialRow(pageImgsForSort, snAnchors);
-                pagesImages.push({ bySerial, groups: imageRowGroups(pageImgsForSort) });
+                pagesImages.push({ bySerial, groups: imageRowGroups(pageImgsForSort), words, images: pageImgsForSort, headerY });
                 imgCounter += pageImgsForSort.length;
                 for (const list of bySerial.values()) anchoredCount += list.length;
             }
@@ -261,7 +290,10 @@ Instructions:
 
         // Each row's pictures (all of them): by its S.N row on the page, else, for a row the model
         // says has a picture, the next group of pictures sharing a row band.
-        const rowImages = pairRowImages(items, pagesImages);
+        // Same as the built-in extractor: rows found on the page by S.N / description words.
+        const anchoredImages = pairRowsByAnchors(items, pagesImages);
+        const rowImages = anchoredImages || pairRowImages(items, pagesImages);
+        console.log(`   🔗 Picture pairing: ${anchoredImages ? 'row anchors' : 'fallback groups'}, ${rowImages.filter((u) => u.length).length}/${items.length} rows with pictures.`);
 
         const rows = items.map((item, index) => {
             const sn = item.sn ? String(item.sn) : null;

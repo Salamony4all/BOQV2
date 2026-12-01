@@ -99,6 +99,80 @@ export function pairRowImages(items = [], pages = []) {
     });
 }
 
+const norm = (s) => String(s || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+
+/**
+ * The built-in extractor's pairing, for the AI table: find each row on the page by its
+ * serial number (a word on the left, x < 150) or, failing that, its description's first
+ * two significant words; fill gaps between found rows; then give each picture to the row
+ * whose band holds its middle (a band starts just above its row's anchor and ends just
+ * above the next one), so a row keeps every picture beside it.
+ * `pages` is [{ words: [{ str, x, y }] (reading order), images: [{ top, bottom, x, url }], headerY }].
+ * Returns null when no row could be found on any page (the caller falls back).
+ */
+export function pairRowsByAnchors(items = [], pages = []) {
+    const anchors = items.map(() => null); // { page, y }
+    let cur = { page: 0, idx: -1 };
+    items.forEach((item, i) => {
+        const sn = norm(item?.sn);
+        const desc = String(item?.description || '').split(/\s+/).map(norm).filter((w) => w.length > 3);
+        for (let p = cur.page; p < pages.length && !anchors[i]; p++) {
+            const words = pages[p].words || [];
+            const start = p === cur.page ? cur.idx + 1 : 0;
+            const below = (w) => pages[p].headerY == null || pages[p].headerY < 0 || w.y >= pages[p].headerY - 10;
+            let hit = -1;
+            for (let k = start; k < words.length && hit < 0; k++) {
+                const w = words[k];
+                if (!below(w)) continue;
+                const t = norm(w.str);
+                if (sn && t === sn && w.x < 150) { hit = k; break; }
+                if (desc.length && t === desc[0]) {
+                    if (desc.length === 1) { hit = k; break; }
+                    for (let n = k + 1; n < Math.min(words.length, k + 6); n++) {
+                        if (norm(words[n].str) === desc[1]) { hit = k; break; }
+                    }
+                }
+            }
+            if (hit >= 0) { anchors[i] = { page: p, y: words[hit].y }; cur = { page: p, idx: hit }; }
+        }
+    });
+    if (!anchors.some(Boolean)) return null;
+
+    // Rows not found: between two found rows on one page, in proportion; after the last found one, a row further on.
+    for (let i = 0; i < anchors.length; i++) {
+        if (anchors[i]) continue;
+        let a = i - 1; while (a >= 0 && !anchors[a]) a--;
+        let b = i + 1; while (b < anchors.length && !anchors[b]) b++;
+        const A = a >= 0 ? anchors[a] : null;
+        const B = b < anchors.length ? anchors[b] : null;
+        if (A && B && A.page === B.page) anchors[i] = { page: A.page, y: A.y + (B.y - A.y) * (i - a) / (b - a), guessed: true };
+        else if (A && (!B || B.page !== A.page)) anchors[i] = { page: A.page, y: A.y + (i - a) * 100, guessed: true };
+        else if (B) anchors[i] = { page: B.page, y: Math.max(0, B.y - (b - i) * 100), guessed: true };
+    }
+
+    const out = items.map(() => []);
+    pages.forEach((page, p) => {
+        const rows = anchors.map((a, i) => (a && a.page === p ? { i, y: a.y } : null)).filter(Boolean).sort((x, y) => x.y - y.y);
+        if (!rows.length || !(page.images || []).length) return;
+        const gaps = rows.slice(1).map((r, k) => r.y - rows[k].y).filter((g) => g > 0).sort((x, y) => x - y);
+        const typical = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 120;
+        const lead = Math.min(45, typical / 2);
+        const bands = rows.map((r, k) => ({
+            i: r.i,
+            y: r.y,
+            lo: k === 0 ? -Infinity : r.y - lead,
+            hi: k === rows.length - 1 ? r.y + Math.max(typical, 600) : rows[k + 1].y - lead,
+        }));
+        for (const img of [...page.images].sort((x, y) => (x.top - y.top) || (x.x - y.x))) {
+            const cy = (img.top + img.bottom) / 2;
+            let band = bands.find((b) => cy >= b.lo && cy < b.hi);
+            if (!band) band = bands.reduce((best, b) => (Math.abs(b.y - cy) < Math.abs(best.y - cy) ? b : best), bands[0]);
+            if (out[band.i].length < MAX_ROW_IMAGES) out[band.i].push(img.url);
+        }
+    });
+    return out;
+}
+
 /** The image cell of a row: all its pictures, the first as the main one. */
 export function imageCell(urls = []) {
     return urls.length

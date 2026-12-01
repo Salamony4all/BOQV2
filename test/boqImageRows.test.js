@@ -1,7 +1,7 @@
 // Pairing a BOQ PDF's pictures with its rows (server/utils/boqImageRows.js): a row keeps all
 // its pictures, and a row with two never pushes the later rows' pictures down.
 import assert from 'node:assert/strict';
-import { imagesBySerialRow, imageRowGroups, pairRowImages, imageCell } from '../server/utils/boqImageRows.js';
+import { imagesBySerialRow, imageRowGroups, pairRowImages, pairRowsByAnchors, imageCell } from '../server/utils/boqImageRows.js';
 
 let passed = 0;
 const check = (name, fn) => { fn(); passed++; console.log(`  ok ${name}`); };
@@ -51,6 +51,38 @@ check('a serial number on two pages is taken page by page', () => {
 check('the image cell carries all pictures, the first as the main one', () => {
     assert.deepEqual(imageCell(['x', 'y']), { value: '', image: { url: 'x' }, images: [{ url: 'x' }, { url: 'y' }] });
     assert.deepEqual(imageCell([]), { value: '', image: null });
+});
+
+// The built-in extractor's way, on the live PDF's layout (AL MAZYOUNAH page 1): S.N words on
+// the left, the dining table's two pictures (top 277 and 322) both in row 2's band.
+const w = (str, x, y) => ({ str, x, y });
+const page1 = {
+    headerY: 161,
+    words: [w('S.N', 40, 165), w('Description', 200, 165),
+        w('1', 50, 232), w('Rubber', 200, 232), w('flooring', 240, 232),
+        w('2', 50, 316), w('Dining', 200, 316), w('table', 240, 316),
+        w('3', 50, 400), w('Three', 200, 400), w('seater', 240, 400),
+        w('4.', 50, 479), w('High', 200, 479), w('back', 240, 479)],
+    images: [pic('rubber', 210, 100, 50), pic('table', 277, 100, 30), pic('chair', 322, 100, 30), pic('three-seater', 376, 100, 50), pic('high-back', 448, 100, 60)],
+};
+const aiItems = [
+    { sn: '1', description: 'Rubber flooring' },
+    { sn: '2', description: 'Dining table with chairs' },
+    { sn: '3', description: 'Three seater sofa' },
+    { sn: '4', description: 'High back chair' },
+];
+
+check('rows found by S.N words keep every picture in their band (built-in pairing)', () => {
+    assert.deepEqual(pairRowsByAnchors(aiItems, [page1]), [['rubber'], ['table', 'chair'], ['three-seater'], ['high-back']]);
+});
+
+check('a row with no S.N on the page is found by its description words', () => {
+    const noSn = { ...page1, words: page1.words.filter((x) => !/^\d/.test(x.str)) };
+    assert.deepEqual(pairRowsByAnchors(aiItems, [noSn]), [['rubber'], ['table', 'chair'], ['three-seater'], ['high-back']]);
+});
+
+check('no row found anywhere hands back null (caller falls back)', () => {
+    assert.equal(pairRowsByAnchors([{ sn: '99', description: 'zzzz' }], [{ ...page1, words: [] }]), null);
 });
 
 console.log(`boq image rows: ${passed} checks passed`);
