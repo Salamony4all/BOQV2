@@ -5609,7 +5609,11 @@ app.post('/api/ve-match-auto', async (req, res) => {
         .map(name => findBrandInCatalog(name, allLocalBrands))
         .filter(b => b && Array.isArray(b.products) && b.products.length > 0);
       const topPreferredBrand = availablePreferred[0];
-      if (topPreferredBrand) {
+      // Hotel lines: the web's best match stands when its maker is mid/high range (West Elm, Yataş
+      // ...); the lane's own list starts with HADID, which hotels never get.
+      const chosenInHotelLane = Boolean(hospitality && canonicalBrand
+        && !isBudgetBrand(canonicalBrand, findBrandInCatalog(canonicalBrand, allLocalBrands)));
+      if (topPreferredBrand && !chosenInHotelLane) {
         const topNameNorm = topPreferredBrand.name.toLowerCase().trim();
         const chosenNorm = String(canonicalBrand || '').toLowerCase().trim();
         if (chosenNorm !== topNameNorm) {

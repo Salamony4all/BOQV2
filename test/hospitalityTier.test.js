@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { isHospitalitySpec, isHospitalityProject, hospitalityPriority, isBudgetBrand } from '../src/utils/hospitalityTier.js';
 import { VE_CATEGORY_CONFIG, classifyFurnishingCategory } from '../server/utils/veCategoryPriority.js';
+import { classifyContractCategory } from '../server/utils/brandLogos.js';
 
 let passed = 0;
 const check = (name, fn) => { fn(); passed++; console.log(`  ok ${name}`); };
@@ -75,6 +76,22 @@ check('hotel lines are classified by their item, not their room ("TWIN BED - SID
         'Workstation 1600x800 with screen': 'desking',
     };
     for (const [d, want] of Object.entries(cases)) assert.equal(classifyFurnishingCategory(d), want, d);
+});
+
+check('matched hotel products get their own category, not "Office Seating / Conference Chairs"', () => {
+    const cases = [
+        [['Office Seating', 'Conference Chairs', 'Emmett Vertical Tufted Headboard', ''], 'Furniture/Beds'],
+        [['Furniture', 'Beds', 'Somni Base', 'storage bed base'], 'Furniture/Beds'],
+        [['', '', 'Quadro Bedside Table', ''], 'Storage/cabinets'],
+        [['', '', 'Brass and Black Oval Wall Sconce', ''], 'Lighting/Decorative Lighting'],
+        [['', '', 'Myza Rug - 200x290 cm', ''], 'Flooring/Broadloom'],
+        [['', '', 'Mid-Century Media Console', ''], 'Storage/credenzas'],
+        [['', '', 'Catifa Sensit', 'chair'], 'Office Seating/Conference Chairs'],
+    ];
+    for (const [args, want] of cases) {
+        const r = classifyContractCategory(...args);
+        assert.equal(`${r.mainCategory}/${r.subCategory}`, want, args[2]);
+    }
 });
 
 console.log(`hospitality tier: ${passed} checks passed`);

@@ -277,6 +277,36 @@ export function classifyContractCategory(mainHint, subHint, model, description) 
         return { mainCategory: 'Furniture', subCategory: 'Beds' };
     }
 
+    // ── 2.6 HOTEL ROOM, BEDROOM & DECOR (judged on the product's own name). Before, a headboard,
+    // mattress, nightstand, lamp or rug matched no office rule and fell to the seating default
+    // ("Office Seating / Conference Chairs").
+    const nameText = (String(model || '').trim() ? titleOnly : `${titleOnly} ${String(description || '').split(/[\r\n|.:]+/)[0]}`).toLowerCase();
+    if (/\b(headboards?|bed\s*bases?|bed\s*frames?|mattress(?:es)?|divan|bedsteads?|bed\s*runners?|luggage\s*racks?|sofa\s*beds?)\b/i.test(nameText)
+        || (/^\s*beds?\s*$/i.test(String(subHint || '')) && !/\b(chair|sofa|desk|table|lamp|rug|mirror)\b/i.test(String(model || '')))) {
+        return { mainCategory: 'Furniture', subCategory: 'Beds' };
+    }
+    if (/\b(night\s*stands?|nightstands?|bedside\s*(?:tables?|units?|cabinets?)|dressers?|chests?\s*of\s*drawers|mini\s*-?\s*bar|minibar)\b/i.test(nameText)) {
+        return { mainCategory: 'Storage', subCategory: 'cabinets' };
+    }
+    if (/\bwardrobes?\b/i.test(nameText)) {
+        return { mainCategory: 'Storage', subCategory: 'wardrobes' };
+    }
+    if (/\b(tv\s*(?:stand|unit|console|cabinet)s?|media\s*(?:console|unit|cabinet)s?|sideboards?)\b/i.test(nameText)) {
+        return { mainCategory: 'Storage', subCategory: 'credenzas' };
+    }
+    if (/\b(lamps?|sconces?|reading\s*lights?|chandeliers?|pendant\s*lights?|floor\s*lights?)\b/i.test(nameText)) {
+        return { mainCategory: 'Lighting', subCategory: 'Decorative Lighting' };
+    }
+    if (/\bmirrors?\b/i.test(nameText) && !/\b(wardrobe|cabinet|dresser|vanity)\b/i.test(nameText)) {
+        return { mainCategory: 'Finishes (Painting & Decoration)', subCategory: 'Mirrors' };
+    }
+    if (/\b(art\s*works?|artworks?|wall\s*art|paintings?|canvas\s*prints?|framed\s*prints?)\b/i.test(nameText)) {
+        return { mainCategory: 'Finishes (Painting & Decoration)', subCategory: 'Artwork' };
+    }
+    if (/\b(rugs?|area\s*rugs?)\b/i.test(nameText)) {
+        return { mainCategory: 'Flooring', subCategory: 'Broadloom' };
+    }
+
     // ── 3. FOLDING, NESTING, TRAINING & STACKING CHAIRS ──
     if (/\b(foldable chair|folding chair|training chair|nesting chair|nesting training chair|educational chair|piper|pila|stackable chair|stacking chair|seminar chair|round chair \(foldable\))\b/i.test(combined)) {
         return { mainCategory: 'Office Seating', subCategory: 'Training Chairs' };
