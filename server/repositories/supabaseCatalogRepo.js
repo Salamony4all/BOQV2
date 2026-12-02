@@ -61,6 +61,8 @@ export const CATEGORY_BENCHMARK_RATES_OMR = {
   benchesAndPublicSeating: { budgetary: 120, mid: 270, high: 540 },
   foldingAndPortableSeating: { budgetary: 22, mid: 52, high: 110 },
   commercialAccessories: { budgetary: 25, mid: 75, high: 180 },
+  washroomAccessories: { budgetary: 20, mid: 34, high: 58 },
+  commercialAppliances: { budgetary: 85, mid: 165, high: 320 },
   genericAccessories: { budgetary: 15, mid: 35, high: 75 },
   bedsAndAccommodation: { budgetary: 90, mid: 180, high: 340 },
   customLandscapeAndTerrazzo: { budgetary: 220, mid: 410, high: 680 },

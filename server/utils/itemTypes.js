@@ -72,6 +72,8 @@ export const ITEM_TYPES = {
   kitchen: { label: 'Kitchen', family: 'kitchen' },
   flooring: { label: 'Flooring', family: 'flooring' },
   av: { label: 'Screen or display (AV)', family: 'av' },
+  'washroom-accessory': { label: 'Washroom accessory', family: 'washroom-accessory' },
+  appliance: { label: 'Appliance', family: 'appliance' },
 };
 
 // What a line of one item type may take: `exact` items are the same thing under
@@ -123,7 +125,7 @@ export function itemTypeSearch(type) {
 }
 
 // Lines that are not loose furniture: no furniture product should be offered for them.
-export const NOT_FURNITURE = new Set(['av', 'partition', 'flooring', 'kitchen']);
+export const NOT_FURNITURE = new Set(['av', 'partition', 'flooring', 'kitchen', 'appliance', 'washroom-accessory']);
 
 export const ITEM_TAGGER_VERSION = 1;
 
@@ -133,12 +135,14 @@ const NUM = '(?:one|two|three|four|five|six|seven|eight|ten|twelve|\\d{1,2})';
 // names the kind of thing but not which one; another field may say more.
 const RULES = [
   // things that only look like furniture
-  ['av', /\b(?:(?:led |lcd |oled |touch )?(?:display|tv|television) screens?|(?:led|lcd|oled) (?:displays?|tvs?|screens?)|interactive (?:displays?|panels?|screens?|whiteboards?)|tvs?|televisions?|digital signage|projectors?|projection screens?|video walls?)\b/],
+  ['av', /\b(?:(?:led |lcd |oled |qled |touch |4k |uhd |hd )+(?:(?:hd |uhd |4k |smart )*(?:display|tv|television) screens?|(?:hd |uhd |4k |smart )*(?:displays?|tvs?|screens?))|interactive (?:displays?|panels?|screens?|whiteboards?)|tvs?|televisions?|digital signage|projectors?|projection screens?|video walls?)\b/],
   ['lamp', /\b(?:(?:table|floor|desk|pendant|wall|reading|task|standing) (?:lamps?|lights?)|led (?:under[- ]cabinet|lights?|strips?|lamps?)|lamps?|lighting|luminaires?|lampada)\b/],
   ['umbrella', /\b(?:umbrellas?|parasols?)\b/],
   ['lounger', /\b(?:sun ?loungers?|loungers?|sun ?beds?|chaise longue|daybeds?|day beds?)\b/],
   ['flooring', /\b(?:carpet tiles?|floor(?:ing)? tiles?|vinyl flooring|flooring)\b/],
   ['kitchen', /\b(?:kitchenettes?|pantry units?|modular kitchens?|kitchen units?)\b/],
+  ['washroom-accessory', /\b(?:(?:liquid |foam |auto(?:matic)? |counter[- ]mounted |wall[- ]mounted |surface[- ]mounted )?soap dispensers?|hand saniti[sz]er dispensers?|(?:paper |folded |roll |hand )?towel dispensers?(?: (?:and|&) waste (?:receptacles?|bins?))?|hand dryers?|jet dryers?|airblades?|toilet (?:tissue|paper|roll) (?:dispensers?|holders?)|jumbo roll dispensers?|sanitary (?:napkin |waste )?(?:disposal (?:bins?|receptacles?|units?)|disposals?|bins?|receptacles?)|napkin disposals?(?: bins?)?|(?:handicap |disabled |accessible |stainless )?grab (?:bars?|rails?)|hinged support rails?|robe hooks?|seat[- ]?cover dispensers?|(?:baby|diaper|nappy) changing stations?)\b/],
+  ['appliance', /\b(?:refrigerators?|fridges?|freezers?|chillers?|beverage coolers?|(?:filtered |drip |capsule |bean[- ]to[- ]cup |commercial )?coffee (?:machines?|makers?|brewers?)|espresso machines?|cappuccino machines?|nespresso(?: machines?)?|aguila \d+|microwaves?(?: ovens?)?|dishwashers?|glasswashers?|water (?:dispensers?|coolers?|boilers?|purifiers?)|drinking fountains?|(?:electric )?kettles?|hot water urns?|ice ?makers?|toasters?|blenders?|(?:paper |document )?shredders?|air purifiers?|vacuum cleaners?)\b/],
   ['partition', /\b(?:partition walls?|wall partition(?: systems?)?|partitioning|partition systems?|glass partitions?|demountable walls?|sound insulating partition(?: systems?)?|media walls?|mediawall|conference walls?|focus walls?)\b/],
   ['booth', /\b(?:(?:phone|telephone|work|focus|meeting|acoustic|office) (?:booths?|pods?)|booths?(?! seating)|room[- ]in[- ]room(?: systems?)?|soundproofing room[- ]in[- ]room systems?|pods?(?! of))\b/],
   ['acoustic-panel', /\b(?:acoustic (?:wall )?panels?|acoustic columns?|wall panels?|sound absorbing (?:objects?|wall systems?|panels?|ceiling)|acoustic baffles?|baffles?|acoustic tiles?)\b/],
@@ -147,7 +151,7 @@ const RULES = [
   ['cable-management', /\b(?:cable (?:trays?|baskets?|management|spines?|risers?|ducts?|channels?|chains?|troughs?)|wire (?:management|managerment|trays?|baskets?)|wires managerment|vertebra|grommets?)\b/],
   ['power-unit', /\b(?:power (?:modules?|units?|boxes?|sockets?|outlets?|strips?|access|data|& data|and data|& electrification|hubs?)|electrical accessories|accesorios el[eé]ctricos|electrification|(?:data|wire box|floor|desk) sockets?|sockets?|usb chargers?|wireless chargers?|power data socked)\b/],
   ['coat-stand', /\b(?:coat (?:stands?|racks?|hangers?|trees?)|clothes racks?|hat stands?|valet stands?)\b/],
-  ['whiteboard', /\b(?:white ?boards?|writing boards?|flip ?charts?|pin ?boards?|notice boards?|glass boards?|marker boards?)\b/],
+  ['whiteboard', /\b(?:white ?boards?|white magnetic boards?|magnetic (?:white ?)?boards?|writing boards?|flip ?charts?|pin ?boards?|notice boards?|glass boards?|marker boards?)\b/],
   ['plant', /\b(?:planters?|plant pots?|plants?|moss walls?|greenery)\b/],
   ['mirror', /\bmirrors?\b/],
   ['rug', /\b(?:rugs?|area carpets?)\b/],
@@ -172,7 +176,7 @@ const RULES = [
   ['auditorium-seat', /\b(?:auditorium(?: seats?| seating| chairs?)?|theat(?:er|re) (?:seats?|seating|chairs?)|cinema seats?|tip[- ]up seats?|lecture hall seating)\b/],
   ['stool', /\b(?:(?:bar|counter|high|kitchen|swivel|perch|low|work|draughtsman|drafting) stools?|stools?|barstools?|taburetes?|sgabell[io]|tabure|high chairs?)\b/],
   ['bench', /\b(?:benches|bench(?! (?:desks?|workstations?|systems?|desking))|banquettes?|booth seating|beam seating|public seating|airport seating|waiting seating|bancos?)\b/],
-  ['task-chair', /\b(?:(?:task|office|swivel|operator|operative|ergonomic|mesh|executive|manager(?:ial)?|secretary|staff|supervisor|work|desk|computer|gaming|drafting) chairs?|office swivel|swivel office|executive\/managerial chairs?|sillas? de oficina|sillas? operativas?)\b/],
+  ['task-chair', /\b(?:(?:task|office|swivel|operator|operative|ergonomic|mesh|executive|manager(?:ial)?|secretary|staff|supervisor|work|desk|computer|gaming|drafting) (?:(?:high|mid|medium|low)[- ]?back )?chairs?|office swivel|swivel office|executive\/managerial chairs?|sillas? de oficina|sillas? operativas?)\b/],
   ['dining-chair', /\b(?:(?:dinn?ing|dinn?ing room|caf[eé]|restaurant|bistro|kitchen) (?:chairs?|armchairs?))\b/],
   ['chair', /\b(?:multi[- ]?purpose chairs?|visitor chairs?|guest chairs?|side chairs?|conference chairs?|meeting chairs?|stack(?:ing|able) (?:chairs?|armchairs?)|cantilever chairs?|training chairs?|lecture chairs?|school chairs?|student chairs?|classroom chairs?|folding chairs?|waiting chairs?|reception chairs?|polypropylene chairs?|plastic chairs?|outdoor chairs?|visitors?)\b/],
   ['chair', /\b(?:chairs?|sillas?|sedi[ae]|siege|si[eè]ges?|sandalye|office seating)\b/, true],
@@ -182,7 +186,7 @@ const RULES = [
   ['l-desk', /\b(?:l[- ]?shaped?(?: (?!reception)[a-z]+){0,2} (?:desks?|workstations?|tables?)|l ?shaped? (?:single|1) (?:person|pax|user)|corner desks?|desks? with (?:a )?(?:side |service )?return|(?:executive )?desks? (?:and|\+|&) (?:side )?returns?|mesas? con ala|ala auxiliar)\b/],
   ['desk-return', /\b(?:(?:side|desk|executive) returns?|returns?(?= (?:units?|tables?|desks?))|return tables?|desk extensions?|extension (?:tables?|units?))\b/],
   ['reception-desk', /\b(?:reception (?:desks?|counters?|units?)|counters?(?! (?:stools?|tables?|chairs?|tops?))|front desks?|information desks?)\b/],
-  ['workstation', new RegExp(`\\b(?:workstations?|work stations?|bench (?:desks?|workstations?|systems?|desking)|benching|desking systems?|desk systems?|clusters?(?: of ${NUM})?|cubicles?|call cent(?:er|re)(?: workstations?)?|face to face|back to back|pods? of ${NUM}|mesas? bench|(?:two|three|four|five|six|eight|ten|twelve|[2-9]|1[0-9]) ?pax|${NUM}[- ](?:person|people|pax|user|way) (?:desks?|workstations?|clusters?|bench(?:es)?|face to face))\\b`)],
+  ['workstation', new RegExp(`\\b(?:workstations?|work stations?|bench (?:desks?|workstations?|systems?|desking)|benching|desking systems?|desk systems?|clusters?(?: of ${NUM})?|cubicles?|call cent(?:er|re)(?: workstations?)?|face to face|back to back|pods? of ${NUM}|mesas? bench|${NUM}[- ](?:person|people|pax|user|way) (?:desks?|workstations?|clusters?|bench(?:es)?|face to face))\\b`)],
   ['meeting-table', /\b(?:(?:meeting|conference|boardroom|board room|training|seminar|classroom|learning|folding|collaborative|huddle|team) tables?|conference furniture|boardroom|mesas? (?:de )?juntas|juntas)\b/],
   ['dining-table', /\b(?:(?:dinn?ing|caf[eé]|bistro|restaurant|canteen|cafeteria|picnic|kitchen) tables?)\b/],
   ['coffee-table', /\b(?:(?:coffee|center|centre|cocktail|low|lounge|tea) tables?|sehpa)\b/],
@@ -194,8 +198,8 @@ const RULES = [
   ['table', /\b(?:tables?|mesas?|masa(?:lar)?|tavol[io]|table-seat combinations?|surfaces)\b/, true],
 
   // storage
-  ['pedestal', /\b(?:(?:mobile|under ?desk|desk|fixed|movable) (?:pedestals?|pedastals?)|pedastals?|pedestals?(?! (?:bases?|tables?|legs?|foot|feet))|caddy|caddies|cajoneras?|drawer units?|mobile drawers?)\b/],
-  ['filing', /\b(?:filing(?: cabinets?)?|file cabinets?|lateral files?|systemfile|files? drawers?)\b/],
+  ['pedestal', /\b(?:(?:mobile|under[- ]?desk|desk|fixed|movable) (?:pedestals?|pedastals?|(?:[234][- ]?)?drawers?)|pedastals?|pedestals?(?! (?:bases?|tables?|legs?|foot|feet))|caddy|caddies|cajoneras?|drawer units?|mobile drawers?)\b/],
+  ['filing', /\b(?:(?:lateral )?fil(?:ing|ling)(?: cabinets?)?|file cabinets?|lateral files?|systemfile|files? drawers?)\b/],
   ['locker', /\b(?:lockers?|taquillas?)\b/],
   ['wardrobe', /\b(?:wardrobes?|armoires?|closets?|cloakrooms?|armarios? ropero)\b/],
   ['dresser', /\b(?:chests? of drawers|dressers?|drawer chests?|commodes?|dressing (?:tables?|units?))\b/],

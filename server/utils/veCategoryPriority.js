@@ -203,6 +203,30 @@ export const VE_CATEGORY_CONFIG = {
             'nightstand', 'dresser', 'dressing table', 'chest of drawers'
         ]
     },
+    washroomAccessories: {
+        id: 'washroomAccessories',
+        label: 'Washroom & Sanitary Accessories',
+        priorityBrands: ['Bobrick', 'Mediclinics', 'Franke', 'Dolphin Solutions', 'Dyson', 'Bradley'],
+        keywords: [
+            'soap dispenser', 'liquid soap dispenser', 'foam soap dispenser', 'hand sanitizer dispenser',
+            'paper towel dispenser', 'towel dispenser', 'hand dryer', 'jet dryer', 'airblade',
+            'toilet tissue dispenser', 'toilet roll holder', 'toilet paper dispenser', 'jumbo roll dispenser',
+            'sanitary napkin disposal', 'sanitary bin', 'grab bar', 'handicap grab rail', 'robe hook',
+            'seat cover dispenser', 'baby changing station', 'bobrick', 'bubrick', 'mediclinics'
+        ]
+    },
+    commercialAppliances: {
+        id: 'commercialAppliances',
+        label: 'Pantry & Commercial Appliances',
+        priorityBrands: ['Bosch', 'LG', 'Nespresso', 'Bunn', 'Breville', 'Franke', 'Samsung', 'Fellowes', 'Amazon'],
+        keywords: [
+            'refrigerator', 'fridge', 'freezer', 'chiller', 'coffee machine', 'coffee maker',
+            'filtered coffee', 'drip coffee', 'espresso machine', 'nespresso', 'aguila',
+            'microwave', 'microwave oven', 'dishwasher', 'water dispenser', 'water cooler',
+            'electric kettle', 'kettle', 'water boiler', 'ice maker', 'toaster', 'blender',
+            'paper shredder', 'shredder', 'air purifier', 'vacuum cleaner'
+        ]
+    },
     genericAccessories: {
         id: 'genericAccessories',
         label: 'Generic & Retail Accessories',
@@ -211,8 +235,9 @@ export const VE_CATEGORY_CONFIG = {
             'cable grommet', 'power strip', 'monitor arm', 'pencil drawer', 'extension cord',
             'craft cart', 'sewing', 'consumer accessory', 'generic cable', 'power box',
             'mobile cart', 'vendor cart', 'retail cart', 'awning', 'food cart', 'utility cart',
-            'trolley', 'whiteboard', 'notice board', 'waste bin', 'trash can', 'desk lamp',
-            'floor lamp', 'table lamp', 'clock', 'cushion', 'pillow'
+            'trolley', 'whiteboard', 'notice board', 'waste bin', 'trash can', 'pedal bin',
+            'recycling bin', 'desk lamp', 'floor lamp', 'table lamp', 'clock', 'cushion', 'pillow',
+            'desk organizer', 'chair mat', 'door mat', 'coat hanger', 'safe box', 'first aid kit'
         ]
     }
 };
@@ -259,8 +284,17 @@ export function classifyFurnishingCategory(description = '') {
         || /\b(prayer\s*room\s*carpet|carpet\s*with\s*underlay)\b/i.test(text)) {
         return 'fitoutArchitectural';
     }
-    if (/\b(plastic\s*sheet|chair\s*mat|floor\s*protector)\b/i.test(firstLine)) {
+    if (/\b(plastic\s*sheet|chair\s*mat|floor\s*protector|door\s*mat|entrance\s*mat|first\s*aid\s*(?:kit|box)|key\s*cabinet|digital\s*safe|security\s*safe|safe\s*box)\b/i.test(firstLine)) {
         return 'genericAccessories';
+    }
+    // Washroom & sanitary equipment (Bobrick / Mediclinics / Franke / Dyson)
+    if (/\b(soap\s*dispensers?|saniti[sz]er\s*dispensers?|paper\s*towel\s*dispensers?|towel\s*dispensers?|hand\s*dryers?|jet\s*dryers?|airblades?|toilet\s*(?:tissue|paper|roll)\s*(?:dispensers?|holders?)|jumbo\s*roll\s*dispensers?|sanitary\s*(?:napkin|bin|disposal|receptacle)|napkin\s*disposals?|grab\s*(?:bars?|rails?)|handicap\s*(?:grab|support)|hinged\s*support\s*rails?|robe\s*hooks?|seat[\s-]?cover\s*dispensers?|(?:baby|diaper|nappy)\s*changing\s*stations?|bobrick|bubrick|mediclinics)\b/i.test(firstLine)) {
+        return 'washroomAccessories';
+    }
+    // Pantry, kitchen & office commercial appliances (refrigerators, coffee machines, Nespresso, microwaves, dishwashers, water coolers, kettles, shredders)
+    if (/\b(refrigerators?|fridges?|freezers?|chillers?|beverage\s*coolers?|(?:filtered\s*|drip\s*|capsule\s*|bean[\s-]?to[\s-]?cup\s*|commercial\s*)?coffee\s*(?:machines?|makers?|brewers?)|espresso\s*machines?|cappuccino\s*machines?|nespresso|aguila\s*\d+|microwaves?(?:\s*ovens?)?|dishwashers?|glasswashers?|water\s*(?:dispensers?|coolers?|boilers?|purifiers?)|drinking\s*fountains?|electric\s*kettles?|kettles?|hot\s*water\s*urns?|ice\s*makers?|icemakers?|toasters?|panini|blenders?|juicers?|induction\s*hobs?|cooktops?|cooking\s*ranges?|built[\s-]?in\s*ovens?|electric\s*ovens?|extractor\s*hoods?|range\s*hoods?|(?:paper\s*|document\s*)?shredders?|air\s*purifiers?|vacuum\s*cleaners?|steam\s*irons?|hair\s*dryers?)\b/i.test(firstLine)
+        && !/\b(coffee\s*tables?|side\s*tables?|pantry\s*(?:cabinet|counter|sink|chair|table))\b/i.test(firstLine)) {
+        return 'commercialAppliances';
     }
     // The item's own name (before its first ":" or "."): hotel room pieces that would otherwise
     // fall to the desk default
@@ -293,7 +327,7 @@ export function classifyFurnishingCategory(description = '') {
     if (isSteelStorageSpec(firstLine, text)) {
         return 'steelStorage';
     }
-    if (/\b(shoe\s*rack|coat\s*rack|storage\s*rack|shelving\s*rack|wardrobe|credenza|bookcase|filing\s*cabinet|high\s*cabinet|low\s*cabinet)\b/i.test(firstLine)
+    if (/\b(shoe\s*rack|coat\s*rack|storage\s*rack|shelving\s*rack|wardrobe|credenza|bookcase|fil(?:ing|ling)\s*cabinet|high\s*cabinet|low\s*cabinet|under[\s-]?desk\s*(?:pedestal|\d*\s*drawers?)|mobile\s*pedestal)\b/i.test(firstLine)
         || /^cabinet\b/i.test(firstLine)) {
         return 'storage';
     }
@@ -303,7 +337,7 @@ export function classifyFurnishingCategory(description = '') {
     if (/\b(vip\s*chair|vvip\s*chair|executive\s*chair|task\s*chair|visitor\s*chair|meeting\s*chair|office\s*chair|swivel\s*chair|staff\s*chair)\b/i.test(firstLine)) {
         return 'taskSeating';
     }
-    if (/\b(desk|workstation|meeting\s*(?:room\s*)?table|conference\s*table|boardroom\s*table|movable\s*meeting\s*table|folding\s*(?:meeting\s*|conference\s*|training\s*)?table|flip[\s-]?top\s*table|reception\s*(desk|counter))\b/i.test(firstLine) && !/\b(desk\s*lamp|desk\s*organizer|desk\s*pad|cable|grommet|power\s*box)\b/i.test(firstLine)) {
+    if (/\b(desk|workstation|meeting\s*(?:room\s*)?table|conference\s*table|boardroom\s*table|movable\s*meeting\s*table|folding\s*(?:meeting\s*|conference\s*|training\s*)?table|flip[\s-]?top\s*table|reception\s*(desk|counter))\b/i.test(firstLine) && !/\b(desk\s*lamp|desk\s*organi[sz]er|desk\s*pad|under[\s-]?desk|cable|grommet|power\s*box)\b/i.test(firstLine)) {
         return 'desking';
     }
     if (/\b(vip\s*lounge|lounge|waiting\s*area|courtyard)\b/i.test(firstLine) && /\b(furniture\s*set|sofa|seating|armchair)\b/i.test(firstLine)) {
@@ -359,9 +393,21 @@ export function classifyFurnishingCategory(description = '') {
         return 'foldingAndPortableSeating';
     }
 
+    // 2.0 Washroom & Sanitary Accessories (Bobrick, Mediclinics, Franke, Dyson)
+    if (/\b(soap\s*dispensers?|saniti[sz]er\s*dispensers?|paper\s*towel\s*dispensers?|towel\s*dispensers?|hand\s*dryers?|jet\s*dryers?|airblades?|toilet\s*(?:tissue|paper|roll)\s*(?:dispensers?|holders?)|jumbo\s*roll\s*dispensers?|sanitary\s*(?:napkin|bin|disposal|receptacle)|napkin\s*disposals?|grab\s*(?:bars?|rails?)|robe\s*hooks?|seat[\s-]?cover\s*dispensers?|(?:baby|diaper|nappy)\s*changing\s*stations?|bobrick|bubrick|mediclinics)\b/i.test(text)
+        && !/\b(vanity\s*counter|pantry\s*cabinet|wc\s*toilet|toilet\s*suite|water\s*closet|wash\s*basin)\b/i.test(firstLine)) {
+        return 'washroomAccessories';
+    }
+
+    // 2.05 Pantry & Commercial Appliances (refrigerators, coffee machines, Nespresso, microwaves, dishwashers, water coolers, kettles, shredders)
+    if (/\b(refrigerators?|fridges?|freezers?|chillers?|beverage\s*coolers?|coffee\s*(?:machines?|makers?|brewers?)|filtered\s*coffee|drip\s*coffee|espresso\s*machines?|cappuccino\s*machines?|nespresso|aguila\s*\d+|microwaves?(?:\s*ovens?)?|dishwashers?|glasswashers?|water\s*(?:dispensers?|coolers?|boilers?|purifiers?)|drinking\s*fountains?|electric\s*kettles?|kettles?|hot\s*water\s*urns?|ice\s*makers?|icemakers?|toasters?|blenders?|juicers?|induction\s*hobs?|cooktops?|cooking\s*ranges?|built[\s-]?in\s*ovens?|electric\s*ovens?|extractor\s*hoods?|range\s*hoods?|(?:paper\s*|document\s*)?shredders?|air\s*purifiers?|vacuum\s*cleaners?)\b/i.test(text)
+        && !/\b(coffee\s*tables?|side\s*tables?|center\s*tables?|pantry\s*(?:cabinet|counter|sink|chair|table)|workstation|desk|chair|sofa)\b/i.test(firstLine)) {
+        return 'commercialAppliances';
+    }
+
     // 2. Generic / Retail Minor Accessories, AV/TV Displays & Marketplace items (avoid matching "seat cushion" inside chairs/sofas)
     const isSeatingSpec = /\b(chair|sofa|armchair|lounge|stool|bench|couch|ottoman|pouf)\b/i.test(firstLine);
-    const matchesLooseAccessory = /\b(mobile cart|vendor cart|retail cart|food cart|utility cart|trolley|craft|sewing|hobby|cable grommet|power strip|power box|monitor arm|pencil drawer|extension cord|whiteboard|notice board|waste bin|trash can|desk lamp|floor lamp|table lamp|clock|artwork|art\s*work|painting|sculpture|statue|framed\s*photo|photo\s*frame|portrait|amir\s*photo|emir\s*photo|wall\s*art|decorative\s*object|vase|mirror|led\s*tv|oled\s*tv|qled\s*tv|smart\s*tv|television|\d{2}[\s-]?inch\s*(?:led|oled|qled|smart|4k)?\s*tv|tv\s*bracket|tv\s*mount|interactive\s*flat\s*panel|projector|display\s*screen)\b/i.test(text)
+    const matchesLooseAccessory = /\b(mobile cart|vendor cart|retail cart|food cart|utility cart|service cart|trolley|craft|sewing|hobby|cable grommet|power strip|surge protector|power box|monitor arm|laptop stand|keyboard tray|cpu holder|foot\s*rest|pencil drawer|extension cord|white\s*board|magnetic\s*board|notice board|pin board|flip\s*chart|waste bin|trash can|pedal bin|recycling bin|wastepaper basket|litter bin|ash bin|ashtray|umbrella stand|stanchion|queue barrier|retractable belt|desk organizer|desk organiser|desk pad|desk blotter|in\s*\/\s*out\s*trays?|letter tray|file tray|coat hanger|ironing board|weighing scale|tissue box|toilet brush|desk lamp|floor lamp|table lamp|clock|artwork|art\s*work|painting|sculpture|statue|framed\s*photo|photo\s*frame|portrait|amir\s*photo|emir\s*photo|wall\s*art|decorative\s*object|vase|mirror|led\s*tv|oled\s*tv|qled\s*tv|smart\s*tv|television|\d{2,3}[\s"-]*(?:inch\s*)?(?:led|oled|qled|smart|4k|uhd|hd)[\s-]*(?:hd\s*|uhd\s*|4k\s*)?(?:tv|screen|display)|led\s*(?:hd\s*|uhd\s*|4k\s*)?screen|tv\s*bracket|tv\s*mount|interactive\s*flat\s*panel|projector|display\s*screen)\b/i.test(text)
         || (!isSeatingSpec && /\b(throw\s*pillow|decorative\s*cushion|pillow|cushion)\b/i.test(firstLine));
     if (matchesLooseAccessory || /https?:\/\/(www\.)?(amazon|noon|homedepot|gear4music|ikea)\./i.test(text)) {
         return 'genericAccessories';
@@ -417,10 +463,13 @@ export function classifyFurnishingCategory(description = '') {
         return 'taskSeating';
     }
 
-    // Default fallbacks
-    if (text.includes('chair') || text.includes('stool') || text.includes('seat')) return 'taskSeating';
-    if (text.includes('table') || text.includes('desk')) return 'desking';
-    return 'desking';
+    // Default fallbacks: route genuine furniture words to their furniture lane; never force non-furniture items onto a desk
+    if (/\b(chair|chairs|stool|stools|seat|seating)\b/i.test(text)) return 'taskSeating';
+    if (/\b(table|tables|desk|desks|workstation|workstations|counter|podium|lectern)\b/i.test(text)) return 'desking';
+    if (/\b(sofa|couch|armchair|pouf|ottoman|bench|banquette|divan)\b/i.test(text)) return 'softSeating';
+    if (/\b(cabinet|credenza|pedestal|bookcase|wardrobe|cupboard|locker|shelving|shelf|sideboard)\b/i.test(text)) return 'storage';
+    if (/\b(bed|mattress)\b/i.test(text)) return 'bedsAndAccommodation';
+    return 'genericAccessories';
 }
 
 /**
@@ -438,7 +487,13 @@ export const KNOWN_CONTRACT_BRANDS = new Set([
     'interstuhl', 'wilkhahn', 'boss design', 'bene', 'walter knoll', 'cassina', 'poltrona frau',
     'viccarbe', 'moroso', 'hay', 'muuto', 'kinnarps', 'flokk', 'framery', 'buzzispace', 'buzzi space',
     'amazon', 'ikea', 'home centre', 'homecenter',
-    'danube home', 'raha', 'cloud nine by raha'
+    'danube home', 'raha', 'cloud nine by raha',
+    // Commercial washroom & sanitary equipment manufacturers
+    'bobrick', 'bubrick', 'mediclinics', 'franke', 'dolphin solutions', 'bradley', 'dyson', 'tork', 'koala kare', 'geberit', 'grohe', 'duravit',
+    // Commercial pantry, beverage & office equipment manufacturers
+    'nespresso', 'bosch', 'siemens', 'lg', 'samsung', 'miele', 'teka', 'smeg', 'breville', "de'longhi", 'delonghi',
+    'bunn', 'bravilor bonamat', 'bravilor', 'jura', 'la marzocco', 'whirlpool', 'electrolux', 'frigidaire',
+    'midea', 'hisense', 'panasonic', 'philips', 'fellowes', 'scotsman', 'hoshizaki'
 ]);
 
 /**
@@ -488,7 +543,44 @@ export const BRAND_ALIASES = {
     'alkhoudh': 'HADID',
     'al khoudh steel': 'HADID',
     'al khoudh steel furniture': 'HADID',
-    'aksf': 'HADID'
+    'aksf': 'HADID',
+    'bobrick': 'Bobrick',
+    'bubrick': 'Bobrick',
+    'bobrik': 'Bobrick',
+    'bobrick washroom': 'Bobrick',
+    'bobrick washroom equipment': 'Bobrick',
+    'mediclinics': 'Mediclinics',
+    'franke': 'Franke',
+    'dolphin solutions': 'Dolphin Solutions',
+    'bradley': 'Bradley',
+    'dyson': 'Dyson',
+    'tork': 'Tork',
+    'koala kare': 'Koala Kare',
+    'nespresso': 'Nespresso',
+    'nespresso professional': 'Nespresso',
+    'bosch': 'Bosch',
+    'siemens': 'Siemens',
+    'lg': 'LG',
+    'lg electronics': 'LG',
+    'samsung': 'Samsung',
+    'miele': 'Miele',
+    'teka': 'Teka',
+    'smeg': 'Smeg',
+    'breville': 'Breville',
+    'delonghi': "De'Longhi",
+    "de'longhi": "De'Longhi",
+    'de longhi': "De'Longhi",
+    'bunn': 'Bunn',
+    'bravilor': 'Bravilor Bonamat',
+    'bravilor bonamat': 'Bravilor Bonamat',
+    'jura': 'Jura',
+    'la marzocco': 'La Marzocco',
+    'whirlpool': 'Whirlpool',
+    'electrolux': 'Electrolux',
+    'midea': 'Midea',
+    'panasonic': 'Panasonic',
+    'philips': 'Philips',
+    'fellowes': 'Fellowes'
 };
 
 /**

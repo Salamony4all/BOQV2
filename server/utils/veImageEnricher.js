@@ -134,17 +134,34 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
         } catch (e) {}
     }
 
-    // 2. High-speed Web Image Query via Bing Image index (Architonic / Manufacturer CDN)
-    const cleanBrand = (brand || '').replace(/[^a-zA-Z0-9 &]/g, ' ').trim();
-    const cleanModel = (model || '').replace(/[^a-zA-Z0-9 -]/g, ' ').trim();
-    const altBrand = (brand.toLowerCase() === 'moonako' ? 'Moodie' : (brand.toLowerCase() === 'moodie' ? 'Moonako' : ''));
+    // 2. High-speed Web Image Query via Bing Image index (Architonic / Manufacturer / Commercial Equipment CDN)
+    const cleanBrand = (brand || '').replace(/[^a-zA-Z0-9 &']/g, ' ').replace(/\s+/g, ' ').trim();
+    const cleanModel = (model || '').replace(/[^a-zA-Z0-9 \-./]/g, ' ').replace(/\s+/g, ' ').trim();
+    const altBrand = (cleanBrand.toLowerCase() === 'moonako' ? 'Moodie' : (cleanBrand.toLowerCase() === 'moodie' ? 'Moonako' : ''));
+    const isMarketplaceBrand = /^(amazon|noon|ikea|home\s*centre|homecenter)$/i.test(cleanBrand);
+    const isCommercialEquipOrAcc = isMarketplaceBrand
+        || /^(bobrick|bubrick|mediclinics|franke|dolphin\s*solutions|dolphin|bradley|dyson|tork|koala\s*kare|nespresso|bosch|siemens|lg|samsung|miele|teka|smeg|breville|de'?longhi|bunn|bravilor(?:\s*bonamat)?|jura|la\s*marzocco|whirlpool|electrolux|midea|panasonic|philips|fellowes|scotsman)$/i.test(cleanBrand)
+        || /\b(refrigerator|fridge|freezer|coffee\s*(?:machine|maker|brewer)|espresso|nespresso|aguila|microwave|dishwasher|water\s*(?:dispenser|cooler|boiler)|kettle|ice\s*maker|shredder|soap\s*dispenser|towel\s*dispenser|hand\s*dryer|toilet\s*(?:tissue|paper|roll)|grab\s*bar|sanitary\s*napkin|robe\s*hook|baby\s*changing|power\s*strip|surge\s*protector|monitor\s*arm|cable\s*grommet|whiteboard|waste\s*bin|pedal\s*bin|utility\s*cart|service\s*cart|trolley)\b/i.test(`${cleanBrand} ${cleanModel}`);
 
-    const searchQueries = [
-        `"${cleanBrand}" "${cleanModel}" furniture product site:architonic.com OR site:archiproducts.com OR site:archello.com`,
-        `"${cleanBrand}" "${cleanModel}" official website product photo`,
-        `${cleanBrand} ${cleanModel} contract furniture`,
-        ...(altBrand ? [`${altBrand} ${cleanModel} furniture`] : [])
-    ];
+    const modelAlreadyHasBrand = cleanBrand && cleanModel.toLowerCase().startsWith(cleanBrand.toLowerCase() + ' ');
+    const combinedEquipQuery = modelAlreadyHasBrand ? cleanModel : `${cleanBrand} ${cleanModel}`.trim();
+
+    const searchQueries = isMarketplaceBrand
+        ? [
+            `${cleanModel} product`,
+            cleanModel
+        ]
+        : (isCommercialEquipOrAcc
+            ? [
+                combinedEquipQuery,
+                `${combinedEquipQuery} product`
+            ]
+            : [
+                `"${cleanBrand}" "${cleanModel}" furniture product site:architonic.com OR site:archiproducts.com OR site:archello.com`,
+                `${cleanBrand} ${cleanModel} official product photo`,
+                `${cleanBrand} ${cleanModel} contract furniture`,
+                ...(altBrand ? [`${altBrand} ${cleanModel} furniture`] : [])
+            ]);
 
     for (const query of searchQueries) {
         try {
@@ -152,13 +169,13 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
             const res = await axios.get(bingUrl, {
                 timeout: 5000,
                 headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
                     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8'
                 }
             });
             if (res.status === 200 && res.data) {
-                const matches = res.data.match(/murl&quot;:&quot;(https?:\\\/\\\/[^&]+)&quot;/g) || 
-                                res.data.match(/"murl":"(https?:\/\/[^"]+)"/g) || [];
+                const matches = res.data.match(/murl&quot;:&quot;(https?:(?:\\\/\\\/|\/\/)[^&]+)&quot;/g) || 
+                                res.data.match(/"murl":"(https?:(?:\\\/\\\/|\/\/)[^"]+)"/g) || [];
                 for (const match of matches.slice(0, 6)) {
                     let cleanUrl = match.replace(/murl&quot;:&quot;/, '').replace(/&quot;$/, '').replace(/"murl":"/, '').replace(/"$/, '').replace(/\\\//g, '/');
                     if (cleanUrl && !cleanUrl.includes('logo') && !cleanUrl.includes('icon') && !cleanUrl.includes('avatar') && await verifyImageUrl(cleanUrl)) {
@@ -170,9 +187,14 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
     }
 
     // 3. Zero-LLM DuckDuckGo HTML fallback -> scrape og:image from Architonic / official product page
-    if (cleanBrand && cleanModel) {
+    if ((cleanBrand || isMarketplaceBrand) && cleanModel) {
         try {
-            const ddgHits = await searchWebHtml(`"${cleanBrand}" "${cleanModel}" (site:architonic.com OR site:archiproducts.com OR furniture)`, 4);
+            const ddgQuery = isMarketplaceBrand
+                ? `"${cleanModel}" product`
+                : (isCommercialEquipOrAcc
+                    ? `"${cleanBrand}" "${cleanModel}" product`
+                    : `"${cleanBrand}" "${cleanModel}" (site:architonic.com OR site:archiproducts.com OR furniture)`);
+            const ddgHits = await searchWebHtml(ddgQuery, 4);
             for (const hit of ddgHits) {
                 if (!hit?.url || !/^https?:\/\//i.test(hit.url)) continue;
                 try {

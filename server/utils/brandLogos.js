@@ -125,7 +125,42 @@ export const KNOWN_BRAND_WEBSITES = {
     'hay': 'https://hay.dk',
     'muuto': 'https://www.muuto.com',
     'knoll': 'https://www.knoll.com',
-    'steelcase': 'https://www.steelcase.com'
+    'steelcase': 'https://www.steelcase.com',
+    'bobrick': 'https://www.bobrick.com',
+    'bubrick': 'https://www.bobrick.com',
+    'mediclinics': 'https://www.mediclinics.com',
+    'franke': 'https://www.franke.com',
+    'dolphin solutions': 'https://www.dolphinsolutions.com',
+    'bradley': 'https://www.bradleycorp.com',
+    'dyson': 'https://www.dyson.com',
+    'tork': 'https://www.torkglobal.com',
+    'koala kare': 'https://www.bobrick.com',
+    'nespresso': 'https://www.nespresso.com',
+    'bosch': 'https://www.bosch-home.com',
+    'siemens': 'https://www.siemens-home.bsh-group.com',
+    'lg': 'https://www.lg.com',
+    'samsung': 'https://www.samsung.com',
+    'miele': 'https://www.miele.com',
+    'teka': 'https://www.teka.com',
+    'smeg': 'https://www.smeg.com',
+    'breville': 'https://www.breville.com',
+    "de'longhi": 'https://www.delonghi.com',
+    'delonghi': 'https://www.delonghi.com',
+    'bunn': 'https://commercial.bunn.com',
+    'bravilor bonamat': 'https://www.bravilor.com',
+    'bravilor': 'https://www.bravilor.com',
+    'jura': 'https://www.jura.com',
+    'la marzocco': 'https://lamarzocco.com',
+    'whirlpool': 'https://www.whirlpool.com',
+    'electrolux': 'https://www.electrolux.com',
+    'midea': 'https://www.midea.com',
+    'panasonic': 'https://www.panasonic.com',
+    'philips': 'https://www.philips.com',
+    'fellowes': 'https://www.fellowes.com',
+    'amazon': 'https://www.amazon.ae',
+    'noon': 'https://www.noon.com',
+    'ikea': 'https://www.ikea.com',
+    'home centre': 'https://www.homecentre.com'
 };
 
 function extractHostname(urlOrHost) {
@@ -342,12 +377,31 @@ export function classifyContractCategory(mainHint, subHint, model, description) 
         return { mainCategory: 'Office Seating', subCategory: 'Conference Chairs' };
     }
 
-    // ── 5. PLANTERS & ACCESSORIES ──
+    // ── 5. PLANTERS, WASHROOM EQUIPMENT, COMMERCIAL APPLIANCES & ACCESSORIES ──
     if (/\b(planter|modular planter|limone|flower pot|plant box|landscape planter)\b/i.test(combined)) {
         return { mainCategory: 'Furniture', subCategory: 'Planters' };
     }
-    if (/\b(cable tray|power socket|power box|monitor arm|coat stand|waste bin|accessory|wire management|lighting|electrical)\b/i.test(combined) && !/\b(table|desk|workstation|skill)\b/i.test(combined)) {
+    if (/\b(soap\s*dispensers?|saniti[sz]er\s*dispensers?|paper\s*towel\s*dispensers?|towel\s*dispensers?|hand\s*dryers?|jet\s*dryers?|airblade|toilet\s*(?:tissue|paper|roll)\s*(?:dispensers?|holders?)|sanitary\s*(?:napkin|bin|disposal)|grab\s*(?:bars?|rails?)|robe\s*hooks?|seat[\s-]?cover\s*dispensers?|baby\s*changing|bobrick|mediclinics)\b/i.test(combined)) {
+        return { mainCategory: 'Accessories', subCategory: 'Washroom & Sanitary Accessories' };
+    }
+    if (/\b(refrigerators?|fridges?|freezers?|chillers?|coffee\s*(?:machines?|makers?|brewers?)|filtered\s*coffee|drip\s*coffee|espresso\s*machines?|nespresso|aguila\s*\d+|microwaves?|dishwashers?|water\s*(?:dispensers?|coolers?|boilers?)|electric\s*kettles?|kettles?|ice\s*makers?|toasters?|blenders?|paper\s*shredders?|shredders?|air\s*purifiers?|vacuum\s*cleaners?)\b/i.test(combined)
+        && !/\b(coffee\s*tables?|table|desk|chair|sofa)\b/i.test(titleOnly)) {
+        return { mainCategory: 'Accessories', subCategory: 'Pantry & Commercial Appliances' };
+    }
+    if (/\b(power\s*strips?|surge\s*protectors?|power\s*sockets?|power\s*box(?:es)?|extension\s*cords?)\b/i.test(combined) && !/\b(table|desk|workstation|skill)\b/i.test(titleOnly)) {
+        return { mainCategory: 'Accessories', subCategory: 'power data socked' };
+    }
+    if (/\b(monitor\s*arms?|laptop\s*stands?|keyboard\s*trays?|cpu\s*holders?)\b/i.test(combined) && !/\b(table|desk|workstation)\b/i.test(titleOnly)) {
+        return { mainCategory: 'Accessories', subCategory: 'workstation trays' };
+    }
+    if (/\b(white\s*boards?|notice\s*boards?|writing\s*boards?|flip\s*charts?|pin\s*boards?)\b/i.test(combined) && !/\b(table|desk|workstation)\b/i.test(titleOnly)) {
+        return { mainCategory: 'Accessories', subCategory: 'writing boards' };
+    }
+    if (/\b(cable\s*trays?|cable\s*grommets?|grommets?|wire\s*management|cable\s*spines?)\b/i.test(combined) && !/\b(table|desk|workstation|skill)\b/i.test(combined)) {
         return { mainCategory: 'Accessories', subCategory: 'wires managerment' };
+    }
+    if (/\b(coat\s*stands?|waste\s*bins?|trash\s*cans?|pedal\s*bins?|recycling\s*bins?|utility\s*carts?|mobile\s*carts?|service\s*carts?|food\s*carts?|trolleys?|desk\s*organi[sz]ers?|clocks?|chair\s*mats?|door\s*mats?|safes?|first\s*aid|accessory|accessories)\b/i.test(combined) && !/\b(table|desk|workstation|skill|cabinet|wardrobe)\b/i.test(titleOnly)) {
+        return { mainCategory: 'Accessories', subCategory: 'General Accessories' };
     }
 
     // ── 6. ACOUSTIC SOLUTIONS (Strictly Pods & Soundproof Rooms) ──

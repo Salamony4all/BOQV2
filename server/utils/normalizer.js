@@ -50,10 +50,13 @@ export const TAXONOMY = {
     "wardrobes": /wardrobe|locker|personal storage/i
   },
   "Accessories": {
-    "power data socked": /power socket|data socket|electrical|power data/i,
-    "wires managerment": /wire management|cable tray|cable spine|cable manager/i,
-    "workstation trays": /tray|monitor arm|keyboard tray/i,
-    "writing boards": /writing board|whiteboard|magnetic board/i,
+    "power data socked": /power socket|data socket|electrical|power data|power strip|surge protector/i,
+    "wires managerment": /wire management|cable tray|cable spine|cable manager|cable grommet/i,
+    "workstation trays": /tray|monitor arm|keyboard tray|laptop stand|cpu holder/i,
+    "writing boards": /writing board|whiteboard|magnetic board|notice board|flipchart/i,
+    "Pantry & Commercial Appliances": /refrigerator|fridge|freezer|coffee machine|coffee maker|coffee brewer|espresso|nespresso|aguila|microwave|dishwasher|water dispenser|water cooler|kettle|water boiler|ice maker|toaster|blender|shredder|air purifier|appliance/i,
+    "Washroom & Sanitary Accessories": /soap dispenser|towel dispenser|hand dryer|airblade|toilet tissue|toilet roll|toilet paper|sanitary napkin|sanitary bin|grab bar|grab rail|robe hook|seat cover dispenser|baby changing|washroom|bobrick|mediclinics/i,
+    "General Accessories": /waste bin|trash can|pedal bin|recycling bin|utility cart|mobile cart|trolley|desk organizer|coat stand|clock|mat|cushion|safe|first aid|accessory/i,
     "Aluminum Profile": /aluminum profile|extrusion/i
   },
   "Materials/Fabrics": {

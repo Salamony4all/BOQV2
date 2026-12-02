@@ -223,6 +223,12 @@ export default function ValueEngineeredModal({
     // Applies the set plan to a loaded row: workstations / L-shape desks / folding-table groups become
     // active sets, a single conference / meeting table gets its "set of folding tables" option.
     const attachAutoSetMeta = (baseRow) => applySetPlanToRow(baseRow);
+    const parseMoneyVal = (v) => {
+        if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+        const cleaned = String(v ?? '').replace(/[^0-9.-]/g, '');
+        const n = parseFloat(cleaned);
+        return Number.isFinite(n) ? n : 0;
+    };
 
     const buildBoqRows = (tables) => {
         if (!tables || tables.length === 0) return [];
@@ -233,11 +239,11 @@ export default function ValueEngineeredModal({
         let idxDesc = findDescColumn(header, sourceTable.rows);
         let idxQty = findCol(/^(?!.*(rate|price|amount)).*(qty|quantity)/i);
         if (idxQty === -1) idxQty = findCol(/qty|quantity/i);
-        const idxUnit = findCol(/unit|uom/i);
+        const idxUnit = findCol(/^(?!.*(rate|price|cost|amount|total)).*(?:\bunit\b|uom|u\.o\.m\.?|u\.m\.?)/i);
         const idxRate = findCol(/rate|price/i);
-        const idxLoc = findCol(/^(location|room|zone|area)$/i);
+        const idxLoc = findCol(/^(location|room|zone|area|area\s*of\s*work)$/i);
         const idxScope = findCol(/^scope$/i);
-        const idxCode = findCol(/^(code|item\s*code|tag)$/i);
+        const idxCode = findCol(/^(code|item\s*code|bill\s*item|item\s*no\.?|tag)$/i);
         let idxTotal = findCol(/^(?!.*(qty|quantity)).*(total|amount)/i);
         if (idxTotal === -1) idxTotal = findCol(/amount|total/i);
 
@@ -422,7 +428,8 @@ export default function ValueEngineeredModal({
         const exportRows = recategorizeBoqRows(updatedRows, recategorizeMode);
         const formattedRows = exportRows.flatMap((row, idx) => {
             const parentSn = String(row.sn || idx + 1);
-            const amount = row.amount || (parseFloat(row.qty || 0) * parseFloat(row.rate || 0)).toFixed(2);
+            const rawRowAmt = row.amount && row.amount !== 'NaN' ? row.amount : '';
+            const amount = rawRowAmt || (parseMoneyVal(row.qty) * parseMoneyVal(row.rate)).toFixed(2);
             const isSetRow = row.setType && row.setType !== 'single' && Array.isArray(row.setItems) && row.setItems.length > 0;
             const parentImages = (isSetRow && row.brandImages?.length)
                 ? row.brandImages.map(u => ({ url: u }))
@@ -767,12 +774,10 @@ export default function ValueEngineeredModal({
         } else {
             row[field] = value;
             if (field === 'qty' || field === 'rate') {
-                const q = field === 'qty' ? parseFloat(value) : parseFloat(row.qty);
-                const r = field === 'rate' ? parseFloat(value) : parseFloat(row.rate);
-                if (!isNaN(q) && !isNaN(r)) {
-                    row.amount = (q * r).toFixed(2);
-                }
-                if (field === 'rate' && !isNaN(r)) {
+                const q = field === 'qty' ? parseMoneyVal(value) : parseMoneyVal(row.qty);
+                const r = field === 'rate' ? parseMoneyVal(value) : parseMoneyVal(row.rate);
+                row.amount = (q * r).toFixed(2);
+                if (field === 'rate') {
                     row.basePrice = r;
                 }
             }
@@ -1992,7 +1997,7 @@ export default function ValueEngineeredModal({
                     <td style={{ verticalAlign: 'middle', minWidth: 60 }}><input className={mbs.cellInput} value={row.unit} onChange={e => handleVeCellChange(index, 'unit', e.target.value)} /></td>
                     <td style={{ verticalAlign: 'middle', minWidth: 80 }}><input className={mbs.cellInput} value={row.rate} onChange={e => handleVeCellChange(index, 'rate', e.target.value)} style={{ textAlign: 'right' }} /></td>
                     <td style={{ verticalAlign: 'middle', minWidth: 90 }}>
-                        <input type="text" className={mbs.cellInput} value={row.rate && parseFloat(row.rate) > 0 ? (parseFloat(row.qty || 0) * parseFloat(row.rate || 0)).toFixed(2) : (row.amount || '')} onChange={e => handleVeCellChange(index, 'amount', e.target.value)} style={{ textAlign: 'right', opacity: row.rate && parseFloat(row.rate) > 0 ? 0.7 : 1 }} disabled={!!(row.rate && parseFloat(row.rate) > 0)} placeholder="0.00" />
+                        <input type="text" className={mbs.cellInput} value={row.rate && parseMoneyVal(row.rate) > 0 ? (parseMoneyVal(row.qty) * parseMoneyVal(row.rate)).toFixed(2) : (row.amount && row.amount !== 'NaN' ? row.amount : '0.00')} onChange={e => handleVeCellChange(index, 'amount', e.target.value)} style={{ textAlign: 'right', opacity: row.rate && parseMoneyVal(row.rate) > 0 ? 0.7 : 1 }} disabled={!!(row.rate && parseMoneyVal(row.rate) > 0)} placeholder="0.00" />
                     </td>
                     <td style={{ verticalAlign: 'middle', minWidth: 215 }}>
                         <div className={mbs.dropdownStack}>
@@ -2573,7 +2578,7 @@ export default function ValueEngineeredModal({
                     let finalModel = match.model || '';
                     let finalImageUrl = match.imageUrl || '';
                     let finalBrandDesc = match.description || finalModel;
-                    let finalRate = parseFloat(match.price) > 0 ? parseFloat(match.price).toFixed(2) : (row.rate || '0.00');
+                    let finalRate = parseFloat(match.price) > 0 ? parseFloat(match.price).toFixed(2) : (parseMoneyVal(row.rate) > 0 ? parseMoneyVal(row.rate).toFixed(2) : '0.00');
                     let finalBasePrice = parseFloat(match.price) || 0;
 
                     let resolvedMainCat = match.mainCategory || '';
@@ -2709,7 +2714,7 @@ export default function ValueEngineeredModal({
                         }, projectPalette),
                         rate: finalRate,
                         basePrice: finalBasePrice,
-                        amount: (parseFloat(finalRate) * (parseFloat(r.qty) || 0)).toFixed(2),
+                        amount: (parseMoneyVal(finalRate) * parseMoneyVal(r.qty)).toFixed(2),
                         aiStatus: 'success',
                         ...(result.fulfillmentType === 'custom_fabrication' || match.fulfillmentType === 'custom_fabrication' ? {
                             fulfillmentType: 'custom_fabrication',

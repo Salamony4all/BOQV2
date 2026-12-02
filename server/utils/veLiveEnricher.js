@@ -608,13 +608,17 @@ export async function enrichProductFromLiveWeb({
         enriched = await withTimeout(searchOfficialSite(origin, queries, brand, description), 16000, null);
     }
 
-    // 2b. Zero-LLM web discovery (official domain / Architonic page) if sitemap/search missed
-    if ((!enriched || !enriched.imageUrl) && brand && (cleanModelName || seriesRoot)) {
+        // 2b. Zero-LLM web discovery (official domain / Architonic / commercial equipment page) if sitemap/search missed
+        if ((!enriched || !enriched.imageUrl) && brand && (cleanModelName || seriesRoot)) {
         try {
             const domainHost = origin ? (() => { try { return new URL(origin).hostname.replace(/^www\./, ''); } catch { return ''; } })() : '';
+            const isEquipHint = /appliance|washroom|sanitary|accessory|accessories/i.test(String(categoryHint || ''))
+                || /^(bobrick|bubrick|mediclinics|franke|dolphin|bradley|dyson|nespresso|bosch|siemens|lg|samsung|bunn|breville|fellowes)/i.test(String(brand || '').trim());
             const webQ = domainHost
                 ? `site:${domainHost} "${seriesRoot || cleanModelName}"`
-                : `"${brand}" "${seriesRoot || cleanModelName}" (site:architonic.com/en/p/ OR furniture)`;
+                : (isEquipHint
+                    ? `"${brand}" "${seriesRoot || cleanModelName}" official product`
+                    : `"${brand}" "${seriesRoot || cleanModelName}" (site:architonic.com/en/p/ OR furniture)`);
             const webHits = await withTimeout(searchWebHtml(webQ, 4), 5000, []);
             for (const hit of (webHits || [])) {
                 if (!hit?.url || !isDeepProductUrl(hit.url) || isMarketplaceUrl(hit.url) || isLikelyNonProductPath(hit.url)) continue;

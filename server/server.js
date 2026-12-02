@@ -83,6 +83,7 @@ import { getCanonicalBrandLogo, getCanonicalBrandWebsite, resolveBrandLogo, clas
 import { matchWorkstationSet } from './utils/workstationSetMatcher.js';
 import { fetchLiveProductImage, cleanTechnicalDescription, verifyImageUrl } from './utils/veImageEnricher.js';
 import { enrichProductFromLiveWeb } from './utils/veLiveEnricher.js';
+import { matchCommercialEquipmentSeed } from './data/commercialEquipmentSeed.js';
 import { resolveItemFinishes } from '../src/utils/officialBrandFinishes.js';
 import { verifyImagePairing } from './utils/veImageVerification.js';
 import { discoverOfficialOriginViaWeb } from './utils/webSearchUtils.js';
@@ -4823,7 +4824,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
     // Persistent + In-Memory Cache & In-Flight Request Coalescing
     const veSpecHash = buildSpecHash({
       description: effectiveMatchDesc,
-      mode: `ve_auto_v7${hotelTag}:${itemCacheTag(lineItem.itemType)}:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
+      mode: `ve_auto_v8${hotelTag}:${itemCacheTag(lineItem.itemType)}:${includeLiveAlternatives === true ? 'liveAlt' : 'localAlt'}:${imageUrl ? 'img' : 'noimg'}:${String(providerModel || '')}`,
       tier: req.body.tier || req.body.budgetTier || 'mid',
       qty,
       unit
@@ -4835,7 +4836,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
       String(req.body.tier || req.body.budgetTier || ''),
       includeLiveAlternatives === true ? 'liveAlt' : 'localAlt',
       itemCacheTag(lineItem.itemType) + hotelTag,
-      'v7'
+      'v8'
     ].join('||');
 
     const cachedEntry = VE_AUTO_RESULT_CACHE.get(veCacheKey);
@@ -5001,6 +5002,11 @@ app.post('/api/ve-match-auto', async (req, res) => {
       : (imageUrl ? [{ url: imageUrl, ocrText: (ocrTokens || []).join(' ') }] : []);
 
     const furnishingCatPrecheck = classifyFurnishingCategory(enrichedDesc);
+    const isNonFurnitureEquipOrAcc = (
+      furnishingCatPrecheck === 'genericAccessories'
+      || furnishingCatPrecheck === 'commercialAppliances'
+      || furnishingCatPrecheck === 'washroomAccessories'
+    );
     const isScopeFitout = /\bfitout\b/i.test(String(req.body.scope || ''));
     const hasExplicitMarketplaceUrlEarly = /https?:\/\/(www\.)?(amazon|noon|desertcart|ubuy|ikea|homedepot)\./i.test(enrichedDesc);
 
@@ -5109,6 +5115,136 @@ app.post('/api/ve-match-auto', async (req, res) => {
 
       console.log(`\n🎯 [VE Priority Matcher] ${requestedMeta ? `No verified exact match for "${requestedMeta.requestedBrand} ${requestedMeta.requestedModel}" — falling back to local alternatives.` : 'Specification is unbranded/generic.'} Auto-categorized as "${catConfig.label}" (${furnishingCat}). Priority Sequence: ${prioritySequence.join(' ➔ ')}`);
 
+      // Dedicated commercial washroom (Bobrick), pantry/office appliance (LG, Bosch, Nespresso, Bunn),
+      // and retail/marketplace accessory (Amazon, Noon) resolver — never routes non-furniture items to desks!
+      if (
+        furnishingCat === 'washroomAccessories'
+        || furnishingCat === 'commercialAppliances'
+        || furnishingCat === 'genericAccessories'
+      ) {
+        const cleanHeadline = decodeHtmlEntities(String(effectiveMatchDesc || '').split(/\s+[—–\-]\s+|\s*\|\s*/)[0].trim()).slice(0, 95) || 'Commercial Accessory';
+        const isDisplayAv = /\b(tv|television|display\s*screen|led\s*(?:hd\s*|uhd\s*|4k\s*)?(?:display|screen)|smart\s*display|monitor\s*screen|interactive\s*flat\s*panel|projector)\b/i.test(cleanHeadline);
+        if (isDisplayAv) {
+          const avMatch = await resolveFitoutCatalogMatch(req, `MEP-AV-01 ${cleanHeadline} ${effectiveMatchDesc}`, req.body.tier || req.body.budgetTier || 'mid', 'google', providerModel, { skipLlm: true, unitHint: unit || '' });
+          if (avMatch) return { ...avMatch, alternatives: [], identifiedModel: avMatch.product.model };
+        }
+
+        const tierReq = req.body.tier || req.body.budgetTier || 'mid';
+        const seedHit = matchCommercialEquipmentSeed(effectiveMatchDesc, furnishingCat, tierReq);
+        let finalBrand = seedHit.brand;
+        let finalModel = seedHit.model;
+        let finalDesc = seedHit.description;
+        let finalPrice = seedHit.price;
+        let finalCurrency = seedHit.currency || 'OMR';
+        let finalWebsiteUrl = seedHit.websiteUrl || '';
+        let rawEquipImg = '';
+
+        // Preserve explicitly requested commercial equipment maker/model (e.g. "Bobrick B-4112", "Nespresso Aguila 440", "Dyson Airblade")
+        if (requestedMeta?.requestedBrand && isGenuineContractBrand(requestedMeta.requestedBrand, allLocalBrands)) {
+          finalBrand = BRAND_ALIASES[String(requestedMeta.requestedBrand).toLowerCase().trim()] || requestedMeta.requestedBrand;
+          if (requestedMeta.requestedModel && requestedMeta.requestedModel.length >= 2) {
+            const seedModelHasReq = String(seedHit.model || '').toLowerCase().includes(String(requestedMeta.requestedModel).toLowerCase());
+            if (!seedModelHasReq) {
+              finalModel = requestedMeta.requestedModel;
+              finalWebsiteUrl = getCanonicalBrandWebsite(finalBrand) || finalWebsiteUrl;
+              finalDesc = `${finalBrand} ${finalModel} — ${decodeHtmlEntities(effectiveMatchDesc)}`;
+            }
+          }
+        }
+
+        // Optional fast live marketplace enrichment for unseeded generic Amazon items when AI quota is healthy
+        if (seedHit.id === 'ACC-GENERIC-AMAZON' && !quotaExhaustedOpt) {
+          try {
+            const marketplaceHit = await Promise.race([
+              veGetProductDetails('Amazon', idModelOpt || cleanHeadline, providerModel, '', 'Accessories'),
+              new Promise((_, rej) => setTimeout(() => rej(new Error('Marketplace lookup timed out after 6s')), 6000))
+            ]);
+            if (marketplaceHit && marketplaceHit.status === 'success' && marketplaceHit.product) {
+              const mp = marketplaceHit.product;
+              if (mp.model && mp.model.length >= 4 && !/failed|unknown/i.test(mp.model)) finalModel = mp.model;
+              if (mp.description && mp.description.length >= 25 && !isGarbageProductDesc(mp.description)) finalDesc = mp.description;
+              if (parseFloat(mp.price) > 0) {
+                finalPrice = parseFloat(mp.price);
+                finalCurrency = mp.currency || 'USD';
+              }
+              if (mp.websiteUrl && /^https?:\/\//i.test(mp.websiteUrl)) finalWebsiteUrl = mp.websiteUrl;
+              if (mp.imageUrl && !isBadOrLogoUrl(mp.imageUrl)) {
+                const mpImgOk = await Promise.race([verifyImageUrl(mp.imageUrl, finalWebsiteUrl), new Promise(r => setTimeout(() => r(false), 2500))]);
+                if (mpImgOk) rawEquipImg = mp.imageUrl;
+              }
+            }
+          } catch (mktErr) {
+            console.warn(`  ⚡ [VE Commercial/Marketplace Fast Seed] ${mktErr.message}; using curated ${finalBrand} specification.`);
+          }
+        }
+
+        // Fetch verified live product image from manufacturer CDN / Bing / DuckDuckGo product index
+        if (!rawEquipImg) {
+          const isDeepEquipPage = finalWebsiteUrl && !/\?(s|q|k)=|\/search/i.test(finalWebsiteUrl) && finalWebsiteUrl.split('/').filter(Boolean).length >= 3;
+          rawEquipImg = await Promise.race([
+            fetchLiveProductImage(finalBrand, seedHit.searchQuery || finalModel, isDeepEquipPage ? finalWebsiteUrl : ''),
+            new Promise(r => setTimeout(() => r(''), 6000))
+          ]).catch(() => '');
+        }
+
+        const proxiedEquipImg = (rawEquipImg && !isBadOrLogoUrl(rawEquipImg)) ? toProxiedImageUrl(req, rawEquipImg) : '';
+        const equipLogo = getCanonicalBrandLogo(finalBrand, finalWebsiteUrl) || '';
+        const formattedEquipAlts = (seedHit.alternatives || []).map((alt) => ({
+          brand: alt.brand,
+          brandLogo: getCanonicalBrandLogo(alt.brand, alt.websiteUrl) || '',
+          model: alt.model,
+          family: seedHit.family || 'Commercial',
+          mainCategory: seedHit.mainCategory || 'Accessories',
+          subCategory: seedHit.subCategory || 'General Accessories',
+          price: alt.price || finalPrice,
+          currency: alt.currency || 'OMR',
+          imageUrl: '',
+          officialProductUrl: alt.websiteUrl || '',
+          websiteUrl: alt.websiteUrl || '',
+          description: `${alt.brand} ${alt.model} — Commercial equivalent for ${cleanHeadline}`,
+          confidenceScore: 90,
+          specificationFit: 90,
+          veReason: `Verified commercial/retail equivalent from ${alt.brand}`,
+          source: 'Verified Commercial Equivalent'
+        }));
+
+        console.log(`  ✨ [VE Commercial/Marketplace Match] "${cleanHeadline}" ➔ ${finalBrand} — "${finalModel}" (${finalPrice} ${finalCurrency})`);
+        return {
+          status: 'success',
+          matchTier: requestedMeta ? 'EXACT_MATCH' : 'SUGGESTED',
+          confidenceScore: requestedMeta ? 96 : 92,
+          product: {
+            brand: finalBrand,
+            brandLogo: equipLogo,
+            code: seedHit.code || '',
+            skuCode: seedHit.code || '',
+            model: decodeHtmlEntities(finalModel),
+            family: seedHit.family || finalBrand,
+            mainCategory: seedHit.mainCategory || 'Accessories',
+            subCategory: seedHit.subCategory || 'General Accessories',
+            price: finalPrice,
+            currency: finalCurrency,
+            priceSource: 'commercial_equipment_catalog',
+            imageUrl: proxiedEquipImg,
+            websiteUrl: finalWebsiteUrl,
+            productUrl: finalWebsiteUrl,
+            description: decodeHtmlEntities(finalDesc),
+            finishes: resolveItemFinishes({
+              brand: finalBrand,
+              code: seedHit.code || '',
+              model: finalModel,
+              description: finalDesc,
+              category: seedHit.mainCategory || 'Accessories',
+              finishes: seedHit.finishes
+            })
+          },
+          alternatives: formattedEquipAlts,
+          source: `${sourceTag}-${furnishingCat}`,
+          identifiedModel: decodeHtmlEntities(finalModel),
+          ...(requestedMeta ? { evidence: { matchType: 'COMMERCIAL_SPECIFICATION_MATCH', ...requestedMeta } } : {})
+        };
+      }
+
       let matchedProduct = null;
       let matchedBrandObj = null;
 
@@ -5132,59 +5268,6 @@ app.post('/api/ve-match-auto', async (req, res) => {
         }
 
         if (/^(amazon|noon)/i.test(priorityBrandName)) {
-          if (furnishingCat === 'genericAccessories') {
-            if (!quotaExhaustedOpt) {
-              try {
-                const marketplaceHit = await Promise.race([
-                  veGetProductDetails('Amazon', idModelOpt || effectiveMatchDesc, providerModel, null, 'Accessories'),
-                  new Promise((_, rej) => setTimeout(() => rej(new Error('Marketplace lookup timed out after 8s')), 8000))
-                ]);
-                if (marketplaceHit && marketplaceHit.status === 'success' && marketplaceHit.product) {
-                  matchedProduct = marketplaceHit.product;
-                  matchedBrandObj = { name: 'Amazon', logo: 'https://upload.wikimedia.org/wikipedia/commons/a/a9/Amazon_logo.svg' };
-                  break;
-                }
-              } catch (mktErr) {
-                console.warn(`  ⚡ [VE AV/Accessory Fast Fallback] ${mktErr.message}; returning deterministic AV/Accessory entry.`);
-              }
-            }
-            const cleanHeadline = decodeHtmlEntities(String(effectiveMatchDesc || '').split(/\s+[—–\-]\s+|\s*\|\s*/)[0].trim()).slice(0, 90) || 'Commercial AV / Accessory';
-            const isDisplayAv = /\b(tv|television|display\s*screen|led\s*display|smart\s*display|monitor\s*screen)\b/i.test(cleanHeadline);
-            if (isDisplayAv) {
-              const avMatch = await resolveFitoutCatalogMatch(req, `MEP-AV-01 ${cleanHeadline} ${effectiveMatchDesc}`, req.body.tier || req.body.budgetTier || 'mid', 'google', providerModel, { skipLlm: true, unitHint: unit || '' });
-              if (avMatch) return { ...avMatch, alternatives: [], identifiedModel: avMatch.product.model };
-            }
-            const benchRate = resolveBenchmarkPriceOMR('genericAccessories', req.body.tier || req.body.budgetTier || 'mid');
-            return {
-              status: 'success',
-              matchTier: 'SUGGESTED',
-              product: {
-                brand: 'Commercial AV & Accessories',
-                brandLogo: '',
-                model: cleanHeadline,
-                family: 'Accessories',
-                mainCategory: 'Accessories',
-                subCategory: 'Audio Visual & Accessories',
-                price: benchRate,
-                currency: 'OMR',
-                priceSource: 'category_benchmark',
-                imageUrl: '',
-                websiteUrl: '',
-                productUrl: '',
-                description: decodeHtmlEntities(effectiveMatchDesc),
-                finishes: resolveItemFinishes({
-                  brand: isDisplayAv ? 'FitOut V2' : 'Commercial AV & Accessories',
-                  code: isDisplayAv ? 'MEP-AV-01' : '',
-                  model: cleanHeadline,
-                  description: effectiveMatchDesc,
-                  category: 'Accessories'
-                })
-              },
-              alternatives: [],
-              source: `${sourceTag}-benchmark`,
-              identifiedModel: cleanHeadline,
-            };
-          }
           continue;
         }
 
@@ -5460,7 +5543,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
       !hasExplicitMarketplaceUrlEarly &&
       normalizedImageAssets.length === 0 &&
       furnishingCatPrecheck &&
-      furnishingCatPrecheck !== 'genericAccessories' &&
+      !isNonFurnitureEquipOrAcc &&
       furnishingCatPrecheck !== 'fitoutArchitectural'
     ) {
       let fastHybridPayload = await resolveLocalPriorityAlternative('category-priority-hybrid', null, { llmQuotaExhausted: true });
@@ -5475,8 +5558,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
       }
     }
 
-    // ── LANE E: FAST-PATH AV / ACCESSORIES (Strict 20s timeout + deterministic benchmark fallback) ──
-    if (!hasExplicitBrandLock && !hasExplicitMarketplaceUrlEarly && normalizedImageAssets.length === 0 && furnishingCatPrecheck === 'genericAccessories') {
+    // ── LANE E: FAST-PATH WASHROOM EQUIPMENT (Bobrick), COMMERCIAL APPLIANCES & MARKETPLACE ACCESSORIES ──
+    if (!hasExplicitBrandLock && !hasExplicitMarketplaceUrlEarly && normalizedImageAssets.length === 0 && isNonFurnitureEquipOrAcc) {
       const fastAccessoryPayload = await resolveLocalPriorityAlternative('category-priority-accessory', null, { llmQuotaExhausted: false });
       if (fastAccessoryPayload && fastAccessoryPayload.status === 'success') {
         return res.json(fastAccessoryPayload);
@@ -5556,6 +5639,15 @@ app.post('/api/ve-match-auto', async (req, res) => {
       if (isCatalogBackedExact || liveMerged.verifiedLiveScrape) {
         const resolvedImg = liveMerged.imageUrl || toProxiedImageUrl(req, boqCropFallback) || '';
         const finalExactModel = liveMerged.model || identityModel;
+        const equipSeed = isNonFurnitureEquipOrAcc
+          ? matchCommercialEquipmentSeed(effectiveMatchDesc, furnishingCatPrecheck, req.body.tier || req.body.budgetTier || 'mid')
+          : null;
+        const resolvedExactPrice = (parseFloat(liveMerged.price) > 0)
+          ? liveMerged.price
+          : (equipSeed?.price || 0);
+        const resolvedExactCurrency = (parseFloat(liveMerged.price) > 0)
+          ? liveMerged.currency
+          : (equipSeed ? (equipSeed.currency || 'OMR') : liveMerged.currency);
         const alternatives = await getFormattedAlternatives(matchedBrandName, finalExactModel, liveMerged.mainCategory);
 
         return res.json({
@@ -5569,8 +5661,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
             family: liveMerged.family,
             mainCategory: liveMerged.mainCategory,
             subCategory: liveMerged.subCategory,
-            price: liveMerged.price,
-            currency: liveMerged.currency,
+            price: resolvedExactPrice,
+            currency: resolvedExactCurrency,
             imageUrl: resolvedImg,
             websiteUrl: liveMerged.websiteUrl,
             productUrl: liveMerged.websiteUrl,
@@ -5581,7 +5673,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
               model: finalExactModel,
               description: liveMerged.description || enrichedDesc,
               category: liveMerged.mainCategory,
-              finishes: liveMerged.finishes || identityResult.finishes || identityResult.product?.finishes
+              finishes: liveMerged.finishes || equipSeed?.finishes || identityResult.finishes || identityResult.product?.finishes
             })
           },
           alternatives,
@@ -5675,8 +5767,10 @@ app.post('/api/ve-match-auto', async (req, res) => {
     let isMarketplace = /^(amazon|noon|desertcart|ubuy|marketplace|ikea|homedepot)/i.test(canonicalBrand);
 
     // 🛡️ Guard against erroneous Marketplace assignment on Commercial Office Furniture
-    const isCommercialFurniture = /(chair|seating|stool|desk|workstation|table|sofa|couch|lounge|cabinet|credenza|storage|filing|pod|booth|boardroom)/i.test(enrichedDesc) ||
-      /(office seating|desk & table|storage|soft furniture|commercial)/i.test(identifiedCategory);
+    const isCommercialFurniture = !isNonFurnitureEquipOrAcc && (
+      /\b(chair|seating|stool|desk|workstation|table|sofa|couch|lounge|cabinet|credenza|storage|filing|pod|booth|boardroom)\b/i.test(enrichedDesc) ||
+      /(office seating|desk & table|storage|soft furniture)/i.test(identifiedCategory)
+    );
     const hasExplicitMarketplaceUrl = /https?:\/\/(www\.)?(amazon|noon|desertcart|ubuy|ikea|homedepot)\./i.test(enrichedDesc);
 
     if (isMarketplace && isCommercialFurniture && !hasExplicitMarketplaceUrl) {
@@ -5740,7 +5834,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
       !explicitDetails?.brand &&
       !hasExplicitBrandInDesc &&
       !hasExplicitMarketplaceUrl &&
-      furnishingCatPrecheck !== 'genericAccessories' &&
+      !isNonFurnitureEquipOrAcc &&
       furnishingCatPrecheck !== 'fitoutArchitectural'
     ) {
       const rawLaneBrands = hospitality
@@ -5751,15 +5845,25 @@ app.post('/api/ve-match-auto', async (req, res) => {
         .map(name => findBrandInCatalog(name, allLocalBrands))
         .filter(b => b && Array.isArray(b.products) && b.products.length > 0);
       const topPreferredBrand = availablePreferred[0];
-      if (topPreferredBrand) {
-        const topNameNorm = topPreferredBrand.name.toLowerCase().trim();
-        const chosenNorm = String(canonicalBrand || '').toLowerCase().trim();
-        if (chosenNorm !== topNameNorm) {
-          driftedFromCategoryPriority = true;
-          console.log(`  🧭 [VE Category Priority Guard] Unbranded "${catCfgPre.label}" item drifted to "${canonicalBrand || 'none'}"; enforcing preferred partner sequence starting with "${topPreferredBrand.name}".`);
+        if (topPreferredBrand) {
+          const topNameNorm = topPreferredBrand.name.toLowerCase().trim();
+          const chosenNorm = String(canonicalBrand || '').toLowerCase().trim();
+          if (chosenNorm !== topNameNorm) {
+            driftedFromCategoryPriority = true;
+            console.log(`  🧭 [VE Category Priority Guard] Unbranded "${catCfgPre.label}" item drifted to "${canonicalBrand || 'none'}"; enforcing preferred partner sequence starting with "${topPreferredBrand.name}".`);
+          }
         }
+      } else if (
+        isNonFurnitureEquipOrAcc &&
+        !explicitDetails?.brand &&
+        !hasExplicitBrandInDesc &&
+        !hasExplicitMarketplaceUrl &&
+        localBrand
+      ) {
+        // Prevent image-bearing unbranded appliances, washroom items, or loose accessories from drifting to a furniture catalog brand
+        driftedFromCategoryPriority = true;
+        console.log(`  🧭 [VE Non-Furniture Guard] Unbranded "${furnishingCatPrecheck}" item drifted to furniture brand "${canonicalBrand}"; routing to commercial/marketplace equipment.`);
       }
-    }
 
     // ── FALLBACK STRATEGY: IF NO CONTRACT MANUFACTURER IS DETECTED OR SPEC IS EXPLICITLY UNBRANDED ──
     // Auto-categorize into Furnishing Categories & match via User's Priority Brand Sequence
@@ -6108,7 +6212,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
         };
 
         const stage3Usable = liveMerged.verifiedLiveScrape || Boolean(liveMerged.rawImageUrl && !isBadOrLogoUrl(liveMerged.rawImageUrl));
-        if (!stage3Usable && !isMarketplace && furnishingCatPrecheck !== 'genericAccessories') {
+        if (!stage3Usable && !isMarketplace && !isNonFurnitureEquipOrAcc) {
           console.log(`  ⤵️ [VE Auto-Detect Stage 3] "${canonicalBrand} ${newProduct.model}" unverified and without a picture — trying partner catalogue products.`);
           const altFromCatalog = await resolveLocalPriorityAlternative('ve-unverified-fallback', { requestedBrand: canonicalBrand, requestedModel: newProduct.model });
           if (altFromCatalog) return res.json(altFromCatalog);
@@ -6195,7 +6299,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
 
     // If a named brand/model could NOT be exact-matched from local DB, official site, OR Architonic,
     // automatically fall back to our verified local partner alternatives (unless it's a decorative generic accessory).
-    if (!isGenericBrand && !isMarketplace && !liveFallback.verifiedLiveScrape && furnishingCatPrecheck !== 'genericAccessories') {
+    if (!isGenericBrand && !isMarketplace && !liveFallback.verifiedLiveScrape && !isNonFurnitureEquipOrAcc) {
       const altFallback = await resolveLocalPriorityAlternative('ve-alternative-fallback', {
         requestedBrand: canonicalBrand,
         requestedModel: identifiedModel

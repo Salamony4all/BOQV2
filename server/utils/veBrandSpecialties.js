@@ -240,6 +240,38 @@ export const BRAND_SPECIALTIES = {
     'fitout v2',
     'ciment studio',
     'sui generis'
+  ],
+
+  // Commercial Washroom & Sanitary Equipment (Bobrick-led)
+  washroomAccessories: [
+    'bobrick',
+    'mediclinics',
+    'franke',
+    'dolphin solutions',
+    'dyson',
+    'bradley',
+    'tork'
+  ],
+
+  // Commercial Pantry, Beverage & Office Appliances
+  commercialAppliances: [
+    'bosch',
+    'lg',
+    'nespresso',
+    'bunn',
+    'breville',
+    'franke',
+    'samsung',
+    'fellowes',
+    'amazon'
+  ],
+
+  // Retail & Generic Loose Accessories
+  genericAccessories: [
+    'amazon',
+    'noon',
+    'ikea',
+    'home centre'
   ]
 };
 
@@ -293,6 +325,24 @@ export function detectSpecArchetype(description, categoryHint = '') {
   // as primary and source fast-delivery GCC equivalents — never contract chairs.
   const isRetailMarketplace = /https?:\/\/(www\.)?(amazon|noon|ikea|homecentre|home centre)\.[a-z.]+\//i.test(text);
   if (isRetailMarketplace) {
+    return 'genericAccessories';
+  }
+
+  // 0.05 Commercial Washroom & Sanitary Accessories (Bobrick, Mediclinics, Franke, Dyson)
+  if (/\b(soap\s*dispensers?|saniti[sz]er\s*dispensers?|paper\s*towel\s*dispensers?|towel\s*dispensers?|hand\s*dryers?|jet\s*dryers?|airblades?|toilet\s*(?:tissue|paper|roll)\s*(?:dispensers?|holders?)|jumbo\s*roll\s*dispensers?|sanitary\s*(?:napkin|bin|disposal|receptacle)|napkin\s*disposals?|grab\s*(?:bars?|rails?)|robe\s*hooks?|seat[\s-]?cover\s*dispensers?|(?:baby|diaper|nappy)\s*changing\s*stations?|bobrick|bubrick|mediclinics)\b/i.test(text)) {
+    return 'washroomAccessories';
+  }
+
+  // 0.06 Commercial Pantry, Beverage & Office Appliances
+  const specFirstLine = text.split(/[\r\n|]+/)[0].slice(0, 200);
+  if (/\b(refrigerators?|fridges?|freezers?|chillers?|beverage\s*coolers?|coffee\s*(?:machines?|makers?|brewers?)|filtered\s*coffee|drip\s*coffee|espresso\s*machines?|cappuccino\s*machines?|nespresso|aguila\s*\d+|microwaves?(?:\s*ovens?)?|dishwashers?|glasswashers?|water\s*(?:dispensers?|coolers?|boilers?|purifiers?)|drinking\s*fountains?|electric\s*kettles?|kettles?|hot\s*water\s*urns?|ice\s*makers?|icemakers?|toasters?|blenders?|juicers?|induction\s*hobs?|cooktops?|cooking\s*ranges?|built[\s-]?in\s*ovens?|electric\s*ovens?|extractor\s*hoods?|range\s*hoods?|(?:paper\s*|document\s*)?shredders?|air\s*purifiers?|vacuum\s*cleaners?)\b/i.test(text)
+    && !/\b(coffee\s*tables?|side\s*tables?|center\s*tables?|workstation|desk|chair|sofa)\b/i.test(specFirstLine)) {
+    return 'commercialAppliances';
+  }
+
+  // 0.07 Generic / Retail Loose Accessories
+  if (/\b(power\s*strips?|surge\s*protectors?|extension\s*cords?|cable\s*grommets?|monitor\s*arms?|laptop\s*stands?|white\s*boards?|notice\s*boards?|waste\s*bins?|trash\s*cans?|pedal\s*bins?|recycling\s*bins?|utility\s*carts?|mobile\s*carts?|food\s*carts?|trolleys?|desk\s*lamps?|table\s*lamps?|floor\s*lamps?|desk\s*organi[sz]ers?|chair\s*mats?|door\s*mats?)\b/i.test(specFirstLine)
+    && !/\b(workstation|desk\s*system|executive\s*desk|conference\s*table|meeting\s*table|task\s*chair|sofa)\b/i.test(specFirstLine)) {
     return 'genericAccessories';
   }
 

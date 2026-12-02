@@ -74,7 +74,9 @@ ${brandList && brandList.length > 0 ? `Preferred Contract Catalog Brands: ${bran
    - Auditorium, Theatre & Lecture Seating: match from specialist auditorium brands (e.g. Sedia Systems, Ferco Seating, Figueras, Leadcom, TMA).
    - Outdoor & Landscape Seating: match from outdoor contract brands (e.g. Pedrali, Vondom, Dedon, Emu, Slide Design, Escofet).
    - Architectural Fitout, Joinery & Custom Works: route to FitOut V2.
-   - Generic non-furniture accessories ONLY (cable grommets, monitor arms, power boxes, trash bins, pillows): may match Amazon / IKEA. NEVER match commercial furniture to Amazon or IKEA.
+   - Washroom & Sanitary Accessories (soap dispensers, paper towel dispensers, hand dryers, toilet tissue dispensers, grab bars, sanitary bins): match from Bobrick, Mediclinics, Franke, Dyson, Bradley.
+   - Commercial Pantry & Office Appliances (refrigerators, coffee machines, Nespresso, microwaves, dishwashers, water dispensers, kettles, shredders): match from Bosch, LG, Nespresso, Bunn, Breville, Samsung, Fellowes (or exact named brand).
+   - Generic non-furniture accessories ONLY (cable grommets, monitor arms, power strips, utility carts, trash bins, lamps, cushions): match Amazon / Noon / IKEA. NEVER match commercial furniture (desks, chairs, sofas, cabinets) to Amazon or IKEA.
 5. DETERMINISTIC TIE-BREAKING: When multiple real models from the best-fit brand satisfy the specification equally, pick the flagship exact-archetype model consistently (break exact ties alphabetically by official model name).
 
 ### 🌍 GLOBAL CATEGORY MAPPING:
@@ -192,7 +194,14 @@ export function cleanDomainToBrand(urlStr) {
             'ofifran': { name: 'Ofifran', url: 'https://www.ofifran.com' },
             'ismobil': { name: 'ISMOBIL', url: 'https://www.ismobil.com' },
             'las': { name: 'LAS', url: 'https://www.las.it' },
-            'frezza': { name: 'FREZZA', url: 'https://www.frezza.com' }
+            'frezza': { name: 'FREZZA', url: 'https://www.frezza.com' },
+            'bobrick': { name: 'Bobrick', url: 'https://www.bobrick.com' },
+            'mediclinics': { name: 'Mediclinics', url: 'https://www.mediclinics.com' },
+            'franke': { name: 'Franke', url: 'https://www.franke.com' },
+            'nespresso': { name: 'Nespresso', url: 'https://www.nespresso.com' },
+            'bosch-home': { name: 'Bosch', url: 'https://www.bosch-home.com' },
+            'lg': { name: 'LG', url: 'https://www.lg.com' },
+            'bunn': { name: 'Bunn', url: 'https://commercial.bunn.com' }
         };
 
         if (domainMap[domainBase]) {
@@ -603,6 +612,19 @@ export function extractSpecifiedProductDetails(text, localCatalogs = []) {
         const colonSeriesMatch = /\b([Ss][Ee]:[a-z0-9_\-]+(?:\s+(?!version\b)[a-z][a-z0-9]+)?)\b/.exec(text);
         if (colonSeriesMatch && !MATERIAL_BEFORE_RE.test(text.slice(Math.max(0, colonSeriesMatch.index - 60), colonSeriesMatch.index))) {
             candidateModel = colonSeriesMatch[1].trim();
+        }
+    }
+
+    // 2b. Commercial equipment / appliance prose model patterns (e.g. "Nespresso ... of minimum Aguila 440 or equivalent", "Bobrick B-2888")
+    if (!candidateModel && brandInfo?.brand) {
+        const firstClause = text.split(/\s*\|\s*|\r?\n/)[0] || '';
+        const minModelMatch = firstClause.match(/\b(?:of\s+minimum|minimum\s+model|model\s+no\.?)\s+([A-Z][A-Za-z0-9\-]*(?:\s+\d{2,5}[A-Za-z0-9\-]*)?)\b/i);
+        const bobrickCodeMatch = /^(bobrick|mediclinics|dyson|bosch|lg|samsung|nespresso|bunn|fellowes)$/i.test(brandInfo.brand)
+            ? firstClause.match(/\b(B-\d{3,5}[A-Za-z0-9.]*|KB\d{3}(?:-\d{2})?|Aguila\s*\d{3}|Zenius(?:\s*ZN\d+)?|Airblade\s*[A-Z0-9]+|[A-Z]{2,4}[-]?[0-9]{3,5}[A-Z0-9]{0,4})\b/i)
+            : null;
+        const extractedEquipModel = (minModelMatch && minModelMatch[1]) || (bobrickCodeMatch && bobrickCodeMatch[1]) || '';
+        if (extractedEquipModel && !/^(bill|item|area|cuft|inch|volt|watt)$/i.test(extractedEquipModel.trim())) {
+            candidateModel = extractedEquipModel.trim();
         }
     }
 

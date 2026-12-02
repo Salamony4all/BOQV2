@@ -1178,6 +1178,19 @@ export function resolveItemFinishes(item = {}, paletteId = 'auto', opts = {}) {
   }
 
   const text = [item.description, item.productText, item.model, item.materialSpec, item.category].filter(Boolean).join(' ');
+  if (/\b(soap\s*dispensers?|towel\s*dispensers?|hand\s*dryers?|toilet\s*(?:tissue|paper|roll)|sanitary\s*(?:napkin|bin)|grab\s*(?:bars?|rails?)|robe\s*hooks?|bobrick|mediclinics)\b/i.test(text)) {
+    return [
+      { role: 'Housing', code: 'AISI 304 #4', name: 'Type 304 Satin Stainless Steel', hex: '#c8cdd3' },
+      { role: 'Hardware', code: 'SS-304', name: 'Concealed Stainless Mounting', hex: '#9ca3af' },
+    ];
+  }
+  if (/\b(refrigerators?|fridges?|freezers?|coffee\s*(?:machines?|makers?|brewers?)|espresso|nespresso|aguila|microwaves?|dishwashers?|water\s*(?:dispensers?|coolers?)|kettles?|ice\s*makers?|shredders?)\b/i.test(text)
+    && !/\b(coffee\s*table|desk|workstation|chair|sofa)\b/i.test(String(item.model || ''))) {
+    return [
+      { role: 'Exterior', code: 'INOX', name: 'Brushed Stainless / Platinum Silver', hex: '#b8bec6' },
+      { role: 'Trim', code: 'BLK', name: 'Matte Black Commercial Trim', hex: '#1f2937' },
+    ];
+  }
   const book = getBook(brand);
   const { isCustomJoinery, isSeating, isSurfaceItem } = detectSlotUsage(text);
   const explicit = detectExplicitTones(text);

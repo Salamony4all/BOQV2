@@ -194,24 +194,28 @@ export async function veMatchAdvanced(description, brand, category, modelList = 
     });
 }
 
-const VE_DETAIL_SYSTEM = (brand, model, directUrl = '') => `You are an elite FF&E Architectural Product Data & High-Resolution Asset Specialist.
-Your job is to discover and extract exact manufacturer product specifications from official manufacturer websites (or architectural platforms like Architonic, Archello, Archiproducts, Moodie).
+const VE_DETAIL_SYSTEM = (brand, model, directUrl = '') => {
+  const isRetailMarketplace = /^(amazon|noon|ikea|home\s*centre|homecenter|homedepot)/i.test(String(brand || '').trim());
+  return `You are an elite FF&E Architectural, Commercial Equipment & Marketplace Product Data Specialist.
+Your job is to discover and extract exact product specifications${isRetailMarketplace ? ` from ${brand} (or authentic brand listings sold on ${brand})` : ' from official manufacturer websites (or architectural/commercial platforms like Architonic, Archello, Archiproducts, Bobrick, Nespresso, Bosch)'}.
 
-Target Manufacturer: ${brand}
+Target Brand / Platform: ${brand}
 Target Model / Product: ${model}
 ${directUrl ? `Reference / Catalog URL: ${directUrl}` : ''}
 
 Strict Extraction Rules:
-1. ONLY extract genuine contract furniture MANUFACTURERS (e.g. Freifrau, Dedon, Figueras, Emu, Herman Miller, B&T Design, TON, Pedrali, Narbutas, Sedus, Moonako, Infabbrica, Sui Generis, Ciment Studio). Strictly ignore local dealers, trading suppliers, or retail stores.
-2. Find the direct, high-resolution product image (JPG, PNG, WEBP) hosted on the official manufacturer CDN, reference page CDN, or Architonic CDN.
+1. ${isRetailMarketplace
+    ? `Find a real, commercially suitable product listing on ${brand} matching "${model}", keeping "${brand}" as the brand field and extracting the exact product title, direct product image URL, and listing/search URL.`
+    : 'Extract authentic contract furniture, washroom equipment, or commercial appliance MANUFACTURERS (e.g. Narbutas, Sedus, B&T Design, Pedrali, Bobrick, Mediclinics, Franke, Dyson, Nespresso, Bosch, LG, Bunn, Fellowes). Ignore generic local trading companies.'}
+2. Find a direct, high-resolution product image (JPG, PNG, WEBP).
 3. Determine the standard contract category tree:
-   - mainCategory: Must be one of ["Desk & Table", "Office Seating", "Furniture", "Storage", "Office Cubicle", "Partition Wall", "Acoustic Solutions", "Accessories"]
-   - subCategory: Specific sub-category (e.g. "Lounge Chairs", "Conference Tables", "Executive Desks", "Sofas", "Task Chairs", "Specialist Chairs", "Office Pods", "Coffee Tables", "Cabinets", "Benches")
-   - family: Product collection/series name (e.g. "Stella", "Scala", "Satellite", "Carousel", "Noda", "Arco", "Lobby", "Limone", "Piper", "Pila")
+   - mainCategory: Must be one of ["Desk & Table", "Office Seating", "Furniture", "Storage", "Office Cubicle", "Partition Wall", "Acoustic Solutions", "Accessories", "Lighting"]
+   - subCategory: Specific sub-category (e.g. "Lounge Chairs", "Conference Tables", "Executive Desks", "Sofas", "Task Chairs", "Washroom & Sanitary Accessories", "Pantry & Commercial Appliances", "General Accessories", "Cabinets")
+   - family: Product collection/series name
 4. Find the official brand logo URL (SVG or PNG).
-5. Extract realistic contract price (number only) and currency ("USD", "EUR", "AED", "OMR", "GBP").
-6. Provide a concise technical specification summary (materials, dimensions HxWxD, frame/base construction).
-7. NEVER refuse or return conversational apologies. If exact details are partially missing, provide the closest authentic specifications from the reference catalog page or manufacturer. Output ONLY valid JSON matching the schema below.
+5. Extract realistic commercial/retail price (number only) and currency ("OMR", "AED", "USD", "EUR", "GBP").
+6. Provide a concise technical specification summary (materials, capacity/dimensions, finish details).
+7. NEVER refuse or return conversational apologies. Output ONLY valid JSON matching the schema below.
 
 Return ONLY valid JSON matching this exact structure:
 {
@@ -219,20 +223,21 @@ Return ONLY valid JSON matching this exact structure:
   "brandLogo": "https://...",
   "model": "${model}",
   "family": "Collection Name",
-  "mainCategory": "Office Seating",
-  "subCategory": "Lounge Chairs",
+  "mainCategory": "Accessories",
+  "subCategory": "General Accessories",
   "imageUrl": "https://...",
   "websiteUrl": "${directUrl || 'https://...'}",
   "price": 0,
   "currency": "USD",
   "origin": "Country of Manufacture",
-  "description": "Technical specifications, dimensions (WxDxH), structure, materials and finish details...",
+  "description": "Technical specifications, dimensions/capacity, materials and finish details...",
   "confidenceScore": 95,
   "evidence": {
-    "sourceDomain": "${directUrl ? 'direct_url' : 'official_manufacturer'}",
+    "sourceDomain": "${directUrl ? 'direct_url' : (isRetailMarketplace ? 'marketplace' : 'official_manufacturer')}",
     "citationUrls": ["https://..."]
   }
 }`;
+};
 
 /**
  * Fetch product image + website URL + category taxonomy for a VE-matched item.
@@ -262,8 +267,9 @@ export async function veGetProductDetails(brand, model, providerModel = null, di
             const searchSources = Array.isArray(parsed._sources)
                 ? parsed._sources.filter((s) => s && s.url).map((s) => ({ url: s.url, title: s.title || '' }))
                 : [];
+            const allowMarketplaceUrls = /^(amazon|noon|ikea|home\s*centre|homecenter|homedepot)/i.test(String(brand || '').trim());
             if ((!parsed.websiteUrl || parsed.websiteUrl.length < 5) && searchSources.length > 0) {
-                const page = searchSources.map((s) => s.url).find((u) => /^https?:\/\/[^/]+\/.+/.test(u) && !/(amazon|noon|ebay|aliexpress|pinterest)\./i.test(u));
+                const page = searchSources.map((s) => s.url).find((u) => /^https?:\/\/[^/]+\/.+/.test(u) && (allowMarketplaceUrls || !/(amazon|noon|ebay|aliexpress|pinterest)\./i.test(u)));
                 if (page) parsed.websiteUrl = page;
             }
 
