@@ -19,12 +19,12 @@ export const GEOMETRIC_PARSER_VERSION = 'geometric-v2';
 
 // ── Column role vocabulary (multi-language, deliberately small: shape does the rest) ──
 const ROLE_PATTERNS = [
-  { role: 'sn', rx: /^(s\.?\s*n\.?o?\.?|sr\.?\s*n\.?o?\.?|sl\.?\s*n\.?o?\.?|ser(ial)?\.?(\s*no\.?)?|item(\s*(no\.?|#))?|line(\s*(no\.?|#))?|no\.?|#|pos\.?|position|ref\.?|م|الرقم|البند|رقم البند)$/i },
-  { role: 'qty', rx: /\b(qty|quantity|quantities|qnty|q'?ty|quanity|count|menge|anzahl|quantit[eé]|cantidad)\b|الكمية|العدد/i },
+  { role: 'sn', rx: /^(s\.?\s*n\.?o?\.?|sr\.?\s*(n\.?o?\.?|#)|sl\.?\s*(n\.?o?\.?|#)|s\.?l\.?\s*(n\.?o?\.?|#)|ser(ial)?\.?(\s*no\.?)?|item(\s*(no\.?|#))?|line(\s*(no\.?|#))?|no\.?|#|pos\.?|position|ref\.?|م|الرقم|البند|رقم البند)$/i },
+  { role: 'qty', rx: /\b(qty|quantity|quantities|qnty|q'?ty|quanity|count|units?\s*required|menge|anzahl|quantit[eé]|cantidad)\b|الكمية|العدد/i },
   { role: 'unit', rx: /^(unit|units|uom|u\.o\.m\.?|u\/m|measure|unit of measure(ment)?|einheit|unit[eé]|unidad|الوحدة)$/i },
   { role: 'rate', rx: /\b(rate|unit\s*rate|unit\s*price|price|unit\s*cost|u\.?\s*price|einheitspreis|prix\s*unitaire|precio)\b|السعر|سعر الوحدة/i },
   { role: 'amount', rx: /\b(amount|total|value|sum|extended|ext\.?\s*price|gesamt(betrag|preis)?|montant|importe)\b|الإجمالي|المبلغ|القيمة/i },
-  { role: 'desc', rx: /\b(description|desc\.?|particulars?|details?|specifications?|scope(\s*of\s*(work|supply))?|item\s*description|bezeichnung|beschreibung|d[eé]signation|descripci[oó]n)\b|الوصف|البيان|وصف/i },
+  { role: 'desc', rx: /\b(description|desc\.?|definition|items|particulars?|details?|specifications?|scope(\s*of\s*(work|supply))?|item\s*description|bezeichnung|beschreibung|d[eé]signation|descripci[oó]n)\b|الوصف|البيان|وصف/i },
   { role: 'image', rx: /\b(image|photo|picture|img|sketch|illustration)s?\b|صورة/i },
   { role: 'code', rx: /\b(code|item\s*code|product\s*code|model|article|sku|part\s*no\.?)\b|الرمز/i },
   { role: 'remarks', rx: /\b(remarks?|notes?|comments?)\b|ملاحظات/i }
@@ -40,8 +40,9 @@ const FOOTER_RX = /^(notes?\s*:|terms\s*(&|and)\s*conditions|payment\s*terms|val
 function roleOf(text) {
   const clean = String(text || '').replace(/\([^)]*\)/g, ' ').replace(/\b(omr|aed|usd|sar|qar|eur|gbp|kwd|bhd|egp|inr|sdg|r\.?o\.?)\b\.?/gi, ' ').replace(/[-–|:]+\s*$/g, ' ').replace(/\s+/g, ' ').trim();
   if (!clean || clean.length > 48) return null;
-  // "Total Qty" is a quantity, "Unit Price" is a rate: test compound meanings first
-  if (/\b(total|est\.?|base)\s*(qty|quantity)\b/i.test(clean)) return 'qty';
+  // "Total Qty" / "Estimated Quantity" / "Units Required" is a quantity, "Unit Price" is a rate: test compound meanings first
+  if (/\b(total|est(imated)?\.?|base)\s*(qty|quantity)\b/i.test(clean)) return 'qty';
+  if (/\b(units?|qty|quantity)\s*(required|req\.?|needed)\b/i.test(clean)) return 'qty';
   if (/\b(ext(ended)?\.?|total|net\s*total|line)\s*(net\s*)?(price|cost|amount|value)\b/i.test(clean)) return 'amount';
   if (/\bunit\s*(net\s*)?(rate|price|cost)\b/i.test(clean)) return 'rate';
   for (const { role, rx } of ROLE_PATTERNS) if (rx.test(clean)) return role;
@@ -345,6 +346,15 @@ function buildColumns(headerRow, bodySegs) {
     else if (!cols[into].role) cols[into].label = openRight ? `${cols[i].label} ${cols[into].label}` : `${cols[into].label} ${cols[i].label}`;
     hasGutter.splice(openRight ? i : i - 1, 1);
     cols.splice(i, 1);
+  }
+  // The same measure role named twice ("UOM" ... "Bidder Rate (OMR) / Unit"): the column that
+  // actually holds values keeps the role; the other is only a sub-label of its neighbour.
+  for (const role of MEASURE_ROLES) {
+    const same = cols.map((c, i) => (c.role === role ? i : -1)).filter(i => i >= 0);
+    if (same.length < 2) continue;
+    const filled = same.map(i => bodySegs.filter(s => columnIndexOf(s, cols) === i).length);
+    const keep = same[filled.indexOf(Math.max(...filled))];
+    for (const i of same) if (i !== keep) cols[i].role = null;
   }
   return cols;
 }
@@ -667,17 +677,97 @@ export function parseGeometricTable(pages, opts = {}) {
   const furnitureMin = Math.max(3, Math.ceil(pages.length * 0.6));
   const isFurniture = (s) => (seen.get(furnitureKey(s)) || 0) >= furnitureMin;
 
+  const cleanBodySegs = (rawSegs, activeGeo) => {
+    const tx0 = activeGeo[0].x0 - 4, tx1 = activeGeo[activeGeo.length - 1].x1 + 4;
+    let segs = rawSegs.filter(s => s.x1 > tx0 && s.x0 < tx1 && !/^(page\s*\d+(\s*(of|\/)\s*\d+)?|[-–—]\s*\d+\s*[-–—])$/i.test(s.text.trim()));
+    const figureYs = segs.filter(s => { const ci = columnIndexOf(s, activeGeo); return ci >= 0 && MEASURE_ROLES.has(activeGeo[ci].role) && parseAmount(s.text) !== null; }).map(s => s.cy);
+    if (figureYs.length) {
+      const top = Math.min(...figureYs) - 2, bottom = Math.max(...figureYs) + 2;
+      segs = segs.filter(s => !((s.cy < top || s.cy > bottom) && isFurniture(s)));
+    } else {
+      segs = segs.filter(s => !isFurniture(s));
+    }
+    return segs;
+  };
+
+  const findAllHeaders = (rows) => {
+    const headers = [];
+    let fromIdx = 0;
+    while (fromIdx < rows.length) {
+      const h = findHeader(rows, fromIdx);
+      if (!h) break;
+      headers.push(h);
+      fromIdx = h.endIdx + 1;
+    }
+    return headers;
+  };
+
+  const NON_TABLE_SCHEDULE_RX = /\b(schedule\s*['‘’"]?[a-z]['‘’"]?\s*[-–—:]\s*(n\/a|penalties|liquidated|pricing\s*preambles)|penalties\s+and\s+liquidated\s+damages|general\s+terms)\b/i;
+
+  /** A short title line printed just above a table header ("Civil Work", "EQUIPMENTS"). */
+  const titleAbove = (rows, header, minY = -Infinity) => {
+    const cands = rows.filter(r => r.y1 <= header.row.y0 + 1 && header.row.y0 - r.y1 <= 45 && r.y0 > minY);
+    const last = cands[cands.length - 1];
+    if (!last || last.segs.length > 2 || last.segs.every(isFurniture)) return null;
+    if (last.segs.some(s => parseAmount(s.text) !== null)) return null;
+    const text = last.segs.filter(s => !isFurniture(s)).map(s => s.text).join(' ').trim();
+    if (!text || text.length > 65 || NON_TABLE_SCHEDULE_RX.test(text) || /^schedule\s*['‘’"]?[a-z]['‘’"]?/i.test(text)) return null;
+    return { text, y0: last.y0 };
+  };
+
   for (const page of pages) {
     if (!page.segs.length) continue;
     const rows = visualRows(page.segs);
-    const header = findHeader(rows);
-    let bodySegs;
-    if (header) {
+    const headers = findAllHeaders(rows);
+
+    if (headers.length === 0) {
+      if (!cols || state.ended) continue;
+      const bodySegs = cleanBodySegs(page.segs, geo);
+      const hasAnyMeasure = bodySegs.some(s => {
+        const ci = columnIndexOf(s, geo);
+        return ci >= 0 && MEASURE_ROLES.has(geo[ci].role) && parseAmount(s.text) !== null;
+      });
+      if (!hasAnyMeasure) {
+        const pageText = bodySegs.map(s => s.text).join(' ');
+        if (NON_TABLE_SCHEDULE_RX.test(pageText) || pageText.length > 260) {
+          state.ended = true;
+          continue;
+        }
+      }
+      if (opts.debug) console.log('page', page.pageNum, 'header', false, 'cols', geo.map(c => `${c.role || '?'}:${c.label}[${c.x0.toFixed(0)}-${c.x1.toFixed(0)}]`).join(' '), 'body', bodySegs.length, 'items', state.items.length, 'ended', state.ended);
+      parsePageBody(bodySegs, geo, page.pageNum, state, page.rules || [], map);
+      continue;
+    }
+
+    // 1. Continuation rows ABOVE the first header on this page (e.g., previous section ends mid-page before a new section table starts)
+    const firstTitle = titleAbove(rows, headers[0]);
+    const preLimitY = firstTitle ? firstTitle.y0 - 1 : headers[0].row.y0 - 1;
+    if (cols && !state.ended) {
+      const preSegs = page.segs.filter(s => s.cy < preLimitY);
+      if (preSegs.length) {
+        const cleanedPre = cleanBodySegs(preSegs, geo);
+        if (cleanedPre.length) {
+          const preRules = (page.rules || []).filter(y => y < preLimitY + 1);
+          parsePageBody(cleanedPre, geo, page.pageNum, state, preRules, map);
+        }
+      }
+    }
+
+    // 2. Process each table header slice on this page
+    for (let hi = 0; hi < headers.length; hi++) {
+      const header = headers[hi];
+      const title = hi === 0 ? firstTitle : titleAbove(rows, header, headers[hi - 1].row.y1);
       const bodyStartY = header.row.y1;
-      bodySegs = page.segs.filter(s => s.cy > bodyStartY);
-      header.row.segs = splitCompoundHeaderCells(header.row.segs, bodySegs);
-      const pageCols = buildColumns(header.row, bodySegs);
-      inferDescriptionColumn(pageCols, bodySegs);
+      let bodyEndY = Infinity;
+      if (hi + 1 < headers.length) {
+        const nextTitle = titleAbove(rows, headers[hi + 1], bodyStartY);
+        bodyEndY = (nextTitle ? nextTitle.y0 : headers[hi + 1].row.y0) - 1;
+      }
+      if (title) { state.section = title.text; state.pendingHeadings = []; }
+      let sliceSegs = page.segs.filter(s => s.cy > bodyStartY && s.cy < bodyEndY);
+      header.row.segs = splitCompoundHeaderCells(header.row.segs, sliceSegs);
+      const pageCols = buildColumns(header.row, sliceSegs);
+      inferDescriptionColumn(pageCols, sliceSegs);
       if (!cols) { cols = pageCols.map(c => ({ ...c })); geo = pageCols; map = pageCols.map((c, i) => i); }
       else if (pageCols.length === cols.length && pageCols.every((c, i) => c.role === cols[i].role)) { geo = pageCols; map = pageCols.map((c, i) => i); }
       else if (pageCols.some(c => c.role === 'desc') && pageCols.filter(c => MEASURE_ROLES.has(c.role)).length >= 2) {
@@ -686,26 +776,25 @@ export function parseGeometricTable(pages, opts = {}) {
         geo = pageCols; map = mapToMaster(pageCols);
       }
       state.ended = false;
-    } else {
-      if (!cols || state.ended) continue;
-      bodySegs = page.segs;
+      state.width = cols.length;
+      const bodySegs = cleanBodySegs(sliceSegs, geo);
+      const sliceRules = (page.rules || []).filter(y => y >= bodyStartY - 2 && y <= bodyEndY + 2);
+      if (opts.debug) console.log('page', page.pageNum, `header[${hi}]`, true, 'cols', geo.map(c => `${c.role || '?'}:${c.label}[${c.x0.toFixed(0)}-${c.x1.toFixed(0)}]`).join(' '), 'body', bodySegs.length, 'items', state.items.length, 'ended', state.ended);
+      parsePageBody(bodySegs, geo, page.pageNum, state, sliceRules, map);
     }
-    state.width = cols.length;
-    // Drop page furniture outside the table's horizontal band
-    const tx0 = geo[0].x0 - 4, tx1 = geo[geo.length - 1].x1 + 4;
-    bodySegs = bodySegs.filter(s => s.x1 > tx0 && s.x0 < tx1 && !/^(page\s*\d+(\s*(of|\/)\s*\d+)?|[-–—]\s*\d+\s*[-–—])$/i.test(s.text.trim()));
-    {
-      // ... dropped only outside the item rows of the page (above the first / below the last figure)
-      const figureYs = bodySegs.filter(s => { const ci = columnIndexOf(s, geo); return ci >= 0 && MEASURE_ROLES.has(geo[ci].role) && parseAmount(s.text) !== null; }).map(s => s.cy);
-      if (figureYs.length) {
-        const top = Math.min(...figureYs) - 2, bottom = Math.max(...figureYs) + 2;
-        bodySegs = bodySegs.filter(s => !((s.cy < top || s.cy > bottom) && isFurniture(s)));
-      }
-    }
-    if (opts.debug) console.log('page', page.pageNum, 'header', Boolean(header), 'cols', geo.map(c => `${c.role || '?'}:${c.label}[${c.x0.toFixed(0)}-${c.x1.toFixed(0)}]`).join(' '), 'body', bodySegs.length, 'items', state.items.length, 'ended', state.ended);
-    parsePageBody(bodySegs, geo, page.pageNum, state, page.rules || [], map);
   }
   if (cols) for (const it of state.items) while (it.values.length < cols.length) it.values.push('');
+
+  // Columns that never received a value and name no role of their own (a stray sub-label
+  // under a price heading) are dropped.
+  if (cols && state.items.length) {
+    for (let k = cols.length - 1; k >= 0; k--) {
+      if (cols[k].role) continue;
+      if (state.items.some(it => String(it.values[k] || '').trim())) continue;
+      cols.splice(k, 1);
+      for (const it of state.items) it.values.splice(k, 1);
+    }
+  }
 
   if (!cols || !state.items.length) return null;
   if (state.items.length < 2) {

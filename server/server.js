@@ -1595,12 +1595,13 @@ async function executeExtractionPipeline({
   extractionMode = 'parallel',
   modelName = null,
   doclingOcr = false,
-  options = null
+  options = null,
+  pageRange = null
 }) {
   const isPdf = fileName.toLowerCase().endsWith('.pdf') || fileMimeType === 'application/pdf';
   const isImage = fileMimeType.startsWith('image/') || fileName.toLowerCase().match(/\.(png|jpg|jpeg)$/);
 
-  console.log(`[ExtractionPipeline] Processing: ${fileName} | isPdf: ${isPdf} | Mode: ${extractionMode} | OCR: ${doclingOcr}${modelName ? ` | Model: ${modelName}` : ''}`);
+  console.log(`[ExtractionPipeline] Processing: ${fileName} | isPdf: ${isPdf} | Mode: ${extractionMode} | OCR: ${doclingOcr}${modelName ? ` | Model: ${modelName}` : ''}${pageRange ? ` | Pages: ${pageRange.startPage}-${pageRange.endPage}` : ''}`);
 
   // Track file for cleanup
   cleanupService.trackFile(sessionId, filePath);
@@ -1781,28 +1782,54 @@ async function executeExtractionPipeline({
         }
         throw new Error(`${extractionMode} extraction failed: ${err.message}`);
       }
-    } else if (isVercel && extractionMode === 'parallel') {
-      // AI Vision Extractor selected: call the chosen model first (PDF sent to the model, images
+    } else if ((isVercel || pageRange) && extractionMode === 'parallel') {
+      // AI Vision Extractor selected: call the chosen model first (PDF/chunk sent to the model, images
       // captured natively by MuPDF). The native parser is only the fallback if the AI call fails.
-      console.log(`[Upload] Running in Vercel - AI Vision extraction with model: ${modelName || 'default'}`);
+      console.log(`[Upload] AI Vision extraction with model: ${modelName || 'default'}${pageRange ? ` (pages ${pageRange.startPage}-${pageRange.endPage})` : ''}`);
       try {
         const uploadId = crypto.randomUUID();
         const { extractProductBoqFromPdf } = await getPdfProductExtractor();
-        extractedData = await extractProductBoqFromPdf(filePath, () => { }, modelName);
-        if (!extractedData || !Array.isArray(extractedData.tables) || extractedData.tables.length === 0) {
+        extractedData = await extractProductBoqFromPdf(filePath, () => { }, modelName, pageRange);
+        if (!extractedData || !Array.isArray(extractedData.tables) || (!pageRange && extractedData.tables.length === 0)) {
           throw new Error('AI extraction returned no tables');
         }
         extractedData.tables = extractedData.tables.map(t => ({ ...t, uploadId: t.uploadId || uploadId, engineUsed: t.engineUsed || `ai-vision (${modelName || 'default model'})` }));
       } catch (aiErr) {
-        console.warn(`[Upload] AI Vision extraction failed (${aiErr.message}). Falling back to native MuPDF parser...`);
-        const uploadId = crypto.randomUUID();
-        const { extractPdfViaWordVercel } = await import('./wordExtractorServiceVercel.js');
-        extractedData = await extractPdfViaWordVercel(filePath, () => { });
-        if (!extractedData || !Array.isArray(extractedData.tables) || extractedData.tables.length === 0) {
-          throw new Error(`AI Vision extraction failed: ${aiErr.message}`);
+        console.warn(`[Upload] AI Vision extraction failed (${aiErr.message}).${pageRange && pageRange.startPage > 1 ? ' Skipping failed chunk.' : ' Falling back to native MuPDF parser...'}`);
+        if (pageRange && pageRange.startPage > 1) {
+          const uploadId = crypto.randomUUID();
+          extractedData = {
+            tables: [{
+              sheetName: 'AI PDF BOQ',
+              header: ['S.N', 'Image', 'Description', 'Qty', 'Unit', 'Rate', 'Total'],
+              rows: [],
+              columnCount: 7,
+              uploadId,
+              engineUsed: `ai-vision-chunk-failed (${String(aiErr.message).slice(0, 80)})`
+            }],
+            totalTables: 1,
+            chunk: {
+              startPage: pageRange.startPage,
+              endPage: pageRange.endPage,
+              done: false
+            },
+            chunkError: aiErr.message,
+            aiFallbackReason: aiErr.message
+          };
+        } else {
+          const uploadId = crypto.randomUUID();
+          const { extractPdfViaWordVercel } = await import('./wordExtractorServiceVercel.js');
+          extractedData = await extractPdfViaWordVercel(filePath, () => { });
+          if (!extractedData || !Array.isArray(extractedData.tables) || extractedData.tables.length === 0) {
+            throw new Error(`AI Vision extraction failed: ${aiErr.message}`);
+          }
+          extractedData.tables = extractedData.tables.map(t => ({ ...t, uploadId, engineUsed: `native-fallback (AI failed: ${String(aiErr.message).slice(0, 80)})` }));
+          extractedData.aiFallbackReason = aiErr.message;
+          extractedData.usedFallback = true;
+          if (pageRange) {
+            extractedData.chunk = { startPage: 1, endPage: extractedData.totalPages || pageRange.endPage, done: true };
+          }
         }
-        extractedData.tables = extractedData.tables.map(t => ({ ...t, uploadId, engineUsed: `native-fallback (AI failed: ${String(aiErr.message).slice(0, 80)})` }));
-        extractedData.aiFallbackReason = aiErr.message;
       }
     } else if (isVercel) {
       console.log(`[Upload] Running in Vercel - Using Vercel-safe MuPDF hybrid extraction`);
@@ -1880,6 +1907,11 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
     const extractionMode = req.headers['x-extraction-mode'] || 'parallel';
     const modelName = req.headers['x-model-name'];
     const doclingOcr = req.headers['x-docling-ocr'] === '1';
+    const hdrPageStart = parseInt(req.headers['x-page-start'], 10);
+    const hdrPageEnd = parseInt(req.headers['x-page-end'], 10);
+    const pageRange = Number.isFinite(hdrPageStart) && hdrPageStart > 0 && Number.isFinite(hdrPageEnd) && hdrPageEnd >= hdrPageStart
+      ? { startPage: hdrPageStart, endPage: hdrPageEnd }
+      : null;
 
     let options = null;
     if (req.body?.options) {
@@ -1896,7 +1928,8 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
       extractionMode,
       modelName,
       doclingOcr,
-      options
+      options,
+      pageRange
     });
 
     res.json({
@@ -2173,6 +2206,14 @@ app.post('/api/process-blob', async (req, res) => {
     const extractionMode = req.headers['x-extraction-mode'] || pipeline || 'parallel';
     const modelName = req.headers['x-model-name'] || bodyModelName || null;
     const doclingOcr = req.headers['x-docling-ocr'] === '1' || !!options?.doclingOcr;
+    const bodyRange = req.body?.pageRange;
+    const hdrStart = parseInt(req.headers['x-page-start'], 10);
+    const hdrEnd = parseInt(req.headers['x-page-end'], 10);
+    const pageRange = (bodyRange && Number(bodyRange.startPage) > 0 && Number(bodyRange.endPage) >= Number(bodyRange.startPage))
+      ? { startPage: Number(bodyRange.startPage), endPage: Number(bodyRange.endPage) }
+      : (Number.isFinite(hdrStart) && hdrStart > 0 && Number.isFinite(hdrEnd) && hdrEnd >= hdrStart
+        ? { startPage: hdrStart, endPage: hdrEnd }
+        : null);
 
     let parsedOptions = options;
     if (typeof parsedOptions === 'string') {
@@ -2187,7 +2228,8 @@ app.post('/api/process-blob', async (req, res) => {
       extractionMode,
       modelName,
       doclingOcr,
-      options: parsedOptions
+      options: parsedOptions,
+      pageRange
     });
 
     res.json({

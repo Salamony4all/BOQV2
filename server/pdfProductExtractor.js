@@ -35,36 +35,37 @@ export const tempImageStore = new Map();
  *
  * On local dev: use the full pdfjs text-extraction + image-anchoring pipeline.
  */
-export async function extractProductBoqFromPdf(filePath, progressCallback = () => { }, modelName = null) {
-    console.log(`\n🚀 [PdfProductExtractor] Starting Extraction: ${path.basename(filePath)}${modelName ? ` using ${modelName}` : ''}`);
+export async function extractProductBoqFromPdf(filePath, progressCallback = () => { }, modelName = null, pageRange = null) {
+    const rangeTag = pageRange ? ` [pages ${pageRange.startPage}-${pageRange.endPage}]` : '';
+    console.log(`\n🚀 [PdfProductExtractor] Starting Extraction: ${path.basename(filePath)}${rangeTag}${modelName ? ` using ${modelName}` : ''}`);
 
     const data = await fs.readFile(filePath);
 
-    // ─── VERCEL PATH: mupdf for images + Gemma for BOQ text ───────────────────
-    if (process.env.VERCEL === '1') {
-        console.log(`   ☁️  Vercel mode: mupdf image extraction + ${modelName || 'Gemma'} BOQ parsing`);
+    // ─── VERCEL / CHUNKED AI VISION PATH: mupdf for images + AI Vision for BOQ text ───
+    if (process.env.VERCEL === '1' || pageRange) {
+        console.log(`   ☁️  AI Vision mode: mupdf image extraction + ${modelName || 'Gemma'} BOQ parsing${rangeTag}`);
         progressCallback({ percent: 5, message: 'Extracting embedded images...' });
 
-        // ── STEP 1: Extract embedded images via mupdf (WASM, no native binaries) ──
-        // On Vercel (serverless), we embed images as base64 data URIs directly into
-        // cell data because the in-memory tempImageStore is not shared across
-        // invocations — /api/temp-image/:id requests hit a fresh instance.
+        // ── STEP 1: Open PDF via mupdf (WASM, no native binaries) & determine page window ──
+        let mupdf = await import('mupdf');
+        let doc = mupdf.Document.openDocument(new Uint8Array(data), 'application/pdf');
+        const totalPages = doc.countPages();
+        const startIdx = pageRange?.startPage ? Math.max(0, Number(pageRange.startPage) - 1) : 0;
+        const endIdx = pageRange?.endPage ? Math.min(totalPages - 1, Number(pageRange.endPage) - 1) : (totalPages - 1);
+        const isChunked = Boolean(pageRange);
+        const isSubRange = startIdx > 0 || endIdx < totalPages - 1;
+
         // Per page: { bySerial: Map<sn, picture[]>, groups: picture[][] } (server/utils/boqImageRows.js).
         const pagesImages = [];
-        let mupdf = null;
-        let doc = null;
         const startedAt = Date.now();
         // Runs WHILE the model is reading the PDF: yields to the event loop between pages so the
         // AI request is sent first and its response is never blocked by image work.
         const extractImagesNatively = async () => {
         try {
-            if (!mupdf) mupdf = await import('mupdf');
-            if (!doc) doc = mupdf.Document.openDocument(new Uint8Array(data), 'application/pdf');
-
             let imgCounter = 1;
             let anchoredCount = 0;
 
-            for (let pageIdx = 0; pageIdx < doc.countPages(); pageIdx++) {
+            for (let pageIdx = startIdx; pageIdx <= endIdx; pageIdx++) {
                 await new Promise(resolve => setImmediate(resolve));
                 const page = doc.loadPage(pageIdx);
                 let headerY = -1;
@@ -224,13 +225,32 @@ export async function extractProductBoqFromPdf(filePath, progressCallback = () =
 
         let assets = [];
         if (provider === 'google') {
-            assets = [{ base64Data: data.toString('base64'), mimeType: 'application/pdf' }];
+            if (isSubRange) {
+                try {
+                    const srcPdf = doc.asPDF();
+                    const subPdf = new mupdf.PDFDocument();
+                    for (let p = startIdx; p <= endIdx; p++) {
+                        subPdf.graftPage(-1, srcPdf, p);
+                    }
+                    const subBytes = subPdf.saveToBuffer('compress').asUint8Array();
+                    assets = [{ base64Data: Buffer.from(subBytes).toString('base64'), mimeType: 'application/pdf' }];
+                    console.log(`   ✂️  Sliced PDF pages ${startIdx + 1}-${endIdx + 1}/${totalPages} (${Math.round(subBytes.length / 1024)} KB)`);
+                } catch (sliceErr) {
+                    console.warn(`   ⚠️  PDF slice failed (${sliceErr.message}), rendering pages ${startIdx + 1}-${endIdx + 1} as PNGs...`);
+                    for (let i = startIdx; i <= endIdx; i++) {
+                        const page = doc.loadPage(i);
+                        const pixmap = page.toPixmap(mupdf.Matrix.scale(1.2, 1.2), mupdf.ColorSpace.DeviceRGB, false);
+                        assets.push({ base64Data: Buffer.from(pixmap.asPNG()).toString('base64'), mimeType: 'image/png' });
+                    }
+                }
+            } else {
+                assets = [{ base64Data: data.toString('base64'), mimeType: 'application/pdf' }];
+            }
         } else {
-            console.log(`🖼️ [Vercel] AI Provider ${provider} does not support PDF natively. Rendering first 15 pages as images...`);
+            const renderEnd = Math.min(endIdx, startIdx + 14);
+            console.log(`🖼️ [AI Vision] Provider ${provider} does not support PDF natively. Rendering pages ${startIdx + 1}-${renderEnd + 1}/${totalPages} as images...`);
             try {
-                if (!mupdf) mupdf = await import('mupdf');
-                if (!doc) doc = mupdf.Document.openDocument(new Uint8Array(data), 'application/pdf');
-                for (let i = 0; i < Math.min(doc.countPages(), 15); i++) {
+                for (let i = startIdx; i <= renderEnd; i++) {
                     const page = doc.loadPage(i);
                     const pixmap = page.toPixmap(mupdf.Matrix.scale(1.2, 1.2), mupdf.ColorSpace.DeviceRGB, false);
                     const png = pixmap.asPNG();
@@ -241,10 +261,13 @@ export async function extractProductBoqFromPdf(filePath, progressCallback = () =
                 }
             } catch (renderErr) {
                 console.error("   ❌ Failed to render PDF pages for vision AI:", renderErr);
-                // Fallback to sending the PDF and hoping for the best (or it will fail with a better error)
                 assets = [{ base64Data: data.toString('base64'), mimeType: 'application/pdf' }];
             }
         }
+
+        const chunkInstruction = isChunked
+            ? `\n- This chunk contains pages ${startIdx + 1} to ${endIdx + 1} of ${totalPages}. Extract ONLY the BOQ / Schedule of Rates table rows appearing on these pages.\n- If these pages contain only cover pages, table of contents, pricing preambles, terms, or penalties with NO BOQ line items, return {"items": []}.`
+            : '';
 
         const prompt = `CRITICAL: You are a raw data extraction engine.
 Output ONLY the JSON object. 
@@ -267,8 +290,8 @@ Schema:
 }
 
 Instructions:
-- Extract EVERY Bill of Quantities row from the PDF.
-- qty/rate/total MUST be numeric values (no currency symbols).
+- Extract EVERY Bill of Quantities / Schedule of Rates row from the PDF.${chunkInstruction}
+- qty/rate/total MUST be numeric values or null if blank (no currency symbols).
 - Set "hasImage": true if there is a picture column for that row.
 - Return ONLY the raw JSON string.`;
 
@@ -293,20 +316,21 @@ Instructions:
         progressCallback({ percent: 90, message: 'Building table...' });
 
         const items = extractedItems;
-        if (items.length === 0) {
+        if (items.length === 0 && !isChunked) {
             throw new Error(`${modelName || 'AI'} returned no items from PDF`);
         }
 
         // Each row's pictures (all of them): by its S.N row on the page, else, for a row the model
         // says has a picture, the next group of pictures sharing a row band.
         // Same as the built-in extractor: rows found on the page by S.N / description words.
-        const anchoredImages = pairRowsByAnchors(items, pagesImages);
-        const rowImages = anchoredImages || pairRowImages(items, pagesImages);
+        const anchoredImages = items.length ? pairRowsByAnchors(items, pagesImages) : null;
+        const rowImages = items.length ? (anchoredImages || pairRowImages(items, pagesImages)) : [];
         console.log(`   🔗 Picture pairing: ${anchoredImages ? 'row anchors' : 'fallback groups'}, ${rowImages.filter((u) => u.length).length}/${items.length} rows with pictures.`);
 
         const rows = items.map((item, index) => {
             const sn = item.sn ? String(item.sn) : null;
             return {
+                pageNum: startIdx + 1,
                 cells: [
                     { value: sn || String(index + 1) },
                     imageCell(rowImages[index]),
@@ -328,7 +352,14 @@ Instructions:
                 rows,
                 columnCount: 7
             }],
-            totalTables: 1
+            totalTables: 1,
+            totalPages,
+            chunk: {
+                startPage: startIdx + 1,
+                endPage: endIdx + 1,
+                totalPages,
+                done: endIdx + 1 >= totalPages
+            }
         };
     }
 

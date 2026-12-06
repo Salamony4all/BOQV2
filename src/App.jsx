@@ -355,6 +355,9 @@ function AppContent({ onOpenSettings }) {
   const [isCostingOpen, setIsCostingOpen] = useState(false);
   const [pendingVeData, setPendingVeData] = useState(null);
   const [systemErrors, setSystemErrors] = useState([]);
+  const [chunkProgress, setChunkProgress] = useState(null);
+  const [extractionFallbackNotice, setExtractionFallbackNotice] = useState(null);
+  const chunkCancelRef = useRef(false);
   const [scannerModalState, setScannerModalState] = useState({
     isOpen: false,
     initialLeadId: null,
@@ -560,6 +563,9 @@ function AppContent({ onOpenSettings }) {
       return;
     }
 
+    chunkCancelRef.current = false;
+    setChunkProgress(null);
+    setExtractionFallbackNotice(null);
     setShowLanding(false);
     setUploading(true);
     setProgress(0);
@@ -569,22 +575,242 @@ function AppContent({ onOpenSettings }) {
     const totalFiles = files.length;
     const allExtractedTables = [];
 
+    const getStoredAiHeaders = () => {
+      const hdrs = {};
+      const storedProfile = localStorage.getItem('boqflow_company_profile');
+      if (storedProfile) {
+        try {
+          const parsed = JSON.parse(storedProfile);
+          const aiSettings = parsed?.aiSettings;
+          if (aiSettings) {
+            hdrs['x-google-api-key'] = aiSettings.googleApiKey || '';
+            hdrs['x-google-free-key'] = aiSettings.googleFreeKey || '';
+            hdrs['x-google-active-tier'] = aiSettings.activeTier || 'free';
+            if (!modelName && aiSettings.model) {
+              hdrs['x-model-name'] = aiSettings.model;
+            }
+            hdrs['x-google-model'] = aiSettings.model || '';
+            hdrs['x-ai-provider'] = aiSettings.engine || 'google';
+            hdrs['x-provider'] = aiSettings.engine || 'google';
+            hdrs['x-openrouter-key'] = aiSettings.openrouterApiKey || '';
+            hdrs['x-openrouter-model'] = aiSettings.model || '';
+            hdrs['x-nvidia-key'] = aiSettings.nvidiaApiKey || '';
+            hdrs['x-nvidia-model'] = aiSettings.model || '';
+            if (aiSettings.engine === 'anthropic' && aiSettings.anthropicApiKey) {
+              hdrs['x-anthropic-key'] = aiSettings.anthropicApiKey;
+              hdrs['x-anthropic-model'] = aiSettings.model || '';
+            }
+          }
+        } catch (e) { }
+      }
+      return hdrs;
+    };
+
     try {
       for (let i = 0; i < totalFiles; i++) {
         const file = files[i];
         const fileIdxStr = totalFiles > 1 ? `[File ${i + 1}/${totalFiles}] ` : '';
         const baseProgress = (i / totalFiles) * 100;
         const progressSlice = (1 / totalFiles) * 100;
+        const isCurrentPdf = file.name.toLowerCase().endsWith('.pdf');
+        const isAiVisionPdf = isCurrentPdf && pipeline === 'default';
 
         setStage(`${fileIdxStr}Uploading ${file.name}`);
         setStageDetail(`0 MB of ${(file.size / (1024 * 1024)).toFixed(1)} MB`);
 
         const isLarge = file.size > 4.4 * 1024 * 1024;
-        const useBlob = isLarge && window.location.hostname !== 'localhost';
+        const isLiveHost = window.location.hostname !== 'localhost';
+        const useBlob = isLarge && isLiveHost;
 
         let singleFileData = null;
 
-        if (useBlob) {
+        if (isAiVisionPdf) {
+          // ── Chunked Progressive AI Vision Extraction ──
+          // Splits multi-page PDFs into 8-page chunks so each request stays well within
+          // serverless timeouts and streams completed rows into the table immediately.
+          const CHUNK_SIZE = 8;
+          let sharedBlobUrl = null;
+          if (isLiveHost && file.size > 400 * 1024) {
+            try {
+              const configRes = await fetch(apiUrl('/api/storage/config'));
+              if (configRes.ok) {
+                const { url: sbUrl, anonKey, bucket } = await configRes.json();
+                if (sbUrl && anonKey && bucket) {
+                  const filePath = `temp-uploads/${sessionId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+                  sharedBlobUrl = await uploadToSupabaseWithProgress({
+                    sbUrl,
+                    anonKey,
+                    bucket,
+                    filePath,
+                    file,
+                    onProgress: (loaded, total) => {
+                      const pct = (loaded / total) * 100;
+                      setProgress(Math.round(baseProgress + (pct / 100) * (progressSlice * 0.25)));
+                      setStage(`${fileIdxStr}Uploading PDF for AI Vision`);
+                      setStageDetail(`${(loaded / (1024 * 1024)).toFixed(1)} MB / ${(total / (1024 * 1024)).toFixed(1)} MB (${Math.round(pct)}%)`);
+                    }
+                  });
+                }
+              }
+            } catch (blobErr) {
+              console.warn('[AI Vision] Cloud staging skipped, using direct upload:', blobErr.message);
+              sharedBlobUrl = null;
+            }
+          }
+
+          const fetchVisionChunk = async (startPage, endPage) => {
+            const commonHeaders = {
+              'x-session-id': sessionId,
+              'x-extraction-mode': 'parallel',
+              'x-page-start': String(startPage),
+              'x-page-end': String(endPage),
+              ...getStoredAiHeaders(),
+              ...(modelName ? { 'x-model-name': modelName } : {})
+            };
+
+            if (sharedBlobUrl) {
+              const res = await fetch(apiUrl('/api/process-blob'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...commonHeaders },
+                body: JSON.stringify({
+                  url: sharedBlobUrl,
+                  sessionId,
+                  fileName: file.name,
+                  fileType: file.type,
+                  pipeline: 'parallel',
+                  options,
+                  modelName,
+                  pageRange: { startPage, endPage }
+                })
+              });
+              if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.details || errData.error || `Chunk ${startPage}-${endPage} failed`);
+              }
+              return (await res.json()).data;
+            }
+
+            const formData = new FormData();
+            formData.append('file', file);
+            if (options && typeof options === 'object') {
+              formData.append('options', JSON.stringify(options));
+            }
+            const res = await fetch(apiUrl('/api/upload'), {
+              method: 'POST',
+              headers: commonHeaders,
+              body: formData
+            });
+            if (!res.ok) {
+              const errData = await res.json().catch(() => ({}));
+              throw new Error(errData.details || errData.error || `Chunk ${startPage}-${endPage} failed`);
+            }
+            return (await res.json()).data;
+          };
+
+          setStage(`${fileIdxStr}AI Vision: Extracting pages 1–${CHUNK_SIZE}`);
+          setStageDetail('Analyzing first page batch with AI Vision...');
+          setProgress(Math.round(baseProgress + progressSlice * 0.35));
+
+          const firstChunk = await fetchVisionChunk(1, CHUNK_SIZE);
+          const cleanFileName = file.name.replace(/\.[^/.]+$/, '');
+          const firstTable = firstChunk?.tables?.[0];
+          const totalPages = firstChunk?.totalPages || firstChunk?.chunk?.totalPages || CHUNK_SIZE;
+
+          if (firstChunk?.usedFallback || firstChunk?.aiFallbackReason || /native-fallback/i.test(firstTable?.engineUsed || '')) {
+            setExtractionFallbackNotice({
+              fileName: file.name,
+              reason: firstChunk?.aiFallbackReason || firstTable?.engineUsed || 'AI Vision request failed',
+              engineUsed: firstTable?.engineUsed || 'native-fallback',
+              type: 'fallback'
+            });
+            singleFileData = firstChunk;
+          } else if (!firstChunk?.chunk || firstChunk.chunk.done || totalPages <= CHUNK_SIZE) {
+            singleFileData = firstChunk;
+          } else {
+            // Multi-chunk PDF: surface TableViewer immediately & stream remaining chunks with a live throbber!
+            const baseTable = {
+              ...(firstTable || {
+                sheetName: 'AI PDF BOQ',
+                header: ['S.N', 'Image', 'Description', 'Qty', 'Unit', 'Rate', 'Total'],
+                rows: [],
+                columnCount: 7
+              }),
+              sourceFileName: file.name,
+              sheetName: firstTable?.sheetName
+                ? (totalFiles > 1 ? `[${cleanFileName}] ${firstTable.sheetName}` : firstTable.sheetName)
+                : (totalFiles > 1 ? `[${cleanFileName}] AI PDF BOQ` : 'AI PDF BOQ'),
+              rows: [...(firstTable?.rows || [])]
+            };
+
+            const fileTableIndex = allExtractedTables.length;
+            allExtractedTables.push(baseTable);
+
+            // Exit the blocking modal and show whatever rows are already loaded
+            setUploading(false);
+            setExtractedData({ tables: allExtractedTables.map(t => ({ ...t, rows: [...t.rows] })), isDirectExtraction: true });
+
+            const failedChunks = [];
+            let pagesDone = Math.min(CHUNK_SIZE, totalPages);
+
+            for (let startPage = CHUNK_SIZE + 1; startPage <= totalPages; startPage += CHUNK_SIZE) {
+              if (chunkCancelRef.current) break;
+              const endPage = Math.min(totalPages, startPage + CHUNK_SIZE - 1);
+              setChunkProgress({
+                active: true,
+                fileName: file.name,
+                pagesDone,
+                totalPages,
+                rowsLoaded: allExtractedTables[fileTableIndex].rows.length,
+                currentRange: `${startPage}–${endPage}`,
+                failedChunks: [...failedChunks]
+              });
+
+              try {
+                const nextChunk = await fetchVisionChunk(startPage, endPage);
+                const newRows = nextChunk?.tables?.[0]?.rows || [];
+                if (newRows.length > 0) {
+                  allExtractedTables[fileTableIndex] = {
+                    ...allExtractedTables[fileTableIndex],
+                    rows: [...allExtractedTables[fileTableIndex].rows, ...newRows]
+                  };
+                  setExtractedData({
+                    tables: allExtractedTables.map(t => ({ ...t, rows: [...t.rows] })),
+                    isDirectExtraction: true
+                  });
+                }
+                if (nextChunk?.chunkError) {
+                  failedChunks.push(`Pages ${startPage}–${endPage}: ${nextChunk.chunkError}`);
+                }
+              } catch (chunkErr) {
+                console.warn(`[AI Vision] Chunk ${startPage}-${endPage} error:`, chunkErr.message);
+                failedChunks.push(`Pages ${startPage}–${endPage}: ${chunkErr.message}`);
+              }
+
+              pagesDone = endPage;
+              setChunkProgress({
+                active: endPage < totalPages && !chunkCancelRef.current,
+                fileName: file.name,
+                pagesDone,
+                totalPages,
+                rowsLoaded: allExtractedTables[fileTableIndex].rows.length,
+                currentRange: `${startPage}–${endPage}`,
+                failedChunks: [...failedChunks]
+              });
+            }
+
+            setChunkProgress(null);
+            if (failedChunks.length > 0) {
+              setExtractionFallbackNotice({
+                fileName: file.name,
+                reason: failedChunks.join(' | '),
+                engineUsed: allExtractedTables[fileTableIndex].engineUsed || 'ai-vision',
+                type: 'partial'
+              });
+            }
+            // Already pushed to allExtractedTables; skip standard post-push
+            singleFileData = null;
+          }
+        } else if (useBlob) {
           // Upload to Supabase Storage with XHR
           const fileUrl = await new Promise(async (resolve, reject) => {
             try {
@@ -763,6 +989,17 @@ function AppContent({ onOpenSettings }) {
           });
         }
 
+        // Surface any silent AI fallback returned by the backend
+        if (singleFileData?.aiFallbackReason || singleFileData?.usedFallback || singleFileData?.tables?.some(t => /native-fallback/i.test(t.engineUsed || ''))) {
+          const fallbackTable = singleFileData.tables?.find(t => /native-fallback/i.test(t.engineUsed || ''));
+          setExtractionFallbackNotice({
+            fileName: file.name,
+            reason: singleFileData.aiFallbackReason || fallbackTable?.engineUsed || 'AI Vision extraction failed and fell back to native parser',
+            engineUsed: fallbackTable?.engineUsed || 'native-fallback',
+            type: 'fallback'
+          });
+        }
+
         // Process and concatenate tables from this file
         if (singleFileData?.tables && Array.isArray(singleFileData.tables)) {
           singleFileData.tables.forEach((t, tIdx) => {
@@ -794,6 +1031,7 @@ function AppContent({ onOpenSettings }) {
 
     } catch (err) {
       console.error('Batch Upload/Process error:', err);
+      setChunkProgress(null);
       setError(err.message || 'Failed to process batch files');
       setUploading(false);
     }
@@ -1298,6 +1536,126 @@ function AppContent({ onOpenSettings }) {
           {error && (
             <div className={styles.error}>
               {error}
+            </div>
+          )}
+
+          {chunkProgress?.active && (
+            <div
+              role="status"
+              aria-live="polite"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '14px',
+                flexWrap: 'wrap',
+                padding: '12px 18px',
+                marginBottom: '12px',
+                borderRadius: '12px',
+                background: theme === 'light' ? '#f5f3ff' : 'rgba(124, 58, 237, 0.16)',
+                border: `1px solid ${theme === 'light' ? '#c4b5fd' : 'rgba(167, 139, 250, 0.4)'}`,
+                color: theme === 'light' ? '#4c1d95' : '#ede9fe',
+                boxShadow: '0 4px 14px rgba(124, 58, 237, 0.12)'
+              }}
+            >
+              <style>{`@keyframes boqChunkSpin { to { transform: rotate(360deg); } }`}</style>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: '240px' }}>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: '20px',
+                    height: '20px',
+                    borderRadius: '50%',
+                    border: `3px solid ${theme === 'light' ? '#ddd6fe' : 'rgba(255,255,255,0.2)'}`,
+                    borderTopColor: '#7c3aed',
+                    display: 'inline-block',
+                    flexShrink: 0,
+                    animation: 'boqChunkSpin 0.8s linear infinite'
+                  }}
+                />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: '0.88rem', fontWeight: 700 }}>
+                    AI Vision loading pages {chunkProgress.currentRange} of {chunkProgress.totalPages} ({chunkProgress.rowsLoaded} rows loaded so far)
+                  </div>
+                  <div style={{
+                    marginTop: '6px',
+                    height: '5px',
+                    width: '100%',
+                    borderRadius: '999px',
+                    background: theme === 'light' ? '#ddd6fe' : 'rgba(255,255,255,0.12)',
+                    overflow: 'hidden'
+                  }}>
+                    <div style={{
+                      height: '100%',
+                      width: `${Math.min(100, Math.round((chunkProgress.pagesDone / Math.max(1, chunkProgress.totalPages)) * 100))}%`,
+                      background: 'linear-gradient(90deg, #6366f1, #7c3aed)',
+                      transition: 'width 0.3s ease'
+                    }} />
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => { chunkCancelRef.current = true; }}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  border: `1px solid ${theme === 'light' ? '#c4b5fd' : 'rgba(196, 181, 253, 0.35)'}`,
+                  background: theme === 'light' ? '#ffffff' : 'rgba(255,255,255,0.08)',
+                  color: theme === 'light' ? '#5b21b6' : '#f5f3ff',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Stop & Keep Loaded Rows
+              </button>
+            </div>
+          )}
+
+          {extractionFallbackNotice && (
+            <div
+              role="alert"
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                justifyContent: 'space-between',
+                gap: '12px',
+                padding: '12px 16px',
+                marginBottom: '12px',
+                borderRadius: '12px',
+                background: theme === 'light' ? '#fffbeb' : 'rgba(245, 158, 11, 0.14)',
+                border: `1px solid ${theme === 'light' ? '#fcd34d' : 'rgba(251, 191, 36, 0.45)'}`,
+                color: theme === 'light' ? '#92400e' : '#fef3c7'
+              }}
+            >
+              <div style={{ fontSize: '0.84rem', lineHeight: 1.45 }}>
+                <strong style={{ display: 'block', marginBottom: '2px' }}>
+                  {extractionFallbackNotice.type === 'partial'
+                    ? 'AI Vision completed with some skipped page chunks'
+                    : 'AI Vision failed — automatically fell back to Smart Document Parser'}
+                </strong>
+                <span>
+                  Reason: {extractionFallbackNotice.reason}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExtractionFallbackNotice(null)}
+                aria-label="Dismiss fallback notice"
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'inherit',
+                  fontSize: '1.15rem',
+                  lineHeight: 1,
+                  cursor: 'pointer',
+                  padding: '2px 6px',
+                  opacity: 0.8
+                }}
+              >
+                ×
+              </button>
             </div>
           )}
 
