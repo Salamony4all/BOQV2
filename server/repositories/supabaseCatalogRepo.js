@@ -398,7 +398,7 @@ const FITOUT_COLUMNS = 'id, code, trade, sub_trade, unit, name, spec_budgetary, 
 /** Rows read whole when the line has no search vector (the fit-out catalogue is small). */
 const FITOUT_FULL_READ_LIMIT = 500;
 /** A vector this close makes an item the line's on its own. */
-export const FITOUT_MIN_VECTOR_SIM = 0.5;
+export const FITOUT_MIN_VECTOR_SIM = 0.65;
 /** Without a trade rule, a code or a close vector, the share of the line's words an item must carry. */
 export const FITOUT_MIN_WORD_SHARE = 0.2;
 const FITOUT_GENERIC_WORDS = new Set([
@@ -427,6 +427,12 @@ export function fitoutHeadline(text) {
  */
 export function fitoutItemFits(row, { cleanQuery, tradeBoost = 0, codeHit = 0, vecSim = 0, finalScore = 0 }) {
   if (finalScore <= 0) return false;
+  if (
+    /\b(fire\s*hose|hose\s*reel|fire\s*extinguisher|fire\s*hydrant|sprinkler|fire\s*alarm)\b/i.test(cleanQuery) &&
+    !/\b(fire|hose\s*reel|extinguisher|hydrant|sprinkler)\b/i.test(`${row.name || ''} ${row.sub_trade || ''}`)
+  ) {
+    return false;
+  }
   if (tradeBoost > 0 || codeHit > 0 || vecSim >= FITOUT_MIN_VECTOR_SIM) return true;
   const named = new Set(fitoutWords(`${row.name || ''} ${row.sub_trade || ''}`));
   // A name with no word of its own ("Item 3 — ...", "Type A — ...") is read from the line's first words.

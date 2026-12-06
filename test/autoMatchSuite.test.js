@@ -71,7 +71,8 @@ export async function runAutoMatchTests() {
     const f2Match = await veMatchAuto(f2Desc, null, [], ['Moonako', 'Moodie'], MOCK_LOCAL_CATALOGS);
 
     const f2Ok = f2Tokens.brand &&
-                 f2Tokens.url.includes('moodie.com.au') &&
+                 f2Tokens.url.includes('moonako.fr') &&
+                 (f2Tokens.sourceUrl || '').includes('moodie.com.au') &&
                  f2Match.matchTier === 'EXACT_MATCH' &&
                  f2Match.confidenceScore >= 95;
 

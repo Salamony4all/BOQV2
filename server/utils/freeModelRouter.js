@@ -20,10 +20,10 @@ const CATALOG_TTL_MS = 30 * 60 * 1000; // Refresh live model list every 30 minut
 
 // Emergency seed used ONLY if both Google's /v1beta/models API and local verifiedModels are unreachable
 const EMERGENCY_OFFLINE_SEED = [
+  { name: 'models/gemini-3.8-flash', inputTokenLimit: 1048576, outputTokenLimit: 65536, supportedGenerationMethods: ['generateContent'] },
+  { name: 'models/gemini-3.5-flash', inputTokenLimit: 1048576, outputTokenLimit: 65536, supportedGenerationMethods: ['generateContent'] },
   { name: 'models/gemini-3.5-flash-lite', inputTokenLimit: 1048576, outputTokenLimit: 65536, supportedGenerationMethods: ['generateContent'] },
-  { name: 'models/gemini-3-flash-preview', inputTokenLimit: 1048576, outputTokenLimit: 65536, supportedGenerationMethods: ['generateContent'] },
-  { name: 'models/gemini-2.5-flash', inputTokenLimit: 1048576, outputTokenLimit: 65536, supportedGenerationMethods: ['generateContent'] },
-  { name: 'models/gemini-2.5-flash-lite', inputTokenLimit: 1048576, outputTokenLimit: 65536, supportedGenerationMethods: ['generateContent'] },
+  { name: 'models/gemini-3.1-flash-lite', inputTokenLimit: 1048576, outputTokenLimit: 65536, supportedGenerationMethods: ['generateContent'] },
   { name: 'models/gemma-4-26b-a4b-it', inputTokenLimit: 262144, outputTokenLimit: 32768, supportedGenerationMethods: ['generateContent'] },
   { name: 'models/gemini-embedding-2', inputTokenLimit: 8192, outputTokenLimit: 1, supportedGenerationMethods: ['embedContent'] },
   { name: 'models/gemini-embedding-001', inputTokenLimit: 2048, outputTokenLimit: 1, supportedGenerationMethods: ['embedContent'] },
@@ -31,6 +31,7 @@ const EMERGENCY_OFFLINE_SEED = [
 
 // Specialized non-BOQ model families to exclude from structured text/vision/PDF JSON pipelines
 const NON_BOQ_MODEL_RE = /(tts|image|imagen|nano-banana|lyria|veo|live|audio|transcribe|robotics|computer-use|deep-research|antigravity|omni|aqa)/i;
+const RETIRED_MODEL_RE = /^gemini-2\.5-(?:flash|pro)(?:-|$)/i;
 
 // Per-pipeline timeout ceilings (ms) so a congested model fails over promptly instead of stalling the UI
 export const PIPELINE_TIMEOUT_MS = {
@@ -281,6 +282,8 @@ export function isGoogleFreeTierActive(aiKeyStorage, requestedModel = '') {
  */
 function scoreModelForPipeline(meta, pipeline, { freeTier = true, useSearch = false } = {}) {
   if (!meta || meta.isDeprecated) return -Infinity;
+  // Keep retired 2.5 endpoints out of automatic chains even if a catalog cache is stale.
+  if (RETIRED_MODEL_RE.test(meta.id)) return -Infinity;
 
   // Embeddings pipeline: strictly embedContent models
   if (pipeline === 'embeddings') {
@@ -308,12 +311,15 @@ function scoreModelForPipeline(meta, pipeline, { freeTier = true, useSearch = fa
   if (has1MContext) score += 12;
   if (has65kOut) score += 10;
 
-  // ── Pipeline 1: Grounding (Free Google Search Grounding) ──
+  // ── Pipeline 1: Google Search Grounding (paid tier; free tier uses rescue) ──
   if (pipeline === 'grounding' || useSearch) {
     if (meta.family !== 'gemini') return -Infinity; // Gemma doesn't support Google Search Grounding
+    // Free-tier Gemini 3.x plans do not include Search grounding. Use the existing
+    // ungrounded rescue chain instead of spending time on an unsupported request.
+    if (freeTier) return -Infinity;
     if (meta.isAlias) score -= 25; // Aliases often point to 3.x where Search is paid-only on Free Tier
     if (meta.version >= 2.0 && meta.version < 3.0) {
-      // 2.x Flash & Flash-Lite are empirically confirmed free-grounding capable
+      // Legacy paid-tier grounding models remain candidates only while still listed.
       score += 120;
       if (meta.tier === 'flash') score += 15;
       else if (meta.tier === 'flash-lite') score += 10;
@@ -331,7 +337,7 @@ function scoreModelForPipeline(meta, pipeline, { freeTier = true, useSearch = fa
   if (pipeline === 'matching' || pipeline === 'grounding_ungrounded_rescue') {
     if (meta.tier === 'flash-lite') {
       if (meta.version >= 3.0) {
-        // Newest 3.x+ flash-lite FIRST (fast, 0 thinking tokens, saves scarce 20-RPD 2.x buckets for grounding!)
+        // Newest stable Flash-Lite FIRST for high-volume, low-complexity matching.
         score += 140 + (meta.version * 8) + (meta.isPreview ? -4 : 6);
       } else if (meta.isAlias) {
         score += 128; // e.g. gemini-flash-lite-latest
@@ -351,7 +357,7 @@ function scoreModelForPipeline(meta, pipeline, { freeTier = true, useSearch = fa
       } else if (meta.isAlias) {
         score += 100;
       } else {
-        // Save 2.5-flash (20 RPD) for grounding / PDF extraction
+        // Keep older Flash models behind current fast models.
         score += 75;
       }
     } else if (meta.tier === 'gemma-moe') {
@@ -371,10 +377,8 @@ function scoreModelForPipeline(meta, pipeline, { freeTier = true, useSearch = fa
     if (meta.tier === 'flash') {
       if (meta.isPreview && meta.version >= 3.0 && meta.version < 3.5) {
         score += 152; // Proven 3.x vision accuracy + 65K output
-      } else if (meta.version >= 2.5 && meta.version < 3.0) {
-        score += 144; // Proven native PDF/vision reliability
       } else if (meta.version >= 3.5) {
-        score += 136 + Math.min(meta.version, 10); // Newer 3.5+/4.x flash dynamically included & promoted as telemetry confirms health
+        score += 148 + Math.min(meta.version, 10); // Current stable 3.5+/3.8 Flash is the quality-first plan reader
       } else if (meta.isAlias) {
         score += 120;
       } else {
@@ -393,12 +397,10 @@ function scoreModelForPipeline(meta, pipeline, { freeTier = true, useSearch = fa
   // ── Pipeline 4: Native PDF / Vision BOQ Extraction (`pdf_boq`) ──
   if (pipeline === 'pdf_boq') {
     if (meta.tier === 'flash') {
-      if (!meta.isPreview && meta.version >= 2.5 && meta.version < 3.0) {
-        score += 154; // Rock-solid GA native PDF table fidelity
+      if (!meta.isPreview && meta.version >= 3.5) {
+        score += 150 + Math.min(meta.version, 10); // Stable current Flash for dense, visually complex BOQ pages
       } else if (meta.isPreview && meta.version >= 3.0 && meta.version < 3.5) {
-        score += 148;
-      } else if (meta.version >= 3.5) {
-        score += 138 + Math.min(meta.version, 10);
+        score += 130;
       } else if (meta.isAlias) {
         score += 120;
       } else {
@@ -418,7 +420,6 @@ function scoreModelForPipeline(meta, pipeline, { freeTier = true, useSearch = fa
   if (pipeline === 'tender_map') {
     if (meta.tier === 'flash') {
       if (meta.isPreview && meta.version >= 3.0 && meta.version < 3.5) score += 150;
-      else if (meta.version >= 2.5 && meta.version < 3.0) score += 136;
       else if (meta.version >= 3.5) score += 132 + Math.min(meta.version, 10);
       else score += 110;
     } else if (meta.tier === 'flash-lite') {

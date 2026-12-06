@@ -295,7 +295,7 @@ async function extractAndUploadNativePdfImages(filePath, sessionId) {
 
   await Promise.all(imagesToUpload.map(async (img) => {
     try {
-      const filename = `${resolveSafeSessionPrefix(req)}/mupdf-crops/${crypto.randomUUID()}.png`;
+      const filename = `${resolveSafeSessionPrefix(sessionId)}/mupdf-crops/${crypto.randomUUID()}.png`;
       if (supabase) {
         const uploadResult = await uploadToSupabase('assets', filename, Buffer.from(img.pngBytes), {
           contentType: 'image/png'
