@@ -8,15 +8,20 @@
     {
       "brand": "Sprout Kids",
       "model": "Rectangular School Tables",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "https://sprout-kids.com",
       "lastUpdated": "2026-09-04T09:43:13.017Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:13.017Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     }
   ],
   "createdAt": "2026-09-04T09:43:13.017Z",

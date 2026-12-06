@@ -31,7 +31,7 @@ function hasImageMagicBytes(buf) {
  */
 export async function verifyImageUrl(url, referer = '') {
     if (!url || typeof url !== 'string' || !url.startsWith('http')) return false;
-    if (/\.svg(\?|$)|\/logo\/|favicon|pixel|avatar|placehold\.co/i.test(url)) return false;
+    if (/\.svg(\?|$)|\/logo\/|favicon|pixel|avatar|placehold\.co|range-categorisation|web_1200x630|1200x630|delivering[\s_-]?what[\s_-]?matters|web[\s_-]?cover|social[\s_-]?share|default[\s_-]?og|og[\s_-]?image|home[\s_-]?banner|site[\s_-]?banner/i.test(url)) return false;
 
     const cached = VERIFY_IMAGE_CACHE.get(url);
     if (cached && (Date.now() - cached.ts) < VERIFY_CACHE_TTL_MS) {
@@ -102,7 +102,7 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
                 
                 if (ogImg) {
                     const fullOg = ogImg.startsWith('http') ? ogImg : new URL(ogImg, directUrl).href;
-                    if (!fullOg.includes('logo') && !fullOg.includes('icon') && await verifyImageUrl(fullOg, directUrl)) {
+                    if (!/logo|icon|avatar|favicon|placeholder|web_1200x630|1200x630|delivering|web[\s_-]?cover|social[\s_-]?share|og[\s_-]?image|home[\s_-]?banner|\.svg(\?|$)/i.test(fullOg) && await verifyImageUrl(fullOg, directUrl)) {
                         return fullOg;
                     }
                 }
@@ -125,7 +125,7 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
                 for (const imgSrc of candidateImages) {
                     try {
                         const fullSrc = imgSrc.startsWith('http') ? imgSrc : new URL(imgSrc, directUrl).href;
-                        if (!/logo|icon|pixel|avatar|favicon|placeholder|\.svg(\?|$)/i.test(fullSrc) && await verifyImageUrl(fullSrc, directUrl)) {
+                        if (!/logo|icon|pixel|avatar|favicon|placeholder|range-categorisation|web_1200x630|1200x630|delivering|web[\s_-]?cover|social[\s_-]?share|og[\s_-]?image|home[\s_-]?banner|\.svg(\?|$)/i.test(fullSrc) && await verifyImageUrl(fullSrc, directUrl)) {
                             return fullSrc;
                         }
                     } catch { /* ignore malformed URL */ }
@@ -178,7 +178,7 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
                                 res.data.match(/"murl":"(https?:(?:\\\/\\\/|\/\/)[^"]+)"/g) || [];
                 for (const match of matches.slice(0, 6)) {
                     let cleanUrl = match.replace(/murl&quot;:&quot;/, '').replace(/&quot;$/, '').replace(/"murl":"/, '').replace(/"$/, '').replace(/\\\//g, '/');
-                    if (cleanUrl && !cleanUrl.includes('logo') && !cleanUrl.includes('icon') && !cleanUrl.includes('avatar') && await verifyImageUrl(cleanUrl)) {
+                    if (cleanUrl && !/logo|icon|avatar|web_1200x630|1200x630|delivering|web[\s_-]?cover|social[\s_-]?share|og[\s_-]?image|home[\s_-]?banner/i.test(cleanUrl) && await verifyImageUrl(cleanUrl)) {
                         return cleanUrl;
                     }
                 }
@@ -213,7 +213,7 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
                                       $('meta[property="twitter:image"]').attr('content');
                         if (ogImg) {
                             const fullOg = ogImg.startsWith('http') ? ogImg : new URL(ogImg, hit.url).href;
-                            if (!/logo|icon|avatar|favicon|placeholder|\.svg(\?|$)/i.test(fullOg) && await verifyImageUrl(fullOg, hit.url)) {
+                            if (!/logo|icon|avatar|favicon|placeholder|web_1200x630|1200x630|delivering|web[\s_-]?cover|social[\s_-]?share|og[\s_-]?image|home[\s_-]?banner|\.svg(\?|$)/i.test(fullOg) && await verifyImageUrl(fullOg, hit.url)) {
                                 return fullOg;
                             }
                         }

@@ -7,33 +7,41 @@
     {
       "model": "Paragon 755 Theater Chair",
       "family": "Paragon",
-      "mainCategory": "Specialist Seating",
-      "subCategory": "Auditorium & Theater Seating",
+      "mainCategory": "Office Seating",
+      "subCategory": "Auditorium & Public Seating",
       "category": "Office Seating",
       "price": 290,
       "currency": "USD",
       "description": "Premium auditorium and cinema chair with silent gravity counterweight tip-up mechanism, wooden armrest, acoustic paneling.",
       "imageUrl": "https://images.unsplash.com/photo-1585647347384-2593bc35786b?w=800&auto=format&fit=crop&q=80",
-      "websiteUrl": "https://www.fercoseating.com/products/auditorium/paragon-755/"
+      "websiteUrl": "https://www.fercoseating.com/products/auditorium/paragon-755/",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Auditorium & Public Seating"
+      }
     },
     {
       "model": "Beaufort Auditorium Chair",
       "family": "Beaufort",
-      "mainCategory": "Specialist Seating",
-      "subCategory": "Auditorium & Theater Seating",
+      "mainCategory": "Office Seating",
+      "subCategory": "Auditorium & Public Seating",
       "category": "Office Seating",
       "price": 320,
       "currency": "USD",
       "description": "Compact folding theatre and concert hall seat with wooden outer shell, acoustic absorption, gravity tip-up mechanism.",
       "imageUrl": "https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=800&auto=format&fit=crop&q=80",
-      "websiteUrl": "https://www.fercoseating.com/products/auditorium/beaufort/"
+      "websiteUrl": "https://www.fercoseating.com/products/auditorium/beaufort/",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Auditorium & Public Seating"
+      }
     },
     {
       "brand": "Ferco Seating",
       "model": "Primera",
       "family": "Atlantic",
       "mainCategory": "Office Seating",
-      "subCategory": "Specialist Chairs",
+      "subCategory": "Meeting & Visitor Chairs",
       "description": "For theater style seating the Primera Atlantic range provides the perfect solution - compact and versatile chairs offering outstanding comfort.",
       "imageUrl": "https://www.fercoseating.com/files/styles/hero_slider_mobile_wide/public/background_image/hero_upload/atlanticauditoriumseatingbethanychurch.jpg?itok=SGKlVii2",
       "websiteUrl": "https://www.fercoseating.com/products/theatre-auditorium/primera-series/atlantic",
@@ -43,7 +51,12 @@
       "currency": "USD",
       "verified": true,
       "source": "AI-Specialist-Discovery",
-      "lastUpdated": "2026-11-19T13:03:13.289Z"
+      "lastUpdated": "2026-11-19T13:03:13.289Z",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     }
   ],
   "url": "https://www.fercoseating.com",

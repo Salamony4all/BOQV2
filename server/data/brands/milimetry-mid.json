@@ -8,8 +8,8 @@
     {
       "brand": "Milimetry",
       "model": "Set Total Shop Fixture Tables VC 05",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "https://milimetry.com",
       "lastUpdated": "2026-09-04T09:43:04.356Z",
@@ -17,13 +17,18 @@
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:04.356Z",
       "ttlDays": 30,
-      "description": "Set Total Shop Fixture Tables VC 05"
+      "description": "Set Total Shop Fixture Tables VC 05",
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Milimetry",
       "model": "Shelves VS 05",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "https://milimetry.com",
       "lastUpdated": "2026-09-04T09:43:04.356Z",
@@ -31,20 +36,30 @@
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:04.356Z",
       "ttlDays": 30,
-      "description": "Shelves VS 05"
+      "description": "Shelves VS 05",
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Milimetry",
       "model": "Display Rack",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "https://milimetry.com",
       "lastUpdated": "2026-09-04T09:43:04.356Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:04.356Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     }
   ],
   "createdAt": "2026-09-04T09:43:04.356Z",

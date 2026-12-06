@@ -56,7 +56,7 @@ import { brandStorage, kv } from './storageProvider.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isCatalogAdmin, requireCatalogAdmin, queueCatalogChange, listReview, countPending, decide } from './catalogReview.js';
 import { getAiMatch, identifyModel, fetchProductDetails, searchAndEnrichModel, analyzePlan, matchFitoutItem, autoMatchSingleBrand, autoMatchMultiBrand, VALID_OPENROUTER_MODELS, VALID_NVIDIA_MODELS, GOOGLE_MODEL, OPENROUTER_MODEL, NVIDIA_MODEL, aiKeyStorage } from './utils/llmUtils.js';
-import { veMatchAuto, vePrescanBrands, detectSpecifiedBrandInText, extractSpecifiedProductDetails, cleanDomainToBrand, isMarketplaceUrl, generateCrossBrandAlternatives, generateCrossBrandAlternativesAsync, isProductIdentityAligned, isGarbageProductDesc } from './utils/veAutoDetectUtils.js';
+import { veMatchAuto, vePrescanBrands, detectSpecifiedBrandInText, extractSpecifiedProductDetails, cleanDomainToBrand, isMarketplaceUrl, generateCrossBrandAlternatives, generateCrossBrandAlternativesAsync, isProductIdentityAligned, isGarbageProductDesc, hasScreenSizeConflict } from './utils/veAutoDetectUtils.js';
 import { veMatchSimple, veMatchAdvanced, veGetProductDetails, veRouteCategories } from './utils/veMatchUtils.js';
 import { listClaudeModels } from './utils/anthropic.js';
 import { generatePresentationPdf } from './utils/pptxExportService.js';
@@ -75,6 +75,8 @@ import { enrichBrandFromOfficialSite } from './utils/brandEnricher.js';
 import { enrichBrandFromArchitonic } from './utils/architonicAdapter.js';
 import { fetchProductFacts } from './utils/jsonldVerifier.js';
 import { VE_CATEGORY_CONFIG, classifyFurnishingCategory, isGenuineContractBrand, findBrandInCatalog, NON_BRAND_MODEL_WORDS, BRAND_ALIASES } from './utils/veCategoryPriority.js';
+import { normalizeCatalogCategory, cleanBrandProducts } from './utils/catalogTreeCleaner.js';
+import { runWebFirstGroundedMatch } from './utils/webFirstMatcher.js';
 import { isHospitalitySpec, hospitalityPriority, isBudgetBrand, HOSPITALITY_EXCLUDED_BRANDS } from '../src/utils/hospitalityTier.js';
 import { itemTypeSearch } from './utils/itemTypes.js';
 import { closestNote, itemCacheTag, keepIndoor, lineItemOf, productItemOf, productsForItem, setsForLine } from './utils/catalogItemTags.js';
@@ -1001,6 +1003,10 @@ app.use('/api', (req, res, next) => {
 const directSaveBrand = brandStorage.saveBrand.bind(brandStorage);
 const directAddProduct = brandStorage.addProductToBrand.bind(brandStorage);
 brandStorage.saveBrand = async (brand) => {
+  if (brand && Array.isArray(brand.products) && !/fitout/i.test(String(brand.name || ''))) {
+    const { products: cleanedProds } = cleanBrandProducts(brand.products);
+    brand = { ...brand, products: cleanedProds };
+  }
   const ctx = catalogWriteContext.getStore();
   if (ctx?.review && brand?.name) {
     const exists = (await brandStorage.getAllBrands().catch(() => [])).some((b) => String(b.name || '').toLowerCase().trim() === String(brand.name).toLowerCase().trim());
@@ -1010,6 +1016,20 @@ brandStorage.saveBrand = async (brand) => {
   return directSaveBrand(brand);
 };
 brandStorage.addProductToBrand = async (brandName, budgetTier, product) => {
+  if (product && !/fitout/i.test(String(brandName || ''))) {
+    const { mainCategory, subCategory } = normalizeCatalogCategory(product);
+    product = {
+      ...product,
+      mainCategory,
+      subCategory,
+      category: mainCategory,
+      normalization: {
+        ...(product.normalization && typeof product.normalization === 'object' ? product.normalization : {}),
+        category: mainCategory,
+        subCategory
+      }
+    };
+  }
   const ctx = catalogWriteContext.getStore();
   if (ctx?.review && brandName && product) {
     const q = await queueCatalogChange({ kind: 'new_product', brand: brandName, budgetTier, payload: product, source: ctx.path, userId: ctx.userId });
@@ -2623,7 +2643,7 @@ function getArchetypeBucket(text = '', extraProduct = null) {
 
   // Primary-subject headline overrides for multi-line BOQ specs (avoid footnotes like "refer to desk" or "- modesty panel" overriding the item)
   if (!extraProduct && firstLine) {
-    if (/^(high\s+|low\s+|filing\s+)?cabinets?\b|\b(filing\s*racks?|mobile\s*filing|mobile\s*shelving|compactor|shoe\s*rack|coat\s*rack|storage\s*rack|wardrobe|credenza|bookcase|lockers?)\b/.test(firstLine)) {
+    if (/^(?:(?:high|low|filing)\s+)?cabinets?\b|^storage\b|\b(tv\s*(?:tables?|stands?|units?|consoles?|cabinets?)|media\s*(?:units?|consoles?|tables?)|filing\s*racks?|mobile\s*filing|mobile\s*shelving|compactor|shoe\s*rack|coat\s*rack|storage\s*(?:rack|unit|small|cabinet)|wardrobes?|cupboards?|cupords?|credenzas?|sideboards?|bookcases?|lockers?)\b/.test(firstLine)) {
       return 'storage';
     }
     if (/\b(podium|lectern)\b/.test(firstLine)) return 'desking';
@@ -4155,9 +4175,12 @@ app.post('/api/ve-match', async (req, res) => {
       description,
       qty,
       unit,
-      brand,          // Required: selected brand name
-      category,       // Optional: category label for Option 2 (Advanced)
-      providerModel = null
+      brand,          // Required: selected brand name (or 'Custom Fabrication' / 'Local Vendor')
+      category,       // Optional: category label for Option 2 (Categorized)
+      providerModel = null,
+      imageUrl = null,
+      lensCandidates = [],
+      respectExplicitBrand = true
     } = req.body;
 
     if (!description || !description.trim()) {
@@ -4189,11 +4212,105 @@ app.post('/api/ve-match', async (req, res) => {
       }
     }
 
-    // Build catalog hint from local DB (cache-boost — no blocking)
+    // Load local catalog & auto-detect if a brand or model is ALREADY specified in the BOQ description
     const allLocalBrands = await brandStorage.getAllBrands();
-    const localBrand = allLocalBrands.find(b => b.name.toLowerCase().trim() === brand.toLowerCase().trim());
+    const detectedSpec = detectSpecifiedBrandInText(enrichedDesc, allLocalBrands);
+    const hasExplicitBrandInDesc = Boolean(
+      detectedSpec?.brand &&
+      !/^(generic|custom|local|unknown|fitout)/i.test(detectedSpec.brand)
+    );
+
+    let effectiveBrand = brand.trim();
+    let autoDetectedFromDesc = false;
+    if (respectExplicitBrand && hasExplicitBrandInDesc) {
+      effectiveBrand = detectedSpec.brand;
+      autoDetectedFromDesc = true;
+      console.log(`  🔎 [VE Explicit Brand Auto-Detect] Description names "${effectiveBrand}"${detectedSpec.model ? ` (${detectedSpec.model})` : ''} — overriding "${brand}"`);
+    }
+
+    // 🛠️ CUSTOM FABRICATION / LOCAL VENDOR ROUTING
+    const isCustomBrand = /^(custom\s*fabrication|local\s*vendor|local\s*joinery|custom\s*joinery|bespoke)/i.test(effectiveBrand);
+    const isCustomCategory = /^(custom|customized)/i.test(String(category || '').trim());
+    const fabDetect = detectCustomFabrication(enrichedDesc, req.body.scope || '', allLocalBrands);
+    if ((isCustomBrand || (isCustomCategory && !hasExplicitBrandInDesc) || (fabDetect.isCustomFabrication && !hasExplicitBrandInDesc && Boolean(category))) ) {
+      try {
+        const fabMatches = await searchFabricationHybrid({
+          queryText: enrichedDesc,
+          tier: req.body.tier || req.body.budgetTier || 'mid',
+          designBuildKind: fabDetect.designBuildKind,
+          shape: fabDetect.shape,
+          parsedDimsMm: fabDetect.parsedDimsMm,
+          qty: parseFloat(qty) || 1,
+          unit: unit || 'Nos',
+          topK: 2
+        });
+        if (fabMatches.length > 0) {
+          const top = fabMatches[0];
+          console.log(`  🛠️ [VE Custom Fabrication] Matched "${top.sku_code} - ${top.name}" (${top.computedRate} ${top.computedCurrency})`);
+          return res.json({
+            status: 'success',
+            fulfillmentType: 'custom_fabrication',
+            source: 'fabrication-catalog',
+            identifiedModel: top.name,
+            product: {
+              brand: 'Custom Fabrication',
+              brandLogo: '',
+              model: top.name,
+              skuCode: top.sku_code,
+              fabricationId: top.id || top.sku_code,
+              family: top.category,
+              mainCategory: 'Custom Fabrication',
+              subCategory: top.category,
+              description: `${top.name} — ${top.computedMaterialSpec || top.description_template}`,
+              imageUrl: top.image_url ? toProxiedImageUrl(req, top.image_url) : '',
+              price: top.computedRate,
+              currency: top.computedCurrency || 'OMR',
+              priceSource: 'parametric_fabrication',
+              designBuildKind: top.design_build_kind || fabDetect.designBuildKind,
+              shape: top.shape || fabDetect.shape,
+              dimensionsMm: fabDetect.parsedDimsMm?.raw || '',
+              materialSpec: top.computedMaterialSpec || '',
+              workshopTrade: top.workshop_trade || 'Joinery',
+              leadTimeDays: top.lead_time_days || 21,
+              finishes: resolveItemFinishes({
+                brand: 'Custom Fabrication',
+                model: top.name,
+                description: top.computedMaterialSpec || enrichedDesc,
+                category: top.category
+              })
+            }
+          });
+        }
+      } catch (fabErr) {
+        console.warn(`  ⚠️ [VE Custom Fabrication] Fallback notice: ${fabErr.message}`);
+      }
+      if (isCustomBrand) {
+        // Generic custom item fallback with realistic local vendor record
+        return res.json({
+          status: 'success',
+          fulfillmentType: 'custom_fabrication',
+          source: 'local-custom-vendor',
+          identifiedModel: effectiveMatchDesc.slice(0, 80),
+          product: {
+            brand: 'Local Vendor (Custom)',
+            brandLogo: '',
+            model: effectiveMatchDesc.slice(0, 80),
+            mainCategory: 'Custom Fabrication',
+            subCategory: 'Bespoke Joinery & Custom Works',
+            description: `Custom-fabricated local GCC/Oman workshop specification: ${effectiveMatchDesc}`,
+            imageUrl: imageUrl || '',
+            price: 0,
+            currency: 'OMR'
+          }
+        });
+      }
+    }
+
+    // Build catalog hint from local DB (cache-boost — no blocking)
+    const localBrand = findBrandInCatalog(effectiveBrand, allLocalBrands, detectedSpec?.model || '')
+      || allLocalBrands.find(b => b.name && b.name.toLowerCase().trim() === effectiveBrand.toLowerCase().trim());
     // Only the brand's products of the line's item (its task chairs for a task chair line). A brand
-    // with none of that item leaves the AI to name the brand's model, looked up on its site below.
+    // with none of that item leaves the AI to name the brand's model via Google Grounded Search below.
     const lineItem = lineItemOf(req.body, effectiveMatchDesc);
     const itemPick = productsForItem(localBrand?.products || [], lineItem.itemType);
     const brandProducts = setsForLine(
@@ -4203,39 +4320,52 @@ app.post('/api/ve-match', async (req, res) => {
     );
     const itemNote = itemPick.fit === 'near' ? { itemFit: 'near', matchNote: closestNote(lineItem.itemType) } : (itemPick.fit ? { itemFit: itemPick.fit } : {});
     const modelList = brandProducts.map(p => p.model).filter(Boolean);
+    const imageEvidence = imageUrl ? [{ source: 'boq_cell_image', imageUrl }] : [];
+    const matchOpts = {
+      useSearch: true, // Unified Web-First Google Search Grounding across ALL matching modes (One-Brand & Categorized)
+      lensCandidates: Array.isArray(lensCandidates) ? lensCandidates : [],
+      officialSite: getCanonicalBrandWebsite(effectiveBrand) || localBrand?.websiteUrl || ''
+    };
 
     let identityResult;
     let llmFallbackMode = false;
 
     try {
-      if (category && category.trim()) {
-        // ── OPTION 2: Advanced Categorical Scope ─────────────────────────────
-        console.log(`\n🔷 [VE Endpoint] Option 2 (Advanced) | Brand: ${brand} | Category: ${category}`);
-        identityResult = await veMatchAdvanced(enrichedDesc, brand, category, modelList, providerModel);
+      if (category && category.trim() && !autoDetectedFromDesc) {
+        // ── OPTION 2: Categorized Scope ─────────────────────────────
+        console.log(`\n🔷 [VE Endpoint] Categorized | Brand: ${effectiveBrand} | Category: ${category}`);
+        identityResult = await veMatchAdvanced(enrichedDesc, effectiveBrand, category, modelList, providerModel, imageEvidence, matchOpts);
       } else {
-        // ── OPTION 1: Simple Global Brand Scope ──────────────────────────────
-        console.log(`\n🔷 [VE Endpoint] Option 1 (Simple) | Brand: ${brand}`);
-        identityResult = await veMatchSimple(enrichedDesc, brand, modelList, providerModel);
+        // ── OPTION 1: Global Brand / Explicit Brand Scope ───────────
+        console.log(`\n🔷 [VE Endpoint] Single/Explicit Brand | Brand: ${effectiveBrand}`);
+        identityResult = await veMatchSimple(enrichedDesc, effectiveBrand, modelList, providerModel, imageEvidence, matchOpts);
+      }
+      // If catalog had products but returned NO_CATALOG_MATCH, retry with live Google Grounded Search
+      if (identityResult?.status === 'no_match' && modelList.length > 0) {
+        console.log(`  🌐 [VE Endpoint] Model not in local cache for "${effectiveBrand}" — retrying with Google Grounded Search...`);
+        identityResult = (category && category.trim() && !autoDetectedFromDesc)
+          ? await veMatchAdvanced(enrichedDesc, effectiveBrand, category, [], providerModel, imageEvidence, { ...matchOpts, useSearch: true })
+          : await veMatchSimple(enrichedDesc, effectiveBrand, [], providerModel, imageEvidence, { ...matchOpts, useSearch: true });
       }
     } catch (veErr) {
       llmFallbackMode = true;
-      console.warn(`  ⚡ [VE Endpoint Fallback] LLM unavailable (${veErr.message?.slice(0, 80)}); resolving "${brand}" from local Supabase catalog.`);
+      console.warn(`  ⚡ [VE Endpoint Fallback] LLM unavailable (${veErr.message?.slice(0, 80)}); resolving "${effectiveBrand}" from local Supabase catalog.`);
       identityResult = localBrand && brandProducts.length
-        ? { status: 'success', brand: localBrand.name, model: effectiveMatchDesc, mainCategory: category || '' }
+        ? { status: 'success', brand: localBrand.name, model: detectedSpec?.model || effectiveMatchDesc, mainCategory: category || '' }
         : null;
     }
 
-    if (!identityResult || identityResult.status !== 'success' || !identityResult.model) {
+    if (!identityResult || identityResult.status !== 'success' || !identityResult.model || /^(no[_\s-]*catalog[_\s-]*match|failed|unknown|none|n\/a)$/i.test(String(identityResult.model).trim())) {
       return res.json({
         status: 'no_match',
         message: llmFallbackMode
-          ? `AI temporarily unavailable and "${brand}" has no local catalog fallback.`
-          : `AI could not identify a model for "${brand}"${category ? ` [${category}]` : ''}.`
+          ? `AI temporarily unavailable and "${effectiveBrand}" has no local catalog fallback.`
+          : `AI could not identify a model for "${effectiveBrand}"${category ? ` [${category}]` : ''}.`
       });
     }
 
     const identifiedModel = identityResult.model.trim();
-    const identifiedBrand = identityResult.brand || brand;
+    const identifiedBrand = identityResult.brand || effectiveBrand;
     const identifiedCategory = identityResult.mainCategory || category || '';
 
     console.log(`  🎯 [VE Endpoint] Identified: ${identifiedBrand} → "${identifiedModel}"${llmFallbackMode ? ' (fallback)' : ''}`);
@@ -4291,18 +4421,48 @@ app.post('/api/ve-match', async (req, res) => {
 
       if (best) {
         console.log(`  ✨ [VE Cache Hit] "${best.model}" loaded from local DB.`);
+        let cachedImg = best.imageUrl || (best.images && best.images[0]) || '';
+        const stage2Urls = (identityResult?.searchSources || []).map(s => s?.url).filter(Boolean);
+        const liveMerged = await resolveAndMergeLiveProduct({
+          req,
+          brand: identifiedBrand,
+          model: best.model,
+          boqDescription: enrichedDesc,
+          directUrl: best.officialProductUrl || best.productUrl || best.websiteUrl || '',
+          candidateUrls: stage2Urls,
+          localBrand,
+          categoryHint: best.mainCategory || identifiedCategory,
+          subCategoryHint: best.subCategory || '',
+          familyHint: best.family || '',
+          providerModel,
+          currentImageUrl: cachedImg,
+          currentDescription: best.description || '',
+          currentPrice: best.price || 0,
+          currentCurrency: best.currency || 'USD',
+          persistToCatalog: true,
+          requirePrice: false
+        });
         return res.json({
           status: 'success',
           product: {
             ...best,
             brand: identifiedBrand,
-            brandLogo: localBrand.logo || '',
-            mainCategory: best.mainCategory || identifiedCategory,
+            brandLogo: liveMerged.brandLogo || resolveBrandLogo(localBrand || { name: identifiedBrand }),
+            imageUrl: liveMerged.imageUrl || (cachedImg ? toProxiedImageUrl(req, cachedImg) : ''),
+            websiteUrl: liveMerged.websiteUrl || best.websiteUrl || best.productUrl || '',
+            productUrl: liveMerged.websiteUrl || best.productUrl || best.websiteUrl || '',
+            description: liveMerged.description || best.description || '',
+            price: liveMerged.price || best.price || 0,
+            currency: liveMerged.currency || best.currency || 'USD',
+            mainCategory: liveMerged.mainCategory || best.mainCategory || identifiedCategory,
+            subCategory: liveMerged.subCategory || best.subCategory || '',
+            family: liveMerged.family || best.family || '',
+            modelGlbUrl: resolveProductGlbUrl({ ...best, itemType: lineItem.itemType, itemShape: lineItem.shape }).modelGlbUrl || undefined,
             finishes: resolveItemFinishes({
               brand: identifiedBrand,
               model: best.model,
-              description: best.description || enrichedDesc,
-              category: best.mainCategory || identifiedCategory,
+              description: liveMerged.description || best.description || enrichedDesc,
+              category: liveMerged.mainCategory || best.mainCategory || identifiedCategory,
               finishes: best.finishes
             })
           },
@@ -4314,97 +4474,114 @@ app.post('/api/ve-match', async (req, res) => {
       if (llmFallbackMode) {
         return res.json({
           status: 'no_match',
-          message: `No compatible item found in "${brand}" during LLM fallback.`
+          message: `No compatible item found in "${effectiveBrand}" during LLM fallback.`
         });
       }
       console.log(`  📂 [VE Stage 2] Miss: No local entry for "${identifiedModel}".`);
     }
 
-    // ── STAGE 3: WEB DISCOVERY (Deep Product Details) ───────────────────────
-    console.log(`  🌐 [VE Stage 3] Fetching live details for ${identifiedBrand} ${identifiedModel}...`);
-    const detailResult = await veGetProductDetails(identifiedBrand, identifiedModel, providerModel);
+    // ── STAGE 3: WEB DISCOVERY (Google Grounded Search + Live Official-Site Enricher) ──
+    console.log(`  🌐 [VE Stage 3] Fetching live grounded details for ${identifiedBrand} ${identifiedModel}...`);
+    const detailResult = await veGetProductDetails(identifiedBrand, identifiedModel, providerModel, '', identifiedCategory, imageEvidence);
+    const wp = (detailResult.status === 'success' && detailResult.product) ? detailResult.product : {};
 
-    if (detailResult.status === 'success' && detailResult.product) {
-      const p = detailResult.product;
+    const stage3GroundedUrls = Array.from(new Set([
+      identityResult?.websiteUrl && /^https?:\/\//i.test(identityResult.websiteUrl) ? identityResult.websiteUrl : '',
+      ...((identityResult?.searchSources || []).map(s => s?.url).filter(Boolean)),
+      ...((wp?.searchSources || []).map(s => s?.url).filter(Boolean))
+    ].filter(u => u && /^https?:\/\//i.test(u))));
 
-      // Validate image URL; rescue with live image search and avoid saving logos as product photos
-      let rawImg = p.imageUrl || '';
-      if (isBadOrLogoUrl(rawImg)) {
-        rawImg = await fetchLiveProductImage(identifiedBrand, identifiedModel, p.websiteUrl || '');
-        p.imageUrl = rawImg || '';
-      }
+    const liveMerged = await resolveAndMergeLiveProduct({
+      req,
+      brand: identifiedBrand,
+      model: wp.model || identifiedModel,
+      boqDescription: enrichedDesc,
+      directUrl: (wp.websiteUrl && /^https?:\/\//i.test(wp.websiteUrl)) ? wp.websiteUrl : (stage3GroundedUrls[0] || ''),
+      candidateUrls: stage3GroundedUrls,
+      localBrand,
+      categoryHint: wp.mainCategory || identifiedCategory,
+      subCategoryHint: wp.subCategory || '',
+      familyHint: wp.family || '',
+      providerModel,
+      currentImageUrl: (wp.imageUrl && !isBadOrLogoUrl(wp.imageUrl)) ? wp.imageUrl : '',
+      currentDescription: wp.description || '',
+      currentPrice: parseFloat(wp.price) || 0,
+      currentCurrency: wp.currency || 'USD',
+      persistToCatalog: false,
+      requirePrice: false
+    });
 
-      // Persist to local DB (optional — non-blocking)
-      try {
-        const newProduct = {
-          ...p,
-          brand: identifiedBrand,
-          mainCategory: identifiedCategory || 'Furniture',
-          verified: Boolean(p.imageUrl),
-          lastUpdated: new Date().toISOString(),
-          source: 'VE-AI-Discovery'
-        };
-        if (localBrand) {
-          await brandStorage.addProductToBrand(identifiedBrand, localBrand.budgetTier || 'mid', newProduct);
-        } else {
-          await brandStorage.saveBrand({
-            id: Date.now(),
-            name: identifiedBrand,
-            logo: resolveBrandLogo({ name: identifiedBrand, websiteUrl: p.websiteUrl || '' }, p.websiteUrl || ''),
-            budgetTier: 'mid',
-            origin: 'VE-Discovery',
-            products: [newProduct],
-            createdAt: new Date().toISOString()
-          });
+    if (liveMerged.rawImageUrl || wp.model || identifiedModel) {
+      const normStage3Cat = normalizeCatalogCategory({
+        model: liveMerged.model || wp.model || identifiedModel,
+        mainCategory: liveMerged.mainCategory || identifiedCategory || 'Furniture',
+        subCategory: liveMerged.subCategory || wp.subCategory || '',
+        family: liveMerged.family || wp.family || '',
+        description: liveMerged.description || wp.description || enrichedDesc
+      });
+      const newProduct = {
+        ...wp,
+        brand: identifiedBrand,
+        model: liveMerged.model || wp.model || identifiedModel,
+        family: liveMerged.family || wp.family || '',
+        mainCategory: normStage3Cat.mainCategory,
+        subCategory: normStage3Cat.subCategory,
+        category: normStage3Cat.mainCategory,
+        normalization: { category: normStage3Cat.mainCategory, subCategory: normStage3Cat.subCategory },
+        description: liveMerged.description || wp.description || identityResult.logic || '',
+        price: liveMerged.price || parseFloat(wp.price) || 0,
+        currency: liveMerged.currency || wp.currency || 'USD',
+        websiteUrl: liveMerged.websiteUrl || wp.websiteUrl || stage3GroundedUrls[0] || '',
+        productUrl: liveMerged.websiteUrl || wp.websiteUrl || stage3GroundedUrls[0] || '',
+        officialProductUrl: liveMerged.websiteUrl || wp.websiteUrl || stage3GroundedUrls[0] || '',
+        imageUrl: liveMerged.rawImageUrl || '',
+        verified: Boolean(liveMerged.rawImageUrl),
+        officialRefreshedAt: new Date().toISOString(),
+        lastUpdated: new Date().toISOString(),
+        source: 'VE-WebFirst-Discovery'
+      };
+
+      // Only persist to catalog DB if a verified live photo was confirmed
+      if (liveMerged.rawImageUrl) {
+        try {
+          if (localBrand) {
+            await brandStorage.addProductToBrand(identifiedBrand, localBrand.budgetTier || 'mid', newProduct);
+          } else {
+            await brandStorage.saveBrand({
+              id: Date.now(),
+              name: identifiedBrand,
+              logo: resolveBrandLogo({ name: identifiedBrand, websiteUrl: newProduct.websiteUrl }, newProduct.websiteUrl),
+              budgetTier: 'mid',
+              origin: 'VE-Discovery',
+              products: [newProduct],
+              createdAt: new Date().toISOString()
+            });
+          }
+        } catch (saveErr) {
+          console.warn(`  ⚠️  [VE Stage 3] Persistence failed (non-fatal):`, saveErr.message);
         }
-      } catch (saveErr) {
-        console.warn(`  ⚠️  [VE Stage 3] Persistence failed (non-fatal):`, saveErr.message);
-      }
-
-      // Proxy image URLs
-      const proxyBase = getProxyBase(req);
-      if (p.imageUrl) p.imageUrl = toProxiedImageUrl(req, p.imageUrl);
-      if (p.images && Array.isArray(p.images)) {
-        p.images = p.images.map(img => img && img.startsWith('https://') && !img.includes('image-proxy') ? `${proxyBase}${encodeURIComponent(img)}` : img);
       }
 
       return res.json({
         status: 'success',
         product: {
-          ...p,
-          brand: identifiedBrand,
-          brandLogo: resolveBrandLogo(localBrand || { name: identifiedBrand, websiteUrl: p.websiteUrl }, p.websiteUrl || ''),
-          mainCategory: identifiedCategory,
-          modelGlbUrl: resolveProductGlbUrl({ ...p, itemType: lineItem.itemType, itemShape: lineItem.shape }).modelGlbUrl || undefined,
+          ...newProduct,
+          imageUrl: liveMerged.imageUrl || (imageUrl || ''),
+          brandLogo: liveMerged.brandLogo || resolveBrandLogo(localBrand || { name: identifiedBrand, websiteUrl: newProduct.websiteUrl }, newProduct.websiteUrl),
+          modelGlbUrl: resolveProductGlbUrl({ ...newProduct, itemType: lineItem.itemType, itemShape: lineItem.shape }).modelGlbUrl || undefined,
           finishes: resolveItemFinishes({
             brand: identifiedBrand,
-            model: p.model || identifiedModel,
-            description: p.description || enrichedDesc,
-            category: identifiedCategory,
-            finishes: p.finishes
+            model: newProduct.model,
+            description: newProduct.description || enrichedDesc,
+            category: newProduct.mainCategory,
+            finishes: wp.finishes
           })
         },
-        source: 've-ai-discovery',
-        identifiedModel
+        source: liveMerged.rawImageUrl ? 've-ai-discovery' : 've-identity-only',
+        identifiedModel: newProduct.model,
+        ...itemNote
       });
     }
-
-    // Stage 3 failed — return identity result without image
-    console.warn(`  ⚠️  [VE Stage 3] Detail fetch failed. Returning identity-only result.`);
-    return res.json({
-      status: 'success',
-      product: {
-        brand: identifiedBrand,
-        model: identifiedModel,
-        mainCategory: identifiedCategory,
-        imageUrl: localBrand?.logo || '',
-        brandLogo: localBrand?.logo || '',
-        price: 0,
-        description: identityResult.logic || ''
-      },
-      source: 've-identity-only',
-      identifiedModel
-    });
 
   } catch (error) {
     console.error('🔥 [VE Endpoint Error]:', error.message, error.stack);
@@ -4502,7 +4679,8 @@ function isBadOrLogoUrl(url) {
   return !url.startsWith('http')
     || url.includes('localhost')
     || /img\.architonic\.com/i.test(url)
-    || /\/logo\/|\/header\/|logo_|logo\.|favicon|data:image\/svg|\.svg(\?|$)|amazon_logo/i.test(url);
+    || /\/logo\/|\/header\/|logo_|logo\.|favicon|data:image\/svg|\.svg(\?|$)|amazon_logo/i.test(url)
+    || /range-categorisation|WEB_1200x630|1200x630|delivering[\s_-]?what[\s_-]?matters|web[\s_-]?cover|social[\s_-]?share|default[\s_-]?og|og[\s_-]?image|home[\s_-]?banner|site[\s_-]?banner|brand[\s_-]?cover/i.test(url);
 }
 
 function decodeHtmlEntities(str = '') {
@@ -4601,8 +4779,16 @@ async function resolveAndMergeLiveProduct({
       }).then(resLive => {
         if (resLive) {
           const liveAligned = isProductIdentityAligned(model, resLive.model, resLive.description, resLive.imageUrl || resLive.websiteUrl);
-          if (!liveAligned || isGarbageProductDesc(resLive.description)) {
-            console.warn(`  🛡️ [Identity Guard] Rejected mismatched live enrichment "${resLive.model || 'unknown'}" for requested "${brand} ${model}".`);
+          const screenMismatch = hasScreenSizeConflict(boqDescription, `${resLive.model || ''} ${resLive.description || ''} ${resLive.websiteUrl || ''}`);
+          const isCatHubDesc = /^Explore\s+[A-Z0-9\s&]+\s+(?:storage|seating|desk|table|furniture)\s+solutions\s+to\s+create/i.test(String(resLive.description || '').trim());
+          // Never let a live official-site refresh downgrade a Bed Set into a bare Mattress, or a Meeting Table into a Coffee/High Table!
+          const bedSetToBareMattress = /\b(bed\s*set|divan|bed\s*frame|(?:single|double|queen|king)\s*bed)\b/i.test(String(model || ''))
+            && /\bmattress\b/i.test(String(resLive.model || ''))
+            && !/\b(bed\s*set|divan|bed)\b/i.test(String(resLive.model || ''));
+          const meetingToCoffeeOrHigh = /\b(meeting|conference|boardroom)\b/i.test(String(model || ''))
+            && /\b(coffee|occasional|low|high|bar)\s*tables?\b/i.test(String(resLive.model || ''));
+          if (!liveAligned || screenMismatch || isCatHubDesc || bedSetToBareMattress || meetingToCoffeeOrHigh || isGarbageProductDesc(resLive.description)) {
+            console.warn(`  🛡️ [Identity Guard] Rejected mismatched live enrichment "${resLive.model || 'unknown'}" for requested "${brand} ${model}"${screenMismatch ? ' (screen-size conflict)' : ''}${bedSetToBareMattress ? ' (bed-set->mattress downgrade)' : ''}${meetingToCoffeeOrHigh ? ' (meeting->coffee/high table)' : ''}${isCatHubDesc ? ' (category landing page)' : ''}.`);
             return null;
           }
           if (resLive.description || resLive.imageUrl) {
@@ -4663,12 +4849,19 @@ async function resolveAndMergeLiveProduct({
     ? live.model
     : (familyHint || String(model || '').split(/[\s\-_]/)[0] || 'Collection');
 
-  const catNorm = classifyContractCategory(
+  const catNormRaw = classifyContractCategory(
     categoryHint || live?.mainCategory,
     subCategoryHint || live?.subCategory,
     live?.model || model,
     resolvedDesc || boqDescription
   );
+  const catNorm = normalizeCatalogCategory({
+    model: live?.model || model,
+    mainCategory: catNormRaw.mainCategory,
+    subCategory: catNormRaw.subCategory,
+    family: resolvedFamily,
+    description: resolvedDesc || boqDescription
+  });
 
   const liveSourceStr = String(live?.source || '');
   // The model's own admission that it could not open the page ("UNVERIFIED: I could not browse
@@ -4881,19 +5074,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
       'v8'
     ].join('||');
 
-    const cachedEntry = VE_AUTO_RESULT_CACHE.get(veCacheKey);
-    if (cachedEntry && (Date.now() - cachedEntry.ts) < VE_AUTO_CACHE_TTL_MS) {
-      console.log(`  ⚡ [VE Auto-Detect Deterministic Cache] Instant hit for "${effectiveMatchDesc.slice(0, 50)}..."`);
-      return res.json(cachedEntry.payload);
-    }
-
-    const persistentHit = await getMatchCache(veSpecHash).catch(() => null);
-    if (persistentHit && persistentHit.status === 'success') {
-      VE_AUTO_RESULT_CACHE.set(veCacheKey, { payload: persistentHit, ts: Date.now() });
-      console.log(`  ⚡ [VE Persistent Supabase Cache] Hit for "${effectiveMatchDesc.slice(0, 50)}..."`);
-      return res.json(persistentHit);
-    }
-
+    // Fresh matching enforced on every run — do not replay stale in-memory or Supabase cache entries.
+    // Only coalesce identical concurrent requests within the same active run.
     if (VE_AUTO_INFLIGHT.has(veCacheKey)) {
       const sharedPayload = await VE_AUTO_INFLIGHT.get(veCacheKey);
       if (sharedPayload) {
@@ -5083,35 +5265,136 @@ app.post('/api/ve-match-auto', async (req, res) => {
       else if (/Category Hit/i.test(label)) s = 18;
 
       if (parseFloat(cand.price) > 0) s += 12;
-      if (cand.imageUrl && !isBadOrLogoUrl(cand.imageUrl)) s += 10;
+      if (cand.imageUrl && !isBadOrLogoUrl(cand.imageUrl)) {
+        s += 10;
+        if (!/architonic\.com/i.test(cand.imageUrl) && !/#\d+\s*$/.test(String(cand.model || ''))) s += 12;
+      }
 
       if (furnishingCat === 'desking') {
         const wantsExecutive = /\b(executive|ceo|director|manager|managerial|vip|presidential)\b/i.test(qLower);
-        const wantsConf = /\b(conference|boardroom|meeting)\s*table\b/i.test(qLower);
+        const wantsConf = /\b(conference|boardroom|meeting)\s*table\b/i.test(qLower) || /\btable\s*round\b|\bround\s*(?:meeting\s*|conference\s*|dining\s*)?table\b/i.test(qLower);
+        const wantsRound = /\b(round|circular|dia\.?|diameter|ø)\b/i.test(qLower);
+        const diaMatch = qLower.match(/(?:diameter|dia\.?|ø)\s*(\d{2,4})\s*(cm|mm)?/i);
+        const diaMm = diaMatch ? (diaMatch[2] === 'cm' || Number(diaMatch[1]) < 300 ? Number(diaMatch[1]) * 10 : Number(diaMatch[1])) : null;
         const wantsRec = /\breception\b/i.test(qLower);
         const wantsReturn = /\b(side\s*return|return\s*desk|extension)\b/i.test(qLower);
+        const wantsSitStand = /\b(sit[\s-]?stand|height[\s-]?adjust(?:able)?|crank[\s-]?adjust(?:able)?|electric[\s-]?height|motorized[\s-]?height|\d{2,3}\s*[-–]\s*\d{2,3}\s*h\b)\b/i.test(qLower);
+        const wantsBench = /\b(bench|cluster|cubicl?e?|cubical|\b[2468]\s*p\b|\b[2468][\s-]?(?:person|seater|pax|way)\b|\bduo\b|double\s*workstation|linear\s*workstation)\b/i.test(qLower);
+        const isNarbutasRoundRectSeries = /\bround\s*(?:multipurpose|desks?)\b/i.test(candText);
         if (!wantsExecutive && /\b(executive|director|presidential)\b/i.test(candText)) s -= 35;
         if (!wantsRec && /\breception\b/i.test(candText)) s -= 40;
         if (!wantsReturn && /\bside\s*return\b/i.test(candText)) s -= 28;
         if (!wantsConf && /\b(conference|boardroom|meeting|flip[\s-]?top|folding)\b/i.test(candText)) s -= 32;
-        if (/\b(screen|panel|acoustic\s*screen|divider|privacy)\b/i.test(candText) && !/\b(screen|panel|divider)\b/i.test(qLower)) s -= 42;
-        if (!wantsExecutive && !wantsConf && /\b(single\s*desk|workstation|desk|nova|optima|one|easy|air)\b/i.test(candText) && !/\b(executive|reception|conference|screen|side\s*return)\b/i.test(candText)) s += 22;
-        if (wantsExecutive && /\bexecutive\b/i.test(candText)) s += 25;
-      } else if (furnishingCat === 'tables') {
-        const wantsRound = /\b(round|circular|dia\.?|diameter)\b/i.test(qLower);
-        const wantsSideSq = /\b(square|side\s*table|end\s*table|occasional\s*table)\b/i.test(qLower);
-        const wantsRect = /\brectangular\b/i.test(qLower);
+        if (wantsConf) {
+          if (/\b(conference|boardroom|meeting)\s*table\b/i.test(candText)) s += 36;
+          if (/\b(coffee|occasional|low)\s*tables?\b/i.test(candText) && !/\b(coffee|occasional|low)\s*table\b/i.test(qLower)) s -= 75;
+          if (/\brectangular\b/i.test(qLower) && (/\b(round|circular|zoo\s*zoo|parthos|coffee\s*table)\b/i.test(candText) && !isNarbutasRoundRectSeries)) s -= 55;
+          if (/\b(rectangular|boardroom)\b/i.test(qLower) && /\b(arqus|nova\s*(?:u|wood)\s*meeting|nova\s*conference|plana\s*meeting|t[\s-]?easy|zedo|flip[\s-]?top)\b/i.test(candText)) s += 45;
+        }
         if (wantsRound) {
-          if (/\b(round|circular)\b/i.test(candText)) s += 28;
-          if (/\b(rectangular|square)\b/i.test(candText)) s -= 25;
+          // NARBUTAS "ROUND Multipurpose" & "ROUND Desks" are rectangular/folding tables named for round tube legs, NOT circular tops!
+          if (isNarbutasRoundRectSeries || /\b(flip[\s-]?top|rectangular|square)\b/i.test(candText)) s -= 85;
+          if (/\b(forum\s*(?:conference|meeting|coffee|low)|zoo\s*zoo|parthos\s*(?:meeting|coffee)|circular|round\s*(?:design|top|table))\b/i.test(candText) && !isNarbutasRoundRectSeries) s += 55;
+          if (diaMm && diaMm <= 950) {
+            if (/\b(zoo\s*zoo|forum\s*(?:low|coffee)|bistro|caf[eé])\b/i.test(candText)) s += 30;
+          } else if (diaMm && diaMm >= 1000) {
+            if (/\bforum\s*(?:conference|meeting)\b/i.test(candText)) s += 48;
+            else if (/\b(parthos\s*meeting|air\s*meeting)\b/i.test(candText)) s += 24;
+          }
+        }
+        if (/\b(high\s*table|bar\s*table|bistro\s*high|standing\s*table)\b/i.test(candText) && !/\b(high\s*table|bar\s*table|standing\s*table)\b/i.test(qLower)) s -= 40;
+        if (/\b(screen|panel|acoustic\s*(?:column|panel|screen|tile|cloud|pod|booth)|parthos\s*acoustic|silent\s*room|sonus|divider|privacy|column|pod|booth|media\s*conference\s*wall)\b/i.test(candText) && !/\b(screen|panel|divider|acoustic|pod|booth|media\s*wall)\b/i.test(qLower)) s -= 85;
+        if (wantsExecutive && wantsSitStand) {
+          const isExecCand = /\b(executive|manager|director)\b/i.test(candText);
+          const isAdjCand = /\b(sit[\s-]?stand|height[\s-]?adjust|crank|motion|e[\s-]?motion|adjustable)\b/i.test(candText);
+          if (isExecCand && isAdjCand) s += 65;
+          else if (isExecCand) s += 20;
+          else s -= 35; // Do not match a plain staff workstation (Q-ACTIVE / EASY) to an Executive/Manager height-adjustable desk
+        } else if (wantsSitStand) {
+          if (/\b(sit[\s-]?stand|height[\s-]?adjust|crank|b[\s-]?active|q[\s-]?active|motion\s*sit|easy\s*sit)\b/i.test(candText)) s += 38;
+          else s -= 25;
+        }
+        if (wantsBench) {
+          if (/\b(bench|workstation|cluster|duo|multi)\b/i.test(candText)) s += 26;
+          else if (!wantsSitStand && /\bsingle\s*desk\b/i.test(candText)) s -= 18;
+        }
+        if (!wantsExecutive && !wantsConf && !wantsSitStand && !wantsRound && /\b(single\s*desk|workstation|desk|nova|optima|one|easy|air)\b/i.test(candText) && !/\b(executive|reception|conference|screen|side\s*return)\b/i.test(candText)) s += 22;
+        if (wantsExecutive && !wantsSitStand && /\bexecutive\b/i.test(candText)) s += 32;
+      } else if (furnishingCat === 'tables') {
+        const wantsRound = /\b(round|circular|dia\.?|diameter|ø)\b/i.test(qLower);
+        const wantsSideSq = /\b(square|side\s*table|end\s*table|occasional\s*table|low\s*table|coffee\s*table)\b/i.test(qLower);
+        const wantsRect = /\brectangular\b/i.test(qLower);
+        if (/\b(high\s*table|bar\s*table|standing\s*table)\b/i.test(candText) && !/\b(high\s*table|bar\s*table)\b/i.test(qLower)) s -= 50;
+        if (/\b(acoustic\s*(?:column|panel|screen)|parthos\s*acoustic|column|screen|panel|pod|booth)\b/i.test(candText)) s -= 80;
+        if (wantsRound) {
+          if (/\bround\s*(?:multipurpose|desks?)\b/i.test(candText)) s -= 85;
+          else if (/\b(round|circular|zoo\s*zoo|forum|sini|drage|woodplate)\b/i.test(candText)) s += 36;
+          if (/\b(rectangular|square)\b/i.test(candText)) s -= 30;
         }
         if (wantsSideSq) {
-          if (/\b(side|end|square|occasional|compact|small)\b/i.test(candText)) s += 28;
+          if (/\b(side|end|square|occasional|compact|small|low\s*table|coffee\s*table|woodplate|drage|sini|theo|loom)\b/i.test(candText)) s += 28;
           if (/\b(rectangular|conference)\b/i.test(candText)) s -= 24;
         }
         if (wantsRect && !wantsSideSq) {
           if (/\brectangular\b/i.test(candText)) s += 22;
           if (/\b(round|circular)\b/i.test(candText)) s -= 22;
+        }
+      } else if (furnishingCat === 'storage' || furnishingCat === 'steelStorage') {
+        const wantsMirror = /\bmirrors?\b/i.test(qLower);
+        const wantsCupboardWardrobe = /\b(cupboards?|cupords?|wardrobes?|almirahs?|closets?)\b/i.test(qLower);
+        const wantsTvUnit = /\b(tv\s*(?:table|unit|stand|console|cabinet)|media\s*(?:unit|console|cabinet))\b/i.test(qLower);
+        const wantsLocker = /\blockers?\b/i.test(qLower);
+        const wantsOpenShelf = /\b(bookcase|bookshelf|open\s*shelf|shelving\s*unit|shelving\s*system|storage\s*rack|display\s*unit)\b/i.test(qLower);
+        const candIsOpenShelf = /\b(combus|shelving\s*system|bookcase|open\s*cabinet|open\s*shelf|display\s*unit|rack|lock\b|mirror\s*holder)\b/i.test(candText);
+        if (!wantsOpenShelf && candIsOpenShelf) s -= 75;
+        if (wantsMirror) {
+          if (/\b(mirror|hd105ml)\b/i.test(candText) && !/\b(mirror\s*holder|dresser)\b/i.test(candText)) s += 75;
+          else if (/\b(wardrobe|cupboard|cabinet)\b/i.test(candText)) s += 20;
+          else s -= 35;
+        }
+        if (wantsCupboardWardrobe && !wantsOpenShelf) {
+          if (/\b(cupboard|wardrobe|cabinet|almirah)\b/i.test(candText) && !/\b(lock\b|open\s*cabinet|filing|drawer\s*side\s*filer)\b/i.test(candText)) s += 38;
+        }
+        if (wantsTvUnit) {
+          if (/\b(tv\s*(?:unit|stand|table|console)|media\s*(?:unit|console)|credenza|sideboard|low\s*(?:cabinet|storage)|half\s*height)\b/i.test(candText)) s += 65;
+          if (/\b(compact|pedestal|b[\s-]?active|executive\s*(?:desk|furniture)|locker|wardrobe|bookcase|shelving|tall|full\s*height|filing)\b/i.test(candText)) s -= 85;
+        }
+        if (!wantsLocker && /\blockers?\b/i.test(candText) && !/\bchoice\s*cabinets?\b/i.test(candText)) s -= 30;
+        if (/^storage\b|\bstorage\s*(?:small|white|brown|unit)\b/i.test(qLower)) {
+          if (/\b(storage\s*cabinets?|credenza|nova|choice\s*cabinets?|cupboard|cabinet|tambour|hd10[34678])\b/i.test(candText) && !/\b(pedestal|lock\b|open\s*cabinet)\b/i.test(candText)) s += 35;
+        }
+      } else if (furnishingCat === 'bedsAndAccommodation') {
+        const wantsBedside = /\b(bedside|bed\s+side|side\s*tables?\s*for\s*beds?|night\s*stand|nightstand)\b/i.test(qLower);
+        const wantsProtector = /\bmattress\s*protect(?:or|ion)\b/i.test(qLower);
+        const wantsBedWithMattress = /\bbed\s*(?:with|&|\+)\s*mattress\b/i.test(qLower) || (/\bbed\b/i.test(qLower) && /\bmattress\b/i.test(qLower) && !/^\s*mattress\b/i.test(qLower));
+        const wantsBareMattress = (/^\s*(?:mattress|matters)\b/i.test(qLower) || (/\bmattress\b/i.test(qLower) && !/\bbed\b/i.test(qLower))) && !wantsProtector;
+        const wantsBedFrameOrSet = !wantsBedside && !wantsProtector && !wantsBareMattress && /\bbed\b/i.test(qLower);
+        const wantsWoodBedside = wantsBedside && /\b(plywood|mdf|wood|veneer|timber|birch)\b/i.test(qLower) && !/\b(steel|metal|hospital)\b/i.test(qLower);
+        const wantsSingleSize = /\b(single|twin|90\s*[x×]|100\s*[x×]|120\s*[x×]|1200\s*[x×])\b/i.test(qLower);
+        const wantsLargeSize = /\b(double|queen|king|150\s*[x×]|160\s*[x×]|180\s*[x×]|1500\s*[x×]|1600\s*[x×]|1800\s*[x×])\b/i.test(qLower);
+        const candIsBedSet = /\b(bed\s*set|divan.*bed|bed\s*frame|single\s*bed|double\s*bed|queen\s*bed|king\s*bed|bunk\s*bed)\b/i.test(candText);
+        const candIsBareMattress = /\bmattress\b/i.test(candText) && !candIsBedSet && !/\bprotector\b/i.test(candText);
+
+        if (wantsBedside) {
+          if (/\b(night\s*stand|nightstand|bedside)\b/i.test(candText)) s += 65;
+          else s -= 50;
+          if (wantsWoodBedside && /\b(steel|metal|hd601|locker|hospital)\b/i.test(candText)) s -= 70;
+          if (/\b2[\s-]?drawer/i.test(qLower) && /\b2[\s-]?drawer/i.test(candText)) s += 20;
+        } else if (wantsProtector) {
+          if (/\bprotector\b/i.test(candText)) s += 85;
+          else s -= 55;
+        } else if (wantsBedWithMattress || wantsBedFrameOrSet) {
+          if (candIsBedSet) s += 65;
+          if (candIsBareMattress || /\bprotector\b/i.test(candText)) s -= 75;
+          if (wantsBedWithMattress && /\b(bed\s*set|divan)\b/i.test(candText)) s += 25;
+          if (wantsSingleSize && /\b(single|90x|100x|120x)\b/i.test(candText)) s += 25;
+          if (wantsSingleSize && /\b(king|180x|200x200)\b/i.test(candText)) s -= 20;
+          if (wantsLargeSize && /\b(queen|king|double|150x|160x|180x)\b/i.test(candText)) s += 25;
+          if (wantsLargeSize && /\b(single|90x190)\b/i.test(candText)) s -= 15;
+        } else if (wantsBareMattress) {
+          if (candIsBareMattress) s += 60;
+          if (candIsBedSet || /\bprotector\b/i.test(candText)) s -= 60;
+          if (wantsLargeSize && /\b(150x|160x|180x)\b/i.test(candText)) s += 20;
         }
       } else if (furnishingCat === 'softSeating') {
         const wantsModularL = /\b(l[-\s]?shape|l[-\s]?shaped|modular|corner|curved|sectional)\b/i.test(qLower);
@@ -5152,7 +5435,24 @@ app.post('/api/ve-match-auto', async (req, res) => {
 
       const furnishingCat = furnishingCatPrecheck;
       const catConfig = VE_CATEGORY_CONFIG[furnishingCat] || VE_CATEGORY_CONFIG.desking;
-      const prioritySequence = hospitality ? hospitalityPriority(furnishingCat, catConfig.priorityBrands) : catConfig.priorityBrands;
+      let prioritySequence = hospitality ? hospitalityPriority(furnishingCat, catConfig.priorityBrands) : [...catConfig.priorityBrands];
+      if (furnishingCat === 'bedsAndAccommodation') {
+        const descLow = effectiveMatchDesc.toLowerCase();
+        const isWoodBedside = /\b(bedside|bed\s+side|side\s*tables?\s*for\s*beds?|night\s*stand|nightstand)\b/i.test(descLow)
+          && !/\b(steel|metal|hospital)\b/i.test(descLow);
+        const isSteelBedHeadline = /\b(bunk\s*bed|double\s*deck|(?:single|double|hostel|camp)\s*bed\s*(?:steel|metal)|(?:steel|metal)\s*bed)\b/i.test(descLow.split(/[\r\n|]+/)[0]);
+        const isWoodBedFrameOnly = /\b(single|double|queen|king)\s*bed\b/i.test(descLow)
+          && /\b(plywood|mdf|wood|veneer|timber|birch)\b/i.test(descLow)
+          && !/\bmattress\b/i.test(descLow)
+          && !isSteelBedHeadline;
+        if (isWoodBedside) {
+          prioritySequence = ['Danube Home', 'Home Centre', ...prioritySequence.filter(b => !/^(danube\s*home|home\s*centre)$/i.test(b))];
+        } else if (isSteelBedHeadline) {
+          prioritySequence = ['HADID', ...prioritySequence.filter(b => !/^hadid$/i.test(b))];
+        } else if (isWoodBedFrameOnly) {
+          prioritySequence = ['Home Centre', 'Danube Home', 'Raha', ...prioritySequence.filter(b => !/^(home\s*centre|danube\s*home|raha)$/i.test(b))];
+        }
+      }
       if (hospitality) console.log(`  🏨 [VE Hotel FF&E] Mid-to-high range makers only for "${effectiveMatchDesc.slice(0, 50)}..."`);
 
       console.log(`\n🎯 [VE Priority Matcher] ${requestedMeta ? `No verified exact match for "${requestedMeta.requestedBrand} ${requestedMeta.requestedModel}" — falling back to local alternatives.` : 'Specification is unbranded/generic.'} Auto-categorized as "${catConfig.label}" (${furnishingCat}). Priority Sequence: ${prioritySequence.join(' ➔ ')}`);
@@ -5194,20 +5494,42 @@ app.post('/api/ve-match-auto', async (req, res) => {
           }
         }
 
-        // Optional fast live marketplace enrichment for unseeded generic Amazon items when AI quota is healthy
-        if (seedHit.id === 'ACC-GENERIC-AMAZON' && !quotaExhaustedOpt) {
+        // Live grounded web discovery for unseeded generic accessories so we NEVER echo raw BOQ text as a fake IKEA model name
+        if ((seedHit.requiresLiveDiscovery || seedHit.id === 'ACC-GENERIC-IKEA' || seedHit.id === 'ACC-GENERIC-AMAZON') && !quotaExhaustedOpt) {
           try {
+            const targetRetailBrand = finalBrand || 'IKEA';
+            const targetSite = getCanonicalBrandWebsite(targetRetailBrand) || 'https://www.ikea.com/om/en';
+            const groundedPick = await Promise.race([
+              veMatchSimple(
+                `${effectiveMatchDesc} (Identify ONE real, currently sold ${targetRetailBrand} product model name available in Oman/GCC. Do NOT invent names or echo the BOQ heading verbatim.)`,
+                targetRetailBrand,
+                [],
+                providerModel,
+                [],
+                { useSearch: true, officialSite: targetSite }
+              ),
+              new Promise((_, rej) => setTimeout(() => rej(new Error('Grounded IKEA/retail lookup timed out after 8s')), 8000))
+            ]);
+            const discoveredName = (groundedPick?.status === 'success' && groundedPick.model && !/^(no[_\s-]*catalog[_\s-]*match|failed|unknown)$/i.test(groundedPick.model.trim()))
+              ? groundedPick.model.trim()
+              : '';
+            if (discoveredName) {
+              finalModel = discoveredName;
+              if (groundedPick.logic && groundedPick.logic.length >= 25 && !isGarbageProductDesc(groundedPick.logic)) {
+                finalDesc = `${targetRetailBrand} ${discoveredName} — ${groundedPick.logic}`;
+              }
+            }
             const marketplaceHit = await Promise.race([
-              veGetProductDetails('Amazon', idModelOpt || cleanHeadline, providerModel, '', 'Accessories'),
-              new Promise((_, rej) => setTimeout(() => rej(new Error('Marketplace lookup timed out after 6s')), 6000))
+              veGetProductDetails(targetRetailBrand, discoveredName || idModelOpt || cleanHeadline, providerModel, '', 'Accessories'),
+              new Promise((_, rej) => setTimeout(() => rej(new Error('Retail product details timed out after 7s')), 7000))
             ]);
             if (marketplaceHit && marketplaceHit.status === 'success' && marketplaceHit.product) {
               const mp = marketplaceHit.product;
-              if (mp.model && mp.model.length >= 4 && !/failed|unknown/i.test(mp.model)) finalModel = mp.model;
+              if (mp.model && mp.model.length >= 3 && !/failed|unknown/i.test(mp.model)) finalModel = mp.model;
               if (mp.description && mp.description.length >= 25 && !isGarbageProductDesc(mp.description)) finalDesc = mp.description;
               if (parseFloat(mp.price) > 0) {
                 finalPrice = parseFloat(mp.price);
-                finalCurrency = mp.currency || 'USD';
+                finalCurrency = mp.currency || 'OMR';
               }
               if (mp.websiteUrl && /^https?:\/\//i.test(mp.websiteUrl)) finalWebsiteUrl = mp.websiteUrl;
               if (mp.imageUrl && !isBadOrLogoUrl(mp.imageUrl)) {
@@ -5216,15 +5538,18 @@ app.post('/api/ve-match-auto', async (req, res) => {
               }
             }
           } catch (mktErr) {
-            console.warn(`  ⚡ [VE Commercial/Marketplace Fast Seed] ${mktErr.message}; using curated ${finalBrand} specification.`);
+            console.warn(`  ⚡ [VE Commercial/Retail Live Lookup] ${mktErr.message}; using curated ${finalBrand} specification.`);
           }
         }
 
         // Fetch verified live product image from manufacturer CDN / Bing / DuckDuckGo product index
         if (!rawEquipImg) {
           const isDeepEquipPage = finalWebsiteUrl && !/\?(s|q|k)=|\/search/i.test(finalWebsiteUrl) && finalWebsiteUrl.split('/').filter(Boolean).length >= 3;
+          const imgQuery = (finalModel && finalModel !== seedHit.model)
+            ? `${finalBrand} ${finalModel}`
+            : (seedHit.searchQuery || `${finalBrand} ${finalModel}`);
           rawEquipImg = await Promise.race([
-            fetchLiveProductImage(finalBrand, seedHit.searchQuery || finalModel, isDeepEquipPage ? finalWebsiteUrl : ''),
+            fetchLiveProductImage(finalBrand, imgQuery, isDeepEquipPage ? finalWebsiteUrl : ''),
             new Promise(r => setTimeout(() => r(''), 6000))
           ]).catch(() => '');
         }
@@ -5289,6 +5614,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
 
       let matchedProduct = null;
       let matchedBrandObj = null;
+      let webFirstAttempted = false;
 
       for (const priorityBrandName of prioritySequence) {
         if (/^fitout\s*v2$/i.test(priorityBrandName)) {
@@ -5363,6 +5689,29 @@ app.post('/api/ve-match-auto', async (req, res) => {
         const fuzzyHit = fuzzyFindModel(eligibleProducts, requestedMeta ? enrichedDesc : (idModelOpt || enrichedDesc), filterCat);
         if (fuzzyHit) pushCand(fuzzyHit, 'Fast Hit');
 
+        const CATEGORY_FALLBACK_PATTERNS = {
+          desking: /\b(sit[\s-]?stand|bench\s*desk|single\s*desk|workstation|office\s*desk|executive\s*desk|conference\s*table|meeting\s*table|desk\s*&\s*table|desk)\b/i,
+          tables: /\b(coffee\s*table|side\s*table|occasional\s*table|end\s*table|table)\b/i,
+          softSeating: /\b(sofa|lounge|armchair|soft\s*seating|pouf|banquette)\b/i,
+          taskSeating: /\b(task\s*chair|office\s*chair|staff\s*chair|swivel|visitor|meeting\s*chair|seating)\b/i,
+          storage: /\b(cabinet|credenza|pedestal|bookcase|wardrobe|cupboard|locker|storage|shelving|rack|drawer|tv\s*(?:stand|unit|table|console))\b/i,
+          steelStorage: /\b(locker|steel|cupboard|cabinet|filing|wardrobe|shelving|pedestal)\b/i,
+          bedsAndAccommodation: /\b(bed|mattress|nightstand|bedside|dresser|chest|bedroom|headboard|bunk|divan)\b/i,
+          diningSeating: /\b(dining|cafe|bar\s*stool|stool)\b/i,
+        };
+        const catFallbackRe = CATEGORY_FALLBACK_PATTERNS[furnishingCat] || null;
+        const isSemanticCategoryCompatible = (cand) => {
+          const hay = `${cand.model || ''} ${cand.mainCategory || cand.category || ''} ${cand.subCategory || ''} ${cand.family || ''}`.toLowerCase();
+          // Never match acoustic columns/panels/pods to desks or tables (allow Parthos Meeting/Coffee Tables!)
+          if ((furnishingCat === 'desking' || furnishingCat === 'tables') && /\b(acoustic\s*(?:column|panel|screen|tile|cloud|pod|booth)|parthos\s*acoustic|silent\s*room|sonus|media\s*conference\s*wall)\b/i.test(hay)) return false;
+          if (!catFallbackRe) return true;
+          if (catFallbackRe.test(hay)) return true;
+          // Prevent storage/cupboards from matching chairs/sofas/lounge tables via weak semantic scores
+          if (furnishingCat === 'storage' && /\b(poltrona|chair|armchair|sofa|lounge\s*table|coffee\s*table|stool|bench|executive\s*(?:desk|furniture))\b/i.test(hay)) return false;
+          if (furnishingCat === 'bedsAndAccommodation' && /\b(desk|workstation|task\s*chair|office\s*chair|conference\s*table)\b/i.test(hay)) return false;
+          return false;
+        };
+
         try {
           const clientApiKey = req.headers['x-google-api-key'] || req.headers['x-google-free-key'] || null;
           const semanticHits = await findSemanticMatches({
@@ -5374,25 +5723,13 @@ app.post('/api/ve-match-auto', async (req, res) => {
             apiKey: clientApiKey
           });
           for (const sh of (semanticHits || [])) {
-            if (sh.exactModelMatch || sh.confidenceScore >= 52) {
+            if ((sh.exactModelMatch || sh.confidenceScore >= 52) && isSemanticCategoryCompatible(sh)) {
               pushCand(sh, `Semantic ${sh.confidenceScore}%`);
             }
           }
         } catch (semErr) {
           console.warn(`  ⚠️ [VE Priority Semantic Warning for ${b.name}]:`, semErr.message);
         }
-
-        const CATEGORY_FALLBACK_PATTERNS = {
-          desking: /\b(single\s*desk|workstation|office\s*desk|executive\s*desk|conference\s*table|meeting\s*table|desk\s*&\s*table|desk)\b/i,
-          tables: /\b(coffee\s*table|side\s*table|occasional\s*table|end\s*table|table)\b/i,
-          softSeating: /\b(sofa|lounge|armchair|soft\s*seating|pouf|banquette)\b/i,
-          taskSeating: /\b(task\s*chair|office\s*chair|staff\s*chair|swivel|visitor|meeting\s*chair|seating)\b/i,
-          storage: /\b(cabinet|credenza|pedestal|bookcase|wardrobe|locker|storage)\b/i,
-          steelStorage: /\b(locker|steel|cupboard|cabinet|filing|wardrobe|shelving|pedestal)\b/i,
-          bedsAndAccommodation: /\b(bed|mattress|nightstand|bedside|dresser|chest|bedroom|headboard|bunk|divan)\b/i,
-          diningSeating: /\b(dining|cafe|bar\s*stool|stool)\b/i,
-        };
-        const catFallbackRe = CATEGORY_FALLBACK_PATTERNS[furnishingCat] || null;
         const catMatchedProducts = eligibleProducts
           .filter(p => {
             if (isBadOrLogoUrl(p.imageUrl)) return false;
@@ -5411,12 +5748,63 @@ app.post('/api/ve-match-auto', async (req, res) => {
         const brandOfficialSite = getCanonicalBrandWebsite(b.name) || b.websiteUrl || b.registry?.officialDomain || '';
         const hasKnownOfficialSite = Boolean(brandOfficialSite && !/architonic\.com/i.test(brandOfficialSite));
 
+        // ── UNIFIED WEB-FIRST GROUNDED PIPELINE (ALL MATCHING STRATEGIES) ──
+        // Step 1: Search the web via live Google Search Grounding for the best real model from this preferred brand
+        // Step 2: Match against existing products in our Supabase DB (reuse if present, upgrade if photo dead/Architonic)
+        // Step 3: Not found in DB -> scrape official website / web search / Architonic & auto-save to Supabase for next matching!
+        if (!webFirstAttempted && !quotaExhaustedOpt && hasKnownOfficialSite) {
+          webFirstAttempted = true;
+          try {
+            const wf = await runWebFirstGroundedMatch({
+              req,
+              enrichedDesc,
+              effectiveMatchDesc,
+              targetBrand: b.name,
+              localBrand: b,
+              targetCategory: catConfig.label || '',
+              furnishingCat,
+              localCandidates: rankedCandidates.map(r => r.cand),
+              providerModel,
+              imageEvidence: normalizedImageAssets,
+              lensCandidates: Array.isArray(clientLensCandidates) ? clientLensCandidates : [],
+              resolveAndMergeLiveProduct,
+              fuzzyFindModel,
+              isArchetypeConflict,
+              isBadOrLogoUrl,
+              verifyImageUrl,
+              toProxiedImageUrl,
+              resolveItemFinishes,
+              brandStorage,
+              isMarketplace: false
+            });
+            if (wf?.matched && wf.product) {
+              const alternatives = await getFormattedAlternatives(wf.product.brand, wf.product.model, wf.product.mainCategory);
+              return {
+                status: 'success',
+                matchTier: requestedMeta ? 'ALTERNATIVE_MATCH' : 'SUGGESTED',
+                confidenceScore: 96,
+                product: wf.product,
+                alternatives,
+                source: wf.source,
+                savedToDb: Boolean(wf.savedToDb),
+                ...itemFields,
+                identifiedModel: wf.product.model,
+                ...(requestedMeta ? { evidence: { matchType: 'ALTERNATIVE_FALLBACK', ...requestedMeta } } : {})
+              };
+            }
+          } catch (wfErr) {
+            console.warn(`  ⚠️ [Web-First Pipeline] Falling back to scored DB candidates for "${b.name}": ${wfErr.message}`);
+          }
+        }
+
         let fallbackUnimaged = null;
         for (const { cand, label } of rankedCandidates) {
           const catalogRef = b.products.find(p => String(p.model || '').toLowerCase().trim() === String(cand.model || '').toLowerCase().trim()) || cand;
           const rawImg = catalogRef.imageUrl || cand.imageUrl || (cand.images && cand.images[0]) || '';
+          const isTrustedMirrorOrOfficialImg = Boolean(rawImg) && !isBadOrLogoUrl(rawImg)
+            && /(?:supabase\.co\/storage|rahaoman\.com\/wp-content\/uploads|hadid\.com\/assets\/img\/products|media\.homecentre\.com|assets\.danubehome\.com)/i.test(rawImg);
           const imgOk = Boolean(rawImg) && !isBadOrLogoUrl(rawImg)
-            && await Promise.race([verifyImageUrl(rawImg, catalogRef.officialProductUrl || catalogRef.websiteUrl || ''), new Promise(r => setTimeout(() => r(false), 2500))]);
+            && (isTrustedMirrorOrOfficialImg || await Promise.race([verifyImageUrl(rawImg, catalogRef.officialProductUrl || catalogRef.websiteUrl || ''), new Promise(r => setTimeout(() => r(false), 4500))]));
 
           const isArchitonicEntry = /architonic\.com/i.test(rawImg) || /architonic\.com/i.test(catalogRef.websiteUrl || catalogRef.productUrl || '') || /#\d+\s*$/.test(String(cand.model || ''));
           const needsOfficialRefresh = hasKnownOfficialSite && !catalogRef.officialRefreshedAt && (!imgOk || isArchitonicEntry);
@@ -5521,6 +5909,14 @@ app.post('/api/ve-match-auto', async (req, res) => {
       const cleanDesc = decodeHtmlEntities(matchedProduct.description || '');
       const alternatives = await getFormattedAlternatives(matchedBrandObj.name, cleanModel, matchedProduct.mainCategory || catConfig.label);
 
+      const normPriorityCat = normalizeCatalogCategory({
+        model: cleanModel,
+        mainCategory: matchedProduct.mainCategory || matchedProduct.category || catConfig.label,
+        subCategory: matchedProduct.subCategory || idSubCatOpt || '',
+        family: matchedProduct.family || '',
+        description: cleanDesc
+      });
+
       return {
         status: 'success',
         matchTier: requestedMeta ? 'ALTERNATIVE_MATCH' : 'SUGGESTED',
@@ -5531,13 +5927,13 @@ app.post('/api/ve-match-auto', async (req, res) => {
           model: cleanModel,
           description: cleanDesc,
           imageUrl: safeImg,
-          mainCategory: matchedProduct.mainCategory || matchedProduct.category || catConfig.label,
-          subCategory: matchedProduct.subCategory || idSubCatOpt || '',
+          mainCategory: normPriorityCat.mainCategory,
+          subCategory: normPriorityCat.subCategory,
           finishes: resolveItemFinishes({
             brand: matchedBrandObj.name,
             model: cleanModel,
             description: cleanDesc || enrichedDesc,
-            category: matchedProduct.mainCategory || matchedProduct.category || catConfig.label,
+            category: normPriorityCat.mainCategory,
             finishes: matchedProduct.finishes
           })
         },
@@ -5579,7 +5975,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
       }
     }
 
-    // ── LANE D: FAST-PATH HYBRID FOR UNBRANDED TEXT-ONLY CONTRACT FURNITURE (Zero LLM calls) ──
+    // ── LANE D: UNIFIED WEB-FIRST GROUNDED + PRIORITY CATALOG MATCH FOR UNBRANDED FURNITURE ──
     if (
       !hasExplicitBrandLock &&
       !hasExplicitMarketplaceUrlEarly &&
@@ -5588,11 +5984,11 @@ app.post('/api/ve-match-auto', async (req, res) => {
       !isNonFurnitureEquipOrAcc &&
       furnishingCatPrecheck !== 'fitoutArchitectural'
     ) {
-      let fastHybridPayload = await resolveLocalPriorityAlternative('category-priority-hybrid', null, { llmQuotaExhausted: true });
+      let fastHybridPayload = await resolveLocalPriorityAlternative('category-priority-hybrid', null, { llmQuotaExhausted: false });
       // none of the line's item among the partner brands: their closest item, said so
       const nearKinds = itemTypeSearch(lineItem.itemType).near;
       if (!(fastHybridPayload && fastHybridPayload.status === 'success') && nearKinds.length) {
-        fastHybridPayload = await resolveLocalPriorityAlternative('category-priority-hybrid', null, { llmQuotaExhausted: true, itemKinds: nearKinds });
+        fastHybridPayload = await resolveLocalPriorityAlternative('category-priority-hybrid', null, { llmQuotaExhausted: false, itemKinds: nearKinds });
       }
       if (fastHybridPayload && fastHybridPayload.status === 'success') {
         delete fastHybridPayload.llmQuotaFallback;
@@ -5635,7 +6031,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
 
     let exactMissRequestedMeta = null;
 
-    if (identityResult && identityResult.matchTier === 'EXACT_MATCH') {
+    if (identityResult && identityResult.matchTier === 'EXACT_MATCH'
+      && !hasScreenSizeConflict(enrichedDesc, `${identityResult.model || ''} ${identityResult.product?.model || ''} ${identityResult.description || ''}`)) {
       const imageVerif = verifyImagePairing({
         rowBoundingBox,
         imageAssets: normalizedImageAssets,
@@ -6154,8 +6551,32 @@ app.post('/api/ve-match-auto', async (req, res) => {
       console.log(`  📂 [VE Auto-Detect Stage 2] Miss: No local entry for "${identifiedModel}".`);
     }
 
-    // Reject marketing slogans or non-product names from web discovery
+    // Reject marketing slogans, non-product names, or mismatched TV screen sizes from web discovery
     const SLOGAN_BLACKLIST = /\b(right tools|solutions|welcome|home|featured|contact|about us|cookie|privacy|copyright|all rights reserved|failed|null|undefined|n\/a)\b/i;
+    if (identifiedModel && hasScreenSizeConflict(enrichedDesc, identifiedModel)) {
+      console.warn(`  🛡️ [Screen Size Guard] Rejected "${canonicalBrand} ${identifiedModel}" — conflicts with requested size in "${enrichedDesc.slice(0, 80)}". Re-verifying via Google Search...`);
+      const officialSiteHint = getCanonicalBrandWebsite(canonicalBrand) || '';
+      const fixedSizePick = await veMatchSimple(
+        `${enrichedDesc} (CRITICAL: MUST match the exact screen size/inches requested in the specification, e.g. 65 inch 4K UHD Smart TV from ${canonicalBrand}. Do NOT return a 27-inch or portable display!)`,
+        canonicalBrand,
+        [],
+        providerModel,
+        [],
+        { useSearch: true, officialSite: officialSiteHint }
+      ).catch(() => null);
+      if (fixedSizePick?.status === 'success' && fixedSizePick.model && !hasScreenSizeConflict(enrichedDesc, fixedSizePick.model)) {
+        identifiedModel = fixedSizePick.model.trim();
+        identityResult.description = fixedSizePick.logic || identityResult.description;
+        identityResult.productUrl = '';
+        identityResult.imageUrl = '';
+      } else {
+        // Construct clean exact-spec query model so live enrichment searches for the exact requested size
+        const cleanReqModel = effectiveMatchDesc.replace(/^TV\s*[|\-–:]\s*/i, '').trim().slice(0, 65);
+        identifiedModel = cleanReqModel || identifiedModel;
+        identityResult.productUrl = '';
+        identityResult.imageUrl = '';
+      }
+    }
     const isSloganOrInvalid = !identifiedModel || identifiedModel.length < 3 || SLOGAN_BLACKLIST.test(identifiedModel) || String(identifiedModel).trim().toUpperCase() === 'FAILED';
 
     const discoveryCandidateUrls = Array.from(new Set([
@@ -6200,15 +6621,15 @@ app.post('/api/ve-match-auto', async (req, res) => {
           currentDescription: detailProduct.description,
           currentPrice: detailProduct.price,
           currentCurrency: detailProduct.currency,
-          persistToCatalog: Boolean(localBrand && !isMarketplace),
+          persistToCatalog: Boolean(!isMarketplace && !isGenericBrand && isGenuine),
           skipLlm: true
         });
       }
 
-      if (!liveMerged || (!liveMerged.verifiedLiveScrape && isBadOrLogoUrl(liveMerged.rawImageUrl))) {
+      if (!liveMerged || (!liveMerged.verifiedLiveScrape && isBadOrLogoUrl(liveMerged.rawImageUrl)) || hasScreenSizeConflict(enrichedDesc, liveMerged.model || '')) {
         console.log(`  🌐 [VE Auto-Detect Stage 3] Fetching live details for ${canonicalBrand} ${identifiedModel}...`);
         const detailResult = await veGetProductDetails(canonicalBrand, identifiedModel, providerModel, identityResult.productUrl, identifiedCategory);
-        if (detailResult.status === 'success' && detailResult.product && detailResult.product.model && !SLOGAN_BLACKLIST.test(detailResult.product.model) && String(detailResult.product.model).trim().toUpperCase() !== 'FAILED') {
+        if (detailResult.status === 'success' && detailResult.product && detailResult.product.model && !SLOGAN_BLACKLIST.test(detailResult.product.model) && String(detailResult.product.model).trim().toUpperCase() !== 'FAILED' && !hasScreenSizeConflict(enrichedDesc, `${detailResult.product.model} ${detailResult.product.description || ''}`)) {
           const p = detailResult.product;
           const preferredUrl = (explicitDetails?.url && !isMarketplaceUrl(explicitDetails.url)) ? explicitDetails.url : (p.websiteUrl || identityResult.productUrl || '');
           const extraUrls = [...discoveryCandidateUrls, ...((p.searchSources || []).map(s => s?.url).filter(Boolean))];
@@ -6229,12 +6650,73 @@ app.post('/api/ve-match-auto', async (req, res) => {
             currentDescription: p.description || detailProduct.description || '',
             currentPrice: parseFloat(p.price) || parseFloat(identityResult.estimatedPrice) || 0,
             currentCurrency: p.currency || 'USD',
-            persistToCatalog: Boolean(localBrand && !isMarketplace)
+            persistToCatalog: Boolean(!isMarketplace && !isGenericBrand && isGenuine)
           });
         }
       }
 
       if (liveMerged) {
+        // Rescue missing image on named electronics/appliances (e.g. Super General SGR 170 fridge, LG 65" Smart TV)
+        if (isBadOrLogoUrl(liveMerged.rawImageUrl)) {
+          const rescuedImg = await Promise.race([
+            fetchLiveProductImage(canonicalBrand, `${canonicalBrand} ${liveMerged.model || identifiedModel}`, ''),
+            new Promise(r => setTimeout(() => r(''), 5500))
+          ]).catch(() => '');
+          if (rescuedImg && !isBadOrLogoUrl(rescuedImg)) {
+            liveMerged.rawImageUrl = rescuedImg;
+            liveMerged.imageUrl = toProxiedImageUrl(req, rescuedImg);
+            // Auto-save rescued verified product for genuine brands if not already persisted
+            if (!isMarketplace && !isGenericBrand && isGenuine && !liveMerged.persistedBrandObj) {
+              const rescuedNorm = normalizeCatalogCategory({
+                model: liveMerged.model || detailProduct.model || identifiedModel,
+                mainCategory: liveMerged.mainCategory,
+                subCategory: liveMerged.subCategory,
+                description: liveMerged.description || enrichedDesc
+              });
+              const rescuedPayload = {
+                brand: canonicalBrand,
+                model: liveMerged.model || detailProduct.model || identifiedModel,
+                family: liveMerged.family || '',
+                mainCategory: rescuedNorm.mainCategory,
+                subCategory: rescuedNorm.subCategory,
+                category: rescuedNorm.mainCategory,
+                normalization: { category: rescuedNorm.mainCategory, subCategory: rescuedNorm.subCategory },
+                description: liveMerged.description || '',
+                price: liveMerged.price || 0,
+                currency: liveMerged.currency || 'USD',
+                imageUrl: rescuedImg,
+                websiteUrl: liveMerged.websiteUrl || getCanonicalBrandWebsite(canonicalBrand) || '',
+                productUrl: liveMerged.websiteUrl || getCanonicalBrandWebsite(canonicalBrand) || '',
+                officialProductUrl: liveMerged.websiteUrl || getCanonicalBrandWebsite(canonicalBrand) || '',
+                verified: true,
+                officialRefreshedAt: new Date().toISOString(),
+                source: 'VE-WebFirst-Discovery',
+                lastUpdated: new Date().toISOString()
+              };
+              try {
+                if (localBrand) {
+                  await brandStorage.addProductToBrand(canonicalBrand, localBrand.budgetTier || 'mid', rescuedPayload);
+                  liveMerged.persistedBrandObj = localBrand;
+                } else {
+                  const brandObjNew = {
+                    id: Date.now() + Math.floor(Math.random() * 10000),
+                    name: canonicalBrand,
+                    logo: resolveBrandLogo({ name: canonicalBrand, websiteUrl: rescuedPayload.websiteUrl }, rescuedPayload.websiteUrl),
+                    websiteUrl: rescuedPayload.websiteUrl,
+                    budgetTier: 'mid',
+                    origin: 'VE-WebFirst-Discovery',
+                    products: [rescuedPayload],
+                    createdAt: new Date().toISOString()
+                  };
+                  await brandStorage.saveBrand(brandObjNew);
+                  liveMerged.persistedBrandObj = brandObjNew;
+                }
+              } catch (rescueSaveErr) {
+                console.warn(`  ⚠️ [Stage 3 Rescue Save Warning]:`, rescueSaveErr.message);
+              }
+            }
+          }
+        }
         const newProduct = {
           ...detailProduct,
           brand: canonicalBrand,
@@ -6290,8 +6772,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
             })
           },
           alternatives,
-          brandCreated: !localBrand && !isMarketplace,
-          newBrand: localBrand,
+          brandCreated: Boolean(!localBrand && !isMarketplace && liveMerged.persistedBrandObj),
+          newBrand: liveMerged.persistedBrandObj || localBrand,
           source: 've-ai-discovery',
           identifiedModel
         });

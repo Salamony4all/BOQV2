@@ -8,15 +8,20 @@
     {
       "brand": "Meeden",
       "model": "Wooden Drafting Stool with Adjustable Height",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Office Seating",
+      "subCategory": "Bar & High Stools",
       "imageUrl": "",
       "websiteUrl": "https://meedenart.com",
       "lastUpdated": "2026-09-04T09:43:09.416Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:09.416Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Bar & High Stools"
+      }
     }
   ],
   "createdAt": "2026-09-04T09:43:09.416Z",

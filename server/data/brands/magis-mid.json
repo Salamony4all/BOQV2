@@ -8,15 +8,20 @@
     {
       "brand": "Magis",
       "model": "Pila",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "https://www.magisdesign.com",
       "lastUpdated": "2026-09-04T09:43:10.013Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:10.013Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     }
   ],
   "createdAt": "2026-09-04T09:43:10.013Z",

@@ -8,15 +8,20 @@
     {
       "brand": "Sew Ready",
       "model": "Pro Stitch Craft Sewing Table",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Conference & Meeting Tables",
       "imageUrl": "",
       "websiteUrl": "https://www.homedepot.com",
       "lastUpdated": "2026-09-04T09:43:17.212Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:17.212Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Conference & Meeting Tables"
+      }
     }
   ],
   "createdAt": "2026-09-04T09:43:17.212Z",

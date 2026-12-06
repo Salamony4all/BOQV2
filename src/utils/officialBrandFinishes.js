@@ -1191,6 +1191,19 @@ export function resolveItemFinishes(item = {}, paletteId = 'auto', opts = {}) {
       { role: 'Trim', code: 'BLK', name: 'Matte Black Commercial Trim', hex: '#1f2937' },
     ];
   }
+  if (/\b(smart\s*tv|led\s*tv|oled\s*tv|qled\s*tv|uhd\s*tv|4k\s*.*tv|television|interactive\s*flat\s*panel|projector|display\s*screen)\b/i.test(text)
+    || /^(lg|samsung|sony|tcl|sharp|hisense|panasonic)$/i.test(brand.trim())) {
+    return [
+      { role: 'Bezel / Chassis', code: 'BLK', name: 'Cinema Matte Black', hex: '#18191b' },
+      { role: 'Stand / Trim', code: 'SLV', name: 'Brushed Dark Titanium / Silver', hex: '#7c828a' },
+    ];
+  }
+  if (/\b(table\s*lamp|floor\s*lamp|pendant\s*lamp|standing\s*light|light\s*for\s*side\s*table|uplighter|luminaire|spotlight|profile\s*light)\b/i.test(text)) {
+    return [
+      { role: 'Body', code: 'BLK-ALU', name: 'Matte Black / Brushed Metal', hex: '#26282b' },
+      { role: 'Shade / Diffuser', code: 'WHT', name: 'Warm White Opal / Textile', hex: '#f4f2ec' },
+    ];
+  }
   const book = getBook(brand);
   const { isCustomJoinery, isSeating, isSurfaceItem } = detectSlotUsage(text);
   const explicit = detectExplicitTones(text);

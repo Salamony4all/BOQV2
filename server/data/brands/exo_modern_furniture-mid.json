@@ -22,15 +22,20 @@
     {
       "brand": "EXO Modern Furniture",
       "model": "Birch Wood Veneer Multi-Purpose Chair",
-      "mainCategory": "Seating",
-      "subCategory": "",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T13:01:16.444Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T13:01:16.444Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     }
   ],
   "createdAt": "2026-11-19T13:01:16.444Z"

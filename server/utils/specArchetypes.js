@@ -35,7 +35,7 @@ export function isBedSpecHeadline(headline = '') {
 }
 
 // Mattresses and bedroom case goods (bedside tables / night stands, dressers, chests of drawers, dressing tables)
-const BEDROOM_ITEM_RX = /\b(?:mattress(?:es)?|bedside\s*(?:tables?|cabinets?|units?|lockers?)|night\s*stands?|nightstands?|night\s*tables?|dressing\s*(?:tables?|units?)|dressers?|chests?\s*of\s*drawers)\b/i;
+const BEDROOM_ITEM_RX = /\b(?:mattress(?:es)?(?:\s*protect(?:or|ion))?|bedside\s*(?:tables?|cabinets?|units?|lockers?)|bed\s+side\s*(?:tables?|cabinets?|units?)|side\s*tables?\s*for\s*beds?|night\s*stands?|nightstands?|night\s*tables?|dressing\s*(?:tables?|units?)|dressers?|chests?\s*of\s*drawers)\b/i;
 const NOT_BEDROOM_FIRST_RX = /\b(?:sofas?|couch(?:es)?|settees?|futons?|armchairs?|chairs?|stools?|bench(?:es)?|desks?|workstations?|pedestals?)\b/i;
 
 /** True when the headline names a mattress or a piece of bedroom case goods before any other furniture. */

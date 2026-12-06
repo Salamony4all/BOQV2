@@ -9,19 +9,24 @@
       "imageUrl": "",
       "websiteUrl": "https://www.freifrau.com",
       "lastUpdated": "2026-09-01T12:03:50.832Z",
-      "subCategory": "",
-      "mainCategory": "Furniture",
+      "subCategory": "General Accessories",
+      "mainCategory": "Accessories & Lighting",
       "verified": false,
       "discoveredAt": "2026-09-04T16:41:27.318Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Freifrau",
       "model": "Nana",
       "imageUrl": "https://media.architonic.com/m-on/3104694/logo/freifrau_logo_5cf3.jpg",
       "websiteUrl": "https://www.architonic.com/en/product/freifrau/nana/1028901",
-      "mainCategory": "Furniture",
-      "subCategory": "Seating",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "family": "Nana",
       "price": 0,
       "description": "Upholstered chair with a slender frame of powder-coated tubular steel. Available with or without armrests.",
@@ -29,7 +34,12 @@
       "source": "AI-Specialist-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T16:41:27.318Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     }
   ],
   "source": "VE-Prescan-Discovery",

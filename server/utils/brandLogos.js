@@ -159,8 +159,21 @@ export const KNOWN_BRAND_WEBSITES = {
     'fellowes': 'https://www.fellowes.com',
     'amazon': 'https://www.amazon.ae',
     'noon': 'https://www.noon.com',
-    'ikea': 'https://www.ikea.com',
-    'home centre': 'https://www.homecentre.com'
+    'ikea': 'https://www.ikea.com/om/en',
+    'ikea oman': 'https://www.ikea.com/om/en',
+    'home centre': 'https://www.homecentre.com/om/en',
+    'home center': 'https://www.homecentre.com/om/en',
+    'homecentre': 'https://www.homecentre.com/om/en',
+    'raha': 'https://www.rahaoman.com',
+    'raha oman': 'https://www.rahaoman.com',
+    'cloud nine by raha': 'https://www.rahaoman.com',
+    'hadid': 'https://www.hadid.com',
+    'hadid oman': 'https://www.hadid.com',
+    'danube home': 'https://oman.danubehome.com',
+    'pan home': 'https://www.panhomestores.com',
+    'pan emirates': 'https://www.panhomestores.com',
+    'home box': 'https://www.homeboxstores.com',
+    'marina home': 'https://www.marinahomeinteriors.com'
 };
 
 function extractHostname(urlOrHost) {

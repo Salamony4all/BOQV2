@@ -9,36 +9,51 @@
       "imageUrl": "",
       "websiteUrl": "https://www.pleasewaittobeseated.com",
       "lastUpdated": "2026-09-04T09:43:11.828Z",
-      "subCategory": "",
-      "mainCategory": "Office Seating"
+      "subCategory": "Task Chairs",
+      "mainCategory": "Office Seating",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Task Chairs"
+      }
     },
     {
       "brand": "Please Wait to Be Seated",
       "model": "AHM chair",
       "family": "",
-      "mainCategory": "seating",
-      "subCategory": "Conference Chairs",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "description": "AHM chair",
       "imageUrl": "https://www.pleasewaittobeseated.com/Files/Images/Plytix/Default/1000503_AHM_Chair_Jaipur_cut_thumbnail.jpg",
       "websiteUrl": "https://www.pleasewaittobeseated.com/seating/ahm-chair/ahm-chair-jaipur",
       "officialProductUrl": "https://www.pleasewaittobeseated.com/seating/ahm-chair/ahm-chair-jaipur",
       "source": "AI-Specialist-Discovery",
       "verified": true,
-      "lastUpdated": "2026-09-04T18:57:51.355Z"
+      "lastUpdated": "2026-09-04T18:57:51.355Z",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "Please Wait to Be Seated",
       "model": "BONDI chair",
       "family": "",
-      "mainCategory": "seating",
-      "subCategory": "Conference Chairs",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "description": "BONDI chair",
       "imageUrl": "https://www.pleasewaittobeseated.com/Files/Images/Plytix/Default/1000400_BONDI_Natural_Ash_thumbnail.jpg",
       "websiteUrl": "https://www.pleasewaittobeseated.com/seating/bondi-chair/bondi-chair-natural-ash",
       "officialProductUrl": "https://www.pleasewaittobeseated.com/seating/bondi-chair/bondi-chair-natural-ash",
       "source": "AI-Specialist-Discovery",
       "verified": true,
-      "lastUpdated": "2026-09-04T18:57:54.141Z"
+      "lastUpdated": "2026-09-04T18:57:54.141Z",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     }
   ],
   "source": "VE-Prescan-Discovery",

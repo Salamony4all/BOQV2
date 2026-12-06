@@ -8,15 +8,20 @@
     {
       "brand": "Kirkhouse",
       "model": "Cobra Stacking Armchair",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Soft Seating",
+      "subCategory": "Lounge Chairs & Armchairs",
       "imageUrl": "",
       "websiteUrl": "https://www.kirkhouse.co.uk",
       "lastUpdated": "2026-09-04T09:43:16.607Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:16.607Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Soft Seating",
+      "normalization": {
+        "category": "Soft Seating",
+        "subCategory": "Lounge Chairs & Armchairs"
+      }
     }
   ],
   "createdAt": "2026-09-04T09:43:16.607Z",

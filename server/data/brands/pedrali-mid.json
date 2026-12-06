@@ -6,31 +6,39 @@
       "model": "Volt 670 Stackable Chair",
       "family": "Volt",
       "mainCategory": "Office Seating",
-      "subCategory": "Conference Chairs",
+      "subCategory": "Meeting & Visitor Chairs",
       "category": "Office Seating",
       "price": 140,
       "currency": "USD",
       "description": "Multi-purpose stackable student and training chair. Polypropylene shell, lightweight, polished chrome metal 4-leg frame, floor glides.",
       "imageUrl": "https://images.unsplash.com/photo-1503602642458-232111445657?w=800&auto=format&fit=crop&q=80",
-      "websiteUrl": "https://www.pedrali.com/en-us/products/chairs/volt-670"
+      "websiteUrl": "https://www.pedrali.com/en-us/products/chairs/volt-670",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "model": "Snow 300 Polypropylene Chair",
       "family": "Snow",
       "mainCategory": "Office Seating",
-      "subCategory": "Training Chairs",
+      "subCategory": "Training & Stackable Chairs",
       "category": "Office Seating",
       "price": 125,
       "currency": "USD",
       "description": "Stackable polypropylene multi-purpose classroom chair with floor glides, high durability for education and contract spaces.",
       "imageUrl": "https://images.unsplash.com/photo-1503602642458-232111445657?w=800&auto=format&fit=crop&q=80",
-      "websiteUrl": "https://www.pedrali.com/en-us/products/chairs/snow-300"
+      "websiteUrl": "https://www.pedrali.com/en-us/products/chairs/snow-300",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Training & Stackable Chairs"
+      }
     },
     {
       "model": "Babila 2700 Chair",
       "family": "babila 2700/A",
       "mainCategory": "Office Seating",
-      "subCategory": "Conference Chairs",
+      "subCategory": "Meeting & Visitor Chairs",
       "category": "Office Seating",
       "price": 165,
       "currency": "USD",
@@ -43,26 +51,34 @@
       "verified": true,
       "officialRefreshedAt": "2026-11-20T18:51:01.761Z",
       "source": "jsonld:pedrali.com",
-      "lastUpdated": "2026-11-20T18:51:03.027Z"
+      "lastUpdated": "2026-11-20T18:51:03.027Z",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "model": "Passport Folding Chair",
       "family": "Passport",
       "mainCategory": "Office Seating",
-      "subCategory": "Folding Chairs & Stools",
+      "subCategory": "Bar & High Stools",
       "category": "Office Seating",
       "price": 95,
       "currency": "USD",
       "description": "Multi-purpose portable folding chair with steel tubular frame and lightweight polypropylene seat.",
       "imageUrl": "https://images.unsplash.com/photo-1503602642458-232111445657?w=800&auto=format&fit=crop&q=80",
-      "websiteUrl": "https://www.pedrali.com/en-us/products/chairs/passport"
+      "websiteUrl": "https://www.pedrali.com/en-us/products/chairs/passport",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Bar & High Stools"
+      }
     },
     {
       "brand": "Pedrali",
       "model": "Buddy Coffee Table",
       "family": "Pedrali",
       "mainCategory": "Desk & Table",
-      "subCategory": "Single Desks",
+      "subCategory": "Coffee & Side Tables",
       "description": "Discover the Pedrali collections: 100% Made in Italy chairs, tables and furnishings. For use in the office, at home and in public and outdoor spaces..Enter now!",
       "imageUrl": "https://cdn-assets.pedrali.com/media/pedrali/media/home/slider panoramico/workspace 2026/homepage_2026_prova-rizz.jpg",
       "websiteUrl": "https://www.pedrali.com/en-us/products/tables/buddy",
@@ -72,14 +88,19 @@
       "currency": "USD",
       "verified": true,
       "source": "AI-Specialist-Discovery",
-      "lastUpdated": "2026-11-19T11:47:14.005Z"
+      "lastUpdated": "2026-11-19T11:47:14.005Z",
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Coffee & Side Tables"
+      }
     },
     {
       "brand": "Pedrali",
       "model": "arki-table ark",
       "family": "arki-table ark",
       "mainCategory": "Desk & Table",
-      "subCategory": "Conference Tables",
+      "subCategory": "Conference & Meeting Tables",
       "description": "The Arki-Table features a minimalist design with a slim 6mm solid laminate top, extruded aluminium frame, and steel trestle legs. Dimensions vary by configuration, with standard heights of 740mm. Materials include solid laminate or MDF top, extruded aluminium frame, and steel legs. Suitable for office, meeting rooms, and contract environments.",
       "imageUrl": "https://cdn-assets.pedrali.com/media/pedrali/media/assets/previews/prodotti/a/arki-table-ark-still-04.jpg",
       "websiteUrl": "https://www.pedrali.com/en-us/products/tables-design/arki-table-ark",
@@ -93,14 +114,19 @@
       "lastUpdated": "2026-11-20T18:55:35.822Z",
       "setRoles": [
         "conference_table"
-      ]
+      ],
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Conference & Meeting Tables"
+      }
     },
     {
       "brand": "Pedrali",
       "model": "bold 4750",
       "family": "bold 4750",
       "mainCategory": "Desk & Table",
-      "subCategory": "Conference Tables",
+      "subCategory": "Conference & Meeting Tables",
       "description": "bold 4750 — Linearity and minimalism together with an immediate graphic touch, these are the key elements that define Bold table collection. Table with X-shaped sand-blasted cast-iron base and steel tube column, available with tops of different sizes and finishes.",
       "imageUrl": "https://cdn-assets.pedrali.com/media/pedrali/media/assets/previews/prodotti/b/bold-4750-still-01.jpg",
       "websiteUrl": "https://www.pedrali.com/ru-ru/products/central-base-tables/bold-4750",
@@ -111,14 +137,19 @@
       "verified": true,
       "officialRefreshedAt": "2026-11-20T18:56:10.985Z",
       "source": "jsonld:pedrali.com",
-      "lastUpdated": "2026-11-20T18:56:12.271Z"
+      "lastUpdated": "2026-11-20T18:56:12.271Z",
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Conference & Meeting Tables"
+      }
     },
     {
       "brand": "Pedrali",
       "model": "babila 2730",
       "family": "Babila",
-      "mainCategory": "Office Seating",
-      "subCategory": "Lounge Chairs",
+      "mainCategory": "Soft Seating",
+      "subCategory": "Lounge Chairs & Armchairs",
       "description": "Babila armchair with plywood shell, ash wood legs, and steel frame reinforcement. Dimensions: Width 590 mm, Depth 555 mm, Height 765 mm, Seat Height 460 mm. Designed to combine the warmth of wood with contemporary ergonomics.",
       "imageUrl": "https://cdn-assets.pedrali.com/media/pedrali/media/assets/previews/prodotti/b/babila-2730-still-01.jpg",
       "websiteUrl": "https://www.pedrali.com/en-us/products/chairs-design/babila-2730",
@@ -129,13 +160,18 @@
       "verified": true,
       "officialRefreshedAt": "2026-11-20T19:15:57.557Z",
       "source": "jsonld:pedrali.com",
-      "lastUpdated": "2026-11-20T19:15:57.557Z"
+      "lastUpdated": "2026-11-20T19:15:57.557Z",
+      "category": "Soft Seating",
+      "normalization": {
+        "category": "Soft Seating",
+        "subCategory": "Lounge Chairs & Armchairs"
+      }
     },
     {
       "model": "Ypsilon Tilting Folding Conference Table",
       "family": "Ypsilon",
       "mainCategory": "Desk & Table",
-      "subCategory": "Folding & Multi-Purpose Conference Tables",
+      "subCategory": "Conference & Meeting Tables",
       "imageUrl": "https://pedraliitprodkenticosa.blob.core.windows.net/media/pedrali/media/assets/thumbnails/prodotti/y/ypsilon-tilting-tyt-listing.png",
       "productUrl": "https://www.pedrali.com/en-us/products/tables-design/ypsilon-tilting",
       "websiteUrl": "https://www.pedrali.com/en-us/products/tables-design/ypsilon-tilting",
@@ -149,13 +185,18 @@
       "officialProductUrl": "https://www.pedrali.com/en-us/products/tables-design/ypsilon-tilting",
       "setRoles": [
         "folding_table"
-      ]
+      ],
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Conference & Meeting Tables"
+      }
     },
     {
       "model": "Arki-Table Modular Conference Table",
       "family": "Arki-Table",
       "mainCategory": "Desk & Table",
-      "subCategory": "Conference Tables",
+      "subCategory": "Conference & Meeting Tables",
       "imageUrl": "https://cdn-assets.pedrali.com/media/pedrali/media/assets/previews/prodotti/a/arki-table-ark-still-04.jpg",
       "productUrl": "https://www.pedrali.com/en-us/products/tables-design/arki-table-ark",
       "websiteUrl": "https://www.pedrali.com/en-us/products/tables-design/arki-table-ark",
@@ -168,13 +209,18 @@
       "lastUpdated": "2026-11-21",
       "setRoles": [
         "conference_table"
-      ]
+      ],
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Conference & Meeting Tables"
+      }
     },
     {
       "model": "Arki-Table Adjustable Workstation Desk",
       "family": "Arki-Table",
       "mainCategory": "Desk & Table",
-      "subCategory": "Workstations",
+      "subCategory": "Workstations & Benching",
       "imageUrl": "https://pedraliitprodkenticosa.blob.core.windows.net/media/pedrali/media/assets/thumbnails/prodotti/a/arki-table-adj-desk-listing.png",
       "productUrl": "https://www.pedrali.com/en-us/products/tables-design/arki-table-ark-adj-desk",
       "websiteUrl": "https://www.pedrali.com/en-us/products/tables-design/arki-table-ark-adj-desk",
@@ -188,13 +234,18 @@
       "officialProductUrl": "https://www.pedrali.com/en-us/products/tables-design/arki-table-ark-adj-desk",
       "setRoles": [
         "workstation_desk"
-      ]
+      ],
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Workstations & Benching"
+      }
     },
     {
       "model": "Elliot Meeting Table",
       "family": "Elliot",
       "mainCategory": "Desk & Table",
-      "subCategory": "Conference Tables",
+      "subCategory": "Conference & Meeting Tables",
       "imageUrl": "",
       "productUrl": "https://www.pedrali.com/en-us",
       "websiteUrl": "https://www.pedrali.com/en-us",
@@ -205,7 +256,12 @@
       "verified": false,
       "source": "catalog-repair",
       "lastUpdated": "2026-11-21",
-      "excludeFromSets": true
+      "excludeFromSets": true,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Conference & Meeting Tables"
+      }
     }
   ],
   "source": "App",

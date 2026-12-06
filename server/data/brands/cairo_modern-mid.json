@@ -22,15 +22,20 @@
     {
       "brand": "CAIRO MODERN",
       "model": "90 X 120 cm - 2.2 mm thick",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.269Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.269Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     }
   ],
   "createdAt": "2026-11-19T14:51:21.269Z"

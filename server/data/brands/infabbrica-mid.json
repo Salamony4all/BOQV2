@@ -8,15 +8,20 @@
     {
       "brand": "Infabbrica",
       "model": "Piper Foldable Chair",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "imageUrl": "",
       "websiteUrl": "https://www.infabbrica.com",
       "lastUpdated": "2026-09-04T09:43:06.158Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:06.158Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     }
   ],
   "createdAt": "2026-09-04T09:43:06.158Z",

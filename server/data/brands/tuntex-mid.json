@@ -17,7 +17,11 @@
       "currency": "USD",
       "verified": true,
       "source": "og:tuntex-carpet.com",
-      "category": "Flooring"
+      "category": "Flooring",
+      "normalization": {
+        "category": "Flooring",
+        "subCategory": "Carpet Tiles"
+      }
     },
     {
       "brand": "Tuntex",
@@ -35,7 +39,11 @@
       "verified": true,
       "source": "og:tuntex-carpet.com",
       "lastUpdated": "2026-11-19T14:48:14.056Z",
-      "category": "Flooring"
+      "category": "Flooring",
+      "normalization": {
+        "category": "Flooring",
+        "subCategory": "Carpet Tiles"
+      }
     },
     {
       "brand": "Tuntex",
@@ -52,7 +60,11 @@
       "source": "og:tuntex-carpet.com",
       "verified": true,
       "lastUpdated": "2026-11-19T14:48:24.174Z",
-      "category": "Flooring"
+      "category": "Flooring",
+      "normalization": {
+        "category": "Flooring",
+        "subCategory": "Carpet Tiles"
+      }
     },
     {
       "brand": "Tuntex",
@@ -69,7 +81,11 @@
       "source": "og:tuntex-carpet.com",
       "verified": true,
       "lastUpdated": "2026-11-19T14:48:26.564Z",
-      "category": "Flooring"
+      "category": "Flooring",
+      "normalization": {
+        "category": "Flooring",
+        "subCategory": "Carpet Tiles"
+      }
     }
   ],
   "source": "VE-Live-Scrape-Discovery",

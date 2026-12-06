@@ -22,15 +22,20 @@
     {
       "brand": "DuuFun",
       "model": "FU05 Outdoor table tennis unit",
-      "mainCategory": "Outdoor Recreation & Furniture",
-      "subCategory": "",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Conference & Meeting Tables",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-18T13:33:33.996Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:33.996Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Conference & Meeting Tables"
+      }
     }
   ],
   "createdAt": "2026-11-18T13:33:33.996Z"

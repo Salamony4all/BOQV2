@@ -7,38 +7,50 @@
     {
       "model": "TEMPO Auditorium Chair",
       "family": "Tempo",
-      "mainCategory": "Specialist Seating",
-      "subCategory": "Auditorium & Theater Seating",
+      "mainCategory": "Office Seating",
+      "subCategory": "Auditorium & Public Seating",
       "category": "Office Seating",
       "price": 280,
       "currency": "USD",
       "description": "Theatre seats with tip-up seat by gravity. Wooden armrests, under-seat wooden panel, backrest wooden acoustic panel, row and seat numbering.",
       "imageUrl": "https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=800&auto=format&fit=crop&q=80",
-      "websiteUrl": "https://www.aresline.com/en/products/tempo-auditorium-seating/"
+      "websiteUrl": "https://www.aresline.com/en/products/tempo-auditorium-seating/",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Auditorium & Public Seating"
+      }
     },
     {
       "model": "CHRONOS Theater Chair",
       "family": "Chronos",
-      "mainCategory": "Specialist Seating",
-      "subCategory": "Auditorium & Theater Seating",
+      "mainCategory": "Office Seating",
+      "subCategory": "Auditorium & Public Seating",
       "category": "Office Seating",
       "price": 310,
       "currency": "USD",
       "description": "Gravity tip-up auditorium and cinema chair with solid wood side panels, upholstered seat and back, acoustic perforation.",
       "imageUrl": "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=800&auto=format&fit=crop&q=80",
-      "websiteUrl": "https://www.aresline.com/en/products/chronos-seating/"
+      "websiteUrl": "https://www.aresline.com/en/products/chronos-seating/",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Auditorium & Public Seating"
+      }
     },
     {
       "model": "VEKTOR Spectator Seating",
       "family": "Vektor",
-      "mainCategory": "Specialist Seating",
-      "subCategory": "Auditorium & Theater Seating",
+      "mainCategory": "Office Seating",
+      "subCategory": "Auditorium & Public Seating",
       "category": "Office Seating",
       "price": 260,
       "currency": "USD",
       "description": "Modular theater and lecture hall seating with silent automatic tip-up mechanism, wooden armrests, row numbering.",
       "imageUrl": "https://images.unsplash.com/photo-1585647347384-2593bc35786b?w=800&auto=format&fit=crop&q=80",
-      "websiteUrl": "https://www.aresline.com/en/products/vektor-auditorium/"
+      "websiteUrl": "https://www.aresline.com/en/products/vektor-auditorium/",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Auditorium & Public Seating"
+      }
     }
   ],
   "url": "https://www.aresline.com",

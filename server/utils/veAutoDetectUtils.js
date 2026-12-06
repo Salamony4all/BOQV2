@@ -343,11 +343,42 @@ function extractDistinctiveSeriesTokens(modelName) {
 }
 
 /**
+ * Detects if a BOQ requests a specific TV/display screen size (e.g. 65 inch)
+ * and a candidate model/description specifies an incompatible inch size (e.g. 27 inch StandbyME).
+ */
+export function hasScreenSizeConflict(boqText = '', candidateText = '') {
+    const reqStr = String(boqText || '');
+    const candStr = String(candidateText || '');
+    if (!/\b(tv|television|smart\s*tv|4k|uhd|oled|qled|led\s*screen|display|monitor)\b/i.test(reqStr)) return false;
+    const reqM = reqStr.match(/\b(2[47]|32|4[023]|48|5[058]|6[05]|7[057]|8[356]|98)\s*(?:"|''|″|inch(?:es)?|\s*in\b)/i);
+    if (!reqM) return false;
+    const reqInch = parseInt(reqM[1], 10);
+    const candMatches = [...candStr.matchAll(/\b(2[47]|32|4[023]|48|5[058]|6[05]|7[057]|8[356]|98)\s*(?:"|''|″|inch(?:es)?|\s*in\b)/gi)];
+    // Also detect LG/Samsung model prefix sizes like 65UT80 / 65UQ75 / 55UR78 / 27ART10
+    const modelCodeSize = candStr.match(/\b(27|32|43|48|50|55|65|75|85|86)(?:u[qtrna]|q[n]|c[1234]|g[1234]|b[1234]|nano|art|lm|au|cu|du)/i);
+    const candInches = candMatches.map(m => parseInt(m[1], 10));
+    if (modelCodeSize) candInches.push(parseInt(modelCodeSize[1], 10));
+    if (candInches.length === 0) {
+        // Known portable 27" models (e.g. LG StandbyME / StanbyME) must never match 43"+ TVs
+        if (reqInch >= 40 && /\bstan[d]?by\s*me\b/i.test(candStr)) return true;
+        return false;
+    }
+    return !candInches.some(ci => Math.abs(ci - reqInch) <= 2);
+}
+
+/**
  * Verify that a candidate catalog entry or live-web enrichment actually refers to the requested model series,
  * preventing cross-model poisoning (e.g. saving "SANDIE visitor chair" under "MOON G5A0342" or "Yukon" under "WAVE-C").
  */
 export function isProductIdentityAligned(requestedModel, candidateModel = '', candidateDesc = '', candidateUrl = '') {
     if (isGarbageProductDesc(candidateDesc)) return false;
+    if (hasScreenSizeConflict(requestedModel, `${candidateModel} ${candidateDesc} ${candidateUrl}`)) return false;
+    // Prevent distinct size-letter model variants from overwriting each other (e.g. "Sonus S" -> "SONUS L")
+    const reqSizeVariant = String(requestedModel || '').replace(/#\d+\s*$/, '').trim().match(/^([a-z]{3,})\s+(xs|s|m|l|xl|xxl)$/i);
+    const candSizeVariant = String(candidateModel || '').replace(/#\d+\s*$/, '').trim().match(/^([a-z]{3,})\s+(xs|s|m|l|xl|xxl)$/i);
+    if (reqSizeVariant && candSizeVariant && reqSizeVariant[1].toLowerCase() === candSizeVariant[1].toLowerCase() && reqSizeVariant[2].toLowerCase() !== candSizeVariant[2].toLowerCase()) {
+        return false;
+    }
     const reqSeries = extractDistinctiveSeriesTokens(requestedModel);
     if (reqSeries.length === 0) return true; // SKU-only or generic model name — cannot detect cross-series mismatch reliably
 
@@ -437,10 +468,11 @@ export function detectSpecifiedBrandInText(text, localCatalogs = []) {
     const registerCandidate = (term, canonicalName) => {
         const cleanTerm = String(term || '').trim();
         const termLower = cleanTerm.toLowerCase();
-        if (cleanTerm.length < 3 || NON_BRAND_MODEL_WORDS.has(termLower) || seenTerms.has(`${termLower}=>${canonicalName}`)) return;
+        const isShortExactBrand = termLower === 'lg';
+        if ((!isShortExactBrand && cleanTerm.length < 3) || NON_BRAND_MODEL_WORDS.has(termLower) || seenTerms.has(`${termLower}=>${canonicalName}`)) return;
         if (/^(fitout|local|generic|custom|other|furniture|seating|office|desk|table|chair|amazon|noon|ikea)$/i.test(termLower)) return;
         seenTerms.add(`${termLower}=>${canonicalName}`);
-        const rx = new RegExp(`\\b${escapeRx(cleanTerm)}\\b`, 'i');
+        const rx = new RegExp(`\\b${escapeRx(cleanTerm)}\\b`, isShortExactBrand ? '' : 'i');
         const m = rx.exec(text);
         if (m) {
             candidates.push({ index: m.index, length: m[0].length, brand: canonicalName, matchedText: m[0] });
@@ -469,7 +501,12 @@ export function detectSpecifiedBrandInText(text, localCatalogs = []) {
     }
 
     for (const brandKey of KNOWN_CONTRACT_BRANDS) {
-        if (brandKey.length < 3) continue;
+        if (brandKey.length < 3) {
+            if (brandKey === 'lg' && /\bLG\b/.test(text)) {
+                registerCandidate('LG', 'LG');
+            }
+            continue;
+        }
         const prettyName = brandKey.charAt(0).toUpperCase() + brandKey.slice(1);
         registerCandidate(brandKey, prettyName);
     }

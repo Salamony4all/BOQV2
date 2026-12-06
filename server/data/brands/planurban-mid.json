@@ -8,67 +8,92 @@
     {
       "brand": "Planurban",
       "model": "School Desk 07",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Single Desks",
       "imageUrl": "",
       "websiteUrl": "https://www.planurban.it",
       "lastUpdated": "2026-09-04T09:43:16.011Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:16.011Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Single Desks"
+      }
     },
     {
       "brand": "Planurban",
       "model": "School Training Desk 09",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Training & Folding Tables",
       "imageUrl": "",
       "websiteUrl": "https://www.planurban.it",
       "lastUpdated": "2026-09-04T09:43:16.011Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:16.011Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Training & Folding Tables"
+      }
     },
     {
       "brand": "Planurban",
       "model": "School Chair 03",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "imageUrl": "",
       "websiteUrl": "https://www.planurban.it",
       "lastUpdated": "2026-09-04T09:43:16.011Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:16.011Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "Planurban",
       "model": "School Desk 01",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Single Desks",
       "imageUrl": "",
       "websiteUrl": "https://www.planurban.it",
       "lastUpdated": "2026-09-04T09:43:16.011Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:16.011Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Single Desks"
+      }
     },
     {
       "brand": "Planurban",
       "model": "Design School Chair 17",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "imageUrl": "",
       "websiteUrl": "https://www.planurban.it",
       "lastUpdated": "2026-09-04T09:43:16.011Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:16.011Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     }
   ],
   "createdAt": "2026-09-04T09:43:16.011Z",

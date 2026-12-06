@@ -1282,12 +1282,17 @@ export default function MultiBudgetModal({ isOpen, onClose, originalTables, onAp
 
         if (selectionMode === 'categorized' && categoryMap && categoryMap.status !== 'error') {
             const activeLanes = {};
-            const categoryKeys = ['desking', 'seating', 'softSeating', 'accessories'];
+            const categoryKeys = ['desking', 'seating', 'softSeating', 'beds', 'lockers', 'accessories', 'custom'];
+            const resolveCategoryBrand = (catKey) => (
+                selectedBrandsOrMap[catKey]
+                || (catKey === 'lockers' ? (selectedBrandsOrMap.desking || selectedBrandsOrMap.accessories) : '')
+                || (catKey === 'beds' || catKey === 'custom' ? (selectedBrandsOrMap.accessories || selectedBrandsOrMap.desking) : '')
+            );
 
             categoryKeys.forEach(catKey => {
                 const itemIds = categoryMap[catKey] || [];
                 if (itemIds.length === 0) return;
-                const targetBrand = selectedBrandsOrMap[catKey];
+                const targetBrand = resolveCategoryBrand(catKey);
                 if (!targetBrand) return;
 
                 const stringItemIds = itemIds.map(String);
@@ -1311,7 +1316,7 @@ export default function MultiBudgetModal({ isOpen, onClose, originalTables, onAp
             categoryKeys.forEach(catKey => {
                 const itemIds = categoryMap[catKey] || [];
                 if (itemIds.length === 0) return;
-                const targetBrand = selectedBrandsOrMap[catKey];
+                const targetBrand = resolveCategoryBrand(catKey);
                 if (!targetBrand) return;
 
                 const stringItemIds = itemIds.map(String);

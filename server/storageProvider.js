@@ -8,6 +8,7 @@ import {
     deleteFromSupabase
 } from './utils/supabaseStorage.js';
 import { classifyContractCategory, getCanonicalBrandLogo, resolveBrandLogo } from './utils/brandLogos.js';
+import { cleanBrandProducts } from './utils/catalogTreeCleaner.js';
 import { createClient as createKvClient } from '@vercel/kv';
 import axios from 'axios';
 import path from 'path';
@@ -201,11 +202,30 @@ export const brandStorage = {
             });
         }
 
-        // 2b. Heal stale/mangled brand logos and build dynamic category trees (zero Supabase writes)
+        // 2b. Clean product category trees FIRST, purge known OG cover banners, then build clean categoryTree/categoryList
+        const OG_COVER_BANNER_RX = /WEB_1200x630|1200x630|delivering[\s_-]?what[\s_-]?matters|web[\s_-]?cover|social[\s_-]?share|default[\s_-]?og|og[\s_-]?image|home[\s_-]?banner|site[\s_-]?banner/i;
         for (const [id, brand] of brandMap) {
             brand.logo = resolveBrandLogo(brand) || brand.logo || '';
+            let products = Array.isArray(brand.products) ? brand.products : [];
+            if (products.length > 0 && !/fitout/i.test(String(brand.name || ''))) {
+                const { products: cleanedProducts } = cleanBrandProducts(products);
+                products = cleanedProducts.map(p => {
+                    const img = String(p.imageUrl || '');
+                    const desc = String(p.description || '');
+                    const hasCoverBanner = OG_COVER_BANNER_RX.test(img);
+                    const hasCatHubDesc = /^Explore\s+[A-Z0-9\s&]+\s+(?:storage|seating|desk|table|furniture)\s+solutions\s+to\s+create/i.test(desc);
+                    if (hasCoverBanner || hasCatHubDesc) {
+                        return {
+                            ...p,
+                            ...(hasCoverBanner ? { imageUrl: '' } : {}),
+                            ...(hasCatHubDesc ? { description: '' } : {})
+                        };
+                    }
+                    return p;
+                });
+                brand.products = products;
+            }
             const categoryTree = {};
-            const products = Array.isArray(brand.products) ? brand.products : [];
             products.forEach(p => {
                 const main = (p.mainCategory || p.category || 'General').trim() || 'General';
                 const sub = (p.subCategory || p.type || '').trim();

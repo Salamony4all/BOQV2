@@ -22,327 +22,452 @@
     {
       "brand": "Xinda Clover",
       "model": "ASD-A-2620",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "A9047-1",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "A9047-3",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "XD-538A-1",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "XD-538B-1",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "ASD-C-1400",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "TBG01-2404",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "ASD-BG3019",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "TBT04C-B2420",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "A9048",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "A9048-3",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "XD-538A",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "XD-538B",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "GET01-1407",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "THY01-B-3113",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "TBG03-2720",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "GET02-707",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "CBTA03C-2220",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "B0527",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "B0527-2",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "XD-515B-2",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "CET02-0707",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "XD-515B-1",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "CRV-H2412-R",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Xinda Clover",
       "model": "CBG01-2404",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "",
       "lastUpdated": "2026-11-19T14:51:21.268Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-19T14:51:21.268Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     }
   ],
   "createdAt": "2026-11-19T14:51:21.268Z"

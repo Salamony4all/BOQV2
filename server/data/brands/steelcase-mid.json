@@ -5,8 +5,8 @@
     {
       "brand": "Steelcase",
       "model": "Tenor Chair",
-      "mainCategory": "Office Furniture & Seating",
-      "subCategory": "Conference Chairs",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "imageUrl": "https://images.steelcase.com/image/upload/c_fill,dpr_auto,q_70,h_600,w_1200/v1672852597/22-0171614-1.jpg",
       "websiteUrl": "https://www.steelcase.com/products/classroom-chairs/tenor",
       "lastUpdated": "2026-11-18T13:35:00.447Z",
@@ -17,51 +17,71 @@
       "description": "Tenor Chair",
       "price": 0,
       "currency": "USD",
-      "officialProductUrl": "https://www.steelcase.com/products/classroom-chairs/tenor"
+      "officialProductUrl": "https://www.steelcase.com/products/classroom-chairs/tenor",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "Steelcase",
       "model": "Agree Chair",
-      "mainCategory": "Office Furniture & Seating",
-      "subCategory": "",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "imageUrl": "",
       "websiteUrl": "https://www.steelcase.com",
       "lastUpdated": "2026-11-18T13:33:31.493Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:31.493Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "Steelcase",
       "model": "Agree Single Desk",
-      "mainCategory": "Office Furniture & Seating",
-      "subCategory": "",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Single Desks",
       "imageUrl": "",
       "websiteUrl": "https://www.steelcase.com",
       "lastUpdated": "2026-11-18T13:33:31.493Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:31.493Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Single Desks"
+      }
     },
     {
       "brand": "Steelcase",
       "model": "Elbrook Table",
-      "mainCategory": "Office Furniture & Seating",
-      "subCategory": "",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Conference & Meeting Tables",
       "imageUrl": "",
       "websiteUrl": "https://www.steelcase.com",
       "lastUpdated": "2026-11-18T13:33:31.493Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:31.493Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Conference & Meeting Tables"
+      }
     },
     {
       "brand": "Steelcase",
       "model": "Verb Desk",
-      "mainCategory": "Office Furniture & Seating",
+      "mainCategory": "Desk & Table",
       "subCategory": "Single Desks",
       "imageUrl": "https://images.steelcase.com/image/upload/c_fill,dpr_auto,q_70,h_600,w_1200/v1508264079/www.steelcase.com/2017/10/17/17-0088158.jpg",
       "websiteUrl": "https://www.steelcase.com/products/education-desks-tables/verb-active-media-table",
@@ -73,105 +93,145 @@
       "description": "Designed to support a dynamic classroom environment, Verb Active Media Table encourages collaboration and digital idea-sharing with a mobile monitor lift.",
       "price": 0,
       "currency": "USD",
-      "officialProductUrl": "https://www.steelcase.com/products/education-desks-tables/verb-active-media-table"
+      "officialProductUrl": "https://www.steelcase.com/products/education-desks-tables/verb-active-media-table",
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Single Desks"
+      }
     },
     {
       "brand": "Steelcase",
       "model": "Agree",
-      "mainCategory": "Office Furniture & Seating",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "https://www.steelcase.com",
       "lastUpdated": "2026-11-18T13:33:31.493Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:31.493Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Steelcase",
       "model": "Node",
-      "mainCategory": "Office Furniture & Seating",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "https://www.steelcase.com",
       "lastUpdated": "2026-11-18T13:33:31.493Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:31.493Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Steelcase",
       "model": "Media:Scape",
-      "mainCategory": "Office Furniture & Seating",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "https://www.steelcase.com",
       "lastUpdated": "2026-11-18T13:33:31.493Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:31.493Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Steelcase",
       "model": "Container Table",
-      "mainCategory": "Office Furniture & Seating",
-      "subCategory": "",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Conference & Meeting Tables",
       "imageUrl": "",
       "websiteUrl": "https://www.steelcase.com",
       "lastUpdated": "2026-11-18T13:33:31.493Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:31.493Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Conference & Meeting Tables"
+      }
     },
     {
       "brand": "Steelcase",
       "model": "Verb High Desk",
-      "mainCategory": "Office Furniture & Seating",
-      "subCategory": "",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Single Desks",
       "imageUrl": "",
       "websiteUrl": "https://www.steelcase.com",
       "lastUpdated": "2026-11-18T13:33:31.493Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:31.493Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Single Desks"
+      }
     },
     {
       "brand": "Steelcase",
       "model": "Node with notebook",
-      "mainCategory": "Office Furniture & Seating",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "https://www.steelcase.com",
       "lastUpdated": "2026-11-18T13:33:31.493Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:31.493Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Steelcase",
       "model": "Agree Rectangle Shape Single Desk",
-      "mainCategory": "Office Furniture & Seating",
-      "subCategory": "",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Single Desks",
       "imageUrl": "",
       "websiteUrl": "https://www.steelcase.com",
       "lastUpdated": "2026-11-18T13:33:31.493Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:31.493Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Single Desks"
+      }
     },
     {
       "brand": "Steelcase",
       "model": "SWITCH TABLES",
       "family": "Coalesse Switch Table & Coffee Table",
       "mainCategory": "Desk & Table",
-      "subCategory": "Coffee Tables",
+      "subCategory": "Coffee & Side Tables",
       "description": "Coalesse Switch Table & Coffee Table — Clean, contemporary, and high-quality, the Switch Table by Coalesse adds an elegant touch to any room it's placed in.",
       "imageUrl": "https://steelcase-res.cloudinary.com/image/upload/c_fill,dpr_auto,q_70,h_600,w_1200/v1610024066/20-0149062.jpg",
       "websiteUrl": "https://www.steelcase.com/products/occasional-tables/switch-table",
@@ -181,7 +241,12 @@
       "currency": "USD",
       "verified": true,
       "source": "AI-Specialist-Discovery",
-      "lastUpdated": "2026-11-18T13:36:47.340Z"
+      "lastUpdated": "2026-11-18T13:36:47.340Z",
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Coffee & Side Tables"
+      }
     }
   ],
   "source": "VE-Prescan-Discovery",

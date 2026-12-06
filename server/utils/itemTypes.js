@@ -101,13 +101,13 @@ const SEARCH = {
   'bedside-table': { exact: ['bedside-table'], near: ['side-table'] },
   'reception-desk': { exact: ['reception-desk'], near: [] },
   cabinet: { exact: ['cabinet', 'storage'], near: ['credenza', 'filing'] },
-  storage: { exact: ['storage', 'cabinet'], near: ['shelving', 'credenza'] },
+  storage: { exact: ['storage', 'cabinet', 'credenza'], near: ['shelving'] },
   credenza: { exact: ['credenza'], near: ['cabinet'] },
   filing: { exact: ['filing'], near: ['cabinet'] },
   shelving: { exact: ['shelving'], near: ['storage'] },
   locker: { exact: ['locker'], near: [] },
-  wardrobe: { exact: ['wardrobe'], near: ['cabinet'] },
-  'tv-unit': { exact: ['tv-unit'], near: ['credenza'] },
+  wardrobe: { exact: ['wardrobe', 'cabinet'], near: ['storage'] },
+  'tv-unit': { exact: ['tv-unit'], near: ['credenza', 'cabinet'] },
   bed: { exact: ['bed', 'double-bed', 'single-bed'], near: [] },
   'single-bed': { exact: ['single-bed'], near: ['bed'] },
   'double-bed': { exact: ['double-bed'], near: ['bed'] },
@@ -136,7 +136,7 @@ const NUM = '(?:one|two|three|four|five|six|seven|eight|ten|twelve|\\d{1,2})';
 const RULES = [
   // things that only look like furniture
   ['av', /\b(?:(?:led |lcd |oled |qled |touch |4k |uhd |hd )+(?:(?:hd |uhd |4k |smart )*(?:display|tv|television) screens?|(?:hd |uhd |4k |smart )*(?:displays?|tvs?|screens?))|interactive (?:displays?|panels?|screens?|whiteboards?)|tvs?|televisions?|digital signage|projectors?|projection screens?|video walls?)\b/],
-  ['lamp', /\b(?:(?:table|floor|desk|pendant|wall|reading|task|standing) (?:lamps?|lights?)|led (?:under[- ]cabinet|lights?|strips?|lamps?)|lamps?|lighting|luminaires?|lampada)\b/],
+  ['lamp', /\b(?:(?:table|floor|desk|pendant|wall|reading|task|standing|bedside) (?:lamps?|lights?)|lights? for (?:side |bedside )?tables?|led (?:under[- ]cabinet|lights?|strips?|lamps?)|lamps?|lighting|luminaires?|lampada)\b/],
   ['umbrella', /\b(?:umbrellas?|parasols?)\b/],
   ['lounger', /\b(?:sun ?loungers?|loungers?|sun ?beds?|chaise longue|daybeds?|day beds?)\b/],
   ['flooring', /\b(?:carpet tiles?|floor(?:ing)? tiles?|vinyl flooring|flooring)\b/],
@@ -182,9 +182,9 @@ const RULES = [
   ['chair', /\b(?:chairs?|sillas?|sedi[ae]|siege|si[eè]ges?|sandalye|office seating)\b/, true],
 
   // desks and tables
-  ['bedside-table', /\b(?:bedside (?:tables?|cabinets?|units?|lockers?)|night ?stands?|night (?:tables?|cabinets?))\b/],
+  ['bedside-table', /\b(?:bedside (?:tables?|cabinets?|units?|lockers?)|bed side (?:tables?|cabinets?|units?)|side tables? for beds?|night ?stands?|night (?:tables?|cabinets?))\b/],
   ['l-desk', /\b(?:l[- ]?shaped?(?: (?!reception)[a-z]+){0,2} (?:desks?|workstations?|tables?)|l ?shaped? (?:single|1) (?:person|pax|user)|corner desks?|desks? with (?:a )?(?:side |service )?return|(?:executive )?desks? (?:and|\+|&) (?:side )?returns?|mesas? con ala|ala auxiliar)\b/],
-  ['desk-return', /\b(?:(?:side|desk|executive) returns?|returns?(?= (?:units?|tables?|desks?))|return tables?|desk extensions?|extension (?:tables?|units?))\b/],
+  ['desk-return', /\b(?:(?:side|desk|executive) returns?(?!\s*(?:storage\s*)?(?:credenzas?|cabinets?|sideboards?))|returns?(?= (?:units?|tables?|desks?))|return tables?|desk extensions?|extension (?:tables?|units?))\b/],
   ['reception-desk', /\b(?:reception (?:desks?|counters?|units?)|counters?(?! (?:stools?|tables?|chairs?|tops?))|front desks?|information desks?)\b/],
   ['workstation', new RegExp(`\\b(?:workstations?|work stations?|bench (?:desks?|workstations?|systems?|desking)|benching|desking systems?|desk systems?|clusters?(?: of ${NUM})?|cubicles?|call cent(?:er|re)(?: workstations?)?|face to face|back to back|pods? of ${NUM}|mesas? bench|${NUM}[- ](?:person|people|pax|user|way) (?:desks?|workstations?|clusters?|bench(?:es)?|face to face))\\b`)],
   ['meeting-table', /\b(?:(?:meeting|conference|boardroom|board room|training|seminar|classroom|learning|folding|collaborative|huddle|team) tables?|conference furniture|boardroom|mesas? (?:de )?juntas|juntas)\b/],
@@ -201,13 +201,13 @@ const RULES = [
   ['pedestal', /\b(?:(?:mobile|under[- ]?desk|desk|fixed|movable) (?:pedestals?|pedastals?|(?:[234][- ]?)?drawers?)|pedastals?|pedestals?(?! (?:bases?|tables?|legs?|foot|feet))|caddy|caddies|cajoneras?|drawer units?|mobile drawers?)\b/],
   ['filing', /\b(?:(?:lateral )?fil(?:ing|ling)(?: cabinets?)?|file cabinets?|lateral files?|systemfile|files? drawers?)\b/],
   ['locker', /\b(?:lockers?|taquillas?)\b/],
-  ['wardrobe', /\b(?:wardrobes?|armoires?|closets?|cloakrooms?|armarios? ropero)\b/],
+  ['wardrobe', /\b(?:wardrobes?|armoires?|closets?|cloakrooms?|armarios? ropero|cupboards? with mirrors?|personal cupboards?)\b/],
   ['dresser', /\b(?:chests? of drawers|dressers?|drawer chests?|commodes?|dressing (?:tables?|units?))\b/],
-  ['tv-unit', /\b(?:tv (?:units?|stands?|cabinets?|consoles?)|media (?:units?|stands?|consoles?|cabinets?))\b/],
+  ['tv-unit', /\b(?:tv (?:units?|stands?|tables?|cabinets?|consoles?)|media (?:units?|stands?|tables?|consoles?|cabinets?))\b/],
   ['credenza', /\b(?:credenzas?|sideboards?|buffets?|side units?)\b/],
   ['shelving', /\b(?:shelving|shelves|shelf(?: units?)?|book ?cases?|book ?shelf|book ?shelves|bookcase|estanter[ií]as?|display units?|open storage|racks?)\b/],
   ['cabinet', /\b(?:(?:storage|tall|low|high|metal|steel|wooden|filing|office) (?:cabinets?|cupboards?|units?)|storage walls?|tall units?|low units?)\b/],
-  ['cabinet', /\b(?:cabinets?|cupboards?|armarios?|dolap)\b/, true],
+  ['cabinet', /\b(?:cabinets?|cupboards?|cupords?|armarios?|dolap)\b/, true],
   ['storage', /\b(?:storage|almacenaje|casegoods)\b/, true],
 ];
 
@@ -355,6 +355,7 @@ export function detectShape(text) {
   const t = normItemText(text);
   const notBase = '(?![- ](?:base|leg|legs|tube|tubes|column|foot|feet|pedestal|frame|stem|section|profile))';
   if (new RegExp(`\\b(?:round(?:ed)?|circular|circle|disc)\\b${notBase}`).test(t)) return 'round';
+  if (/(?:\b(?:diameter|dia\.?)\s*\d+|ø\s*\d+)/i.test(t)) return 'round';
   if (new RegExp(`\\b(?:oval|elliptical|ellipse)\\b${notBase}`).test(t)) return 'oval';
   if (/\b(?:boat[- ]shaped?|barrel[- ]shaped?|boat)\b/.test(t)) return 'boat';
   if (/\b(?:curved|semi[- ]circular|crescent|arc)\b/.test(t)) return 'curved';
@@ -457,20 +458,24 @@ const LEADING_VERBS = /^(?:(?:supply|provide|provision|furnish|deliver|install|i
 export function classifyLineItem(text) {
   const t = normItemText(text).replace(LEADING_VERBS, '');
   if (!t) return { itemType: null, shape: null, seats: null };
+  const cut = t.search(CLAUSE);
+  const head = cut > 0 ? t.slice(0, cut) : t;
   let hit = detectItemType(t);
   if (hit && hit.bare) {
     const allowed = REFINES[hit.type] || [];
-    const better = itemMentions(t).find((m) => !m.bare && allowed.includes(m.type));
+    // Only refine a bare head noun using words in the primary head clause (never from "with shelves" or "with mattress"!)
+    const better = itemMentions(head).find((m) => !m.bare && allowed.includes(m.type));
     if (better) hit = { ...better };
   }
   if (hit && ['desk', 'table', 'workstation'].includes(hit.type) && /\b(?:side |desk |l[- ])?returns?\b(?! air)/.test(t)) {
     hit = { type: 'l-desk', bare: false };
   }
+  if (hit && hit.type === 'cabinet' && /\bmirrors?\b/.test(t)) {
+    hit = { type: 'wardrobe', bare: false };
+  }
   let itemType = hit ? hit.type : null;
   if (itemType === 'bed') itemType = bedBySize(t) || itemType;
-  const cut = t.search(CLAUSE);
-  const head = cut > 0 ? t.slice(0, cut) : t;
-  return { itemType, shape: detectShape(head), seats: detectSeats(t) };
+  return { itemType, shape: detectShape(head) || detectShape(t), seats: detectSeats(t) };
 }
 
 /** A bare "bed" with a mattress size: 90x200 is a single bed, 160x200 a double. */

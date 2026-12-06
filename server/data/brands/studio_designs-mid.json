@@ -8,8 +8,8 @@
     {
       "brand": "Studio Designs",
       "model": "Swivel 3 Shelf Utility Mobile Cart",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "https://www.homedepot.com",
       "lastUpdated": "2026-09-04T09:43:17.812Z",
@@ -17,7 +17,12 @@
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:17.812Z",
       "ttlDays": 30,
-      "description": "Swivel 3 Shelf Utility Mobile Cart"
+      "description": "Swivel 3 Shelf Utility Mobile Cart",
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     }
   ],
   "createdAt": "2026-09-04T09:43:17.812Z",

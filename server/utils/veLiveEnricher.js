@@ -13,7 +13,7 @@ import { fetchLiveProductImage, verifyImageUrl } from './veImageEnricher.js';
 import { locsFromSitemap } from './brandEnricher.js';
 import { getCanonicalBrandWebsite } from './brandLogos.js';
 import { callGoogle, claudeSettings, GROUNDING_MODEL } from './llmUtils.js';
-import { isMarketplaceUrl } from './veAutoDetectUtils.js';
+import { isMarketplaceUrl, hasScreenSizeConflict } from './veAutoDetectUtils.js';
 import { discoverOfficialOriginViaWeb, searchWebHtml } from './webSearchUtils.js';
 
 const FETCH_TIMEOUT_MS = 4500;
@@ -101,14 +101,21 @@ function isDeepProductUrl(urlStr) {
     try {
         const u = new URL(urlStr);
         const path = u.pathname.replace(/\/+$/, '');
-        return path.length > 1 && !/^\/(home|index|products|search|cart|checkout|contact|about|login)$/i.test(path);
+        if (path.length <= 1) return false;
+        if (/^\/(?:en\/)?(home|index|products|search|cart|checkout|contact|about|login)$/i.test(path)) return false;
+        // Reject top-level manufacturer category hub pages (e.g. /products/storage, /products/seating, /products/desks-tables)
+        // which serve sitewide marketing OG banners ("DELIVERING WHAT MATTERS") instead of specific product photos!
+        if (/^\/(?:en\/)?products\/(storage|seating|office-seating|soft-seating|lounge-furniture|lounge-soft-furniture|desks|desks-tables|tables|acoustic|acoustic-solutions|accessories|reception|conference|meeting|cabinets-and-shelving|chairs|sofas|beds|lockers)$/i.test(path)) {
+            return false;
+        }
+        return true;
     } catch {
         return false;
     }
 }
 
 function isLikelyNonProductPath(urlStr) {
-    return /(\/cart|\/checkout|\/login|\/my-account|\/wishlist|\/contact|\/about|\/privacy|\/terms|\/blog|\/news|\/tag\/|\/category\/|controller=authentication|controller=cart|\.(pdf|jpe?g|png|webp|svg)$)/i.test(urlStr);
+    return /(\/cart|\/checkout|\/login|\/my-account|\/wishlist|\/contact|\/about|\/privacy|\/terms|\/blog|\/news|\/tag\/|\/category\/|\/product-category\/|controller=authentication|controller=cart|\.(pdf|jpe?g|png|webp|svg)$)/i.test(urlStr);
 }
 
 /**
@@ -424,6 +431,10 @@ function scoreScrapedFactsForBoq(product, boqDescription = '', queryTokens = [])
     for (const [boqRe, pageRe] of TYPOLOGY_PAIRS) {
         if (boqRe.test(boqLow) && pageRe.test(text)) score += 4;
     }
+    // Never let a "high table" / "bar table" page overwrite a normal-height meeting or coffee table during official-site refresh!
+    if (!/\b(high\s*table|bar\s*table|standing\s*table|poseur)\b/i.test(boqLow) && /\b(high[\s-]table|bar[\s-]table|standing[\s-]table)\b/i.test(text)) {
+        score -= 18;
+    }
 
     if (product.imageUrl && !/logo|favicon|\.svg(\?|$)/i.test(product.imageUrl)) score += 4;
     if (product.description && product.description.length >= 40) score += 2;
@@ -444,6 +455,7 @@ async function searchOfficialSite(origin, queries, brand, boqDescription = '') {
         const matching = [];
         for (const { cand, facts } of results) {
             if (!facts.ok || !facts.product) continue;
+            if (hasScreenSizeConflict(boqDescription, `${facts.product.model || ''} ${facts.product.description || ''} ${cand.url}`)) continue;
             const pageText = `${facts.product.model || ''} ${facts.product.description || ''} ${cand.url}`.toLowerCase();
             const compactPage = pageText.replace(/[^a-z0-9]/g, '');
             const overlap = queryTokens.filter(t => pageText.includes(t)).length;
@@ -669,7 +681,7 @@ export async function enrichProductFromLiveWeb({
 
     const finalUrl = enriched?.officialProductUrl || directProductUrl || origin || '';
     let finalImage = enriched?.imageUrl || '';
-    const badOrLogo = !finalImage || /logo|favicon|\.svg(\?|$)/i.test(finalImage);
+    const badOrLogo = !finalImage || /logo|favicon|web_1200x630|1200x630|delivering[\s_-]?what[\s_-]?matters|web[\s_-]?cover|social[\s_-]?share|og[\s_-]?image|home[\s_-]?banner|\.svg(\?|$)/i.test(finalImage);
     const verifiedImgOk = !badOrLogo && await withTimeout(verifyImageUrl(finalImage, finalUrl), 3000, false);
     if (!verifiedImgOk) {
         finalImage = await withTimeout(

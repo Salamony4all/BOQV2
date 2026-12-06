@@ -8,67 +8,92 @@
     {
       "brand": "West Elm",
       "model": "Miso Round Table",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Conference & Meeting Tables",
       "imageUrl": "",
       "websiteUrl": "https://www.westelm.com",
       "lastUpdated": "2026-09-04T09:43:13.617Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:13.617Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Conference & Meeting Tables"
+      }
     },
     {
       "brand": "West Elm",
       "model": "Miso Play Chair",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "imageUrl": "",
       "websiteUrl": "https://www.westelm.com",
       "lastUpdated": "2026-09-04T09:43:13.617Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:13.617Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "West Elm",
       "model": "Elora Storage Mushroom Play Pouf",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Storage",
+      "subCategory": "Cabinets & Cupboards",
       "imageUrl": "",
       "websiteUrl": "https://www.westelm.com",
       "lastUpdated": "2026-09-04T09:43:13.617Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:13.617Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Storage",
+      "normalization": {
+        "category": "Storage",
+        "subCategory": "Cabinets & Cupboards"
+      }
     },
     {
       "brand": "West Elm",
       "model": "Rory Bean Bag",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Soft Seating",
+      "subCategory": "Ottomans & Poufs",
       "imageUrl": "",
       "websiteUrl": "https://www.westelm.com",
       "lastUpdated": "2026-09-04T09:43:13.617Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:13.617Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Soft Seating",
+      "normalization": {
+        "category": "Soft Seating",
+        "subCategory": "Ottomans & Poufs"
+      }
     },
     {
       "brand": "West Elm",
       "model": "Eva Chen Smiling Face Cubed Pouf",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Soft Seating",
+      "subCategory": "Ottomans & Poufs",
       "imageUrl": "",
       "websiteUrl": "https://www.westelm.com",
       "lastUpdated": "2026-09-04T09:43:13.617Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:13.617Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Soft Seating",
+      "normalization": {
+        "category": "Soft Seating",
+        "subCategory": "Ottomans & Poufs"
+      }
     }
   ],
   "createdAt": "2026-09-04T09:43:13.617Z",

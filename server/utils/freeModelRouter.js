@@ -31,7 +31,7 @@ const EMERGENCY_OFFLINE_SEED = [
 
 // Specialized non-BOQ model families to exclude from structured text/vision/PDF JSON pipelines
 const NON_BOQ_MODEL_RE = /(tts|image|imagen|nano-banana|lyria|veo|live|audio|transcribe|robotics|computer-use|deep-research|antigravity|omni|aqa)/i;
-const RETIRED_MODEL_RE = /^gemini-2\.5-(?:flash|pro)(?:-|$)/i;
+const RETIRED_MODEL_RE = /^gemini-2\.5-(?:flash(?!-lite)|pro)(?:-|$)/i;
 
 // Per-pipeline timeout ceilings (ms) so a congested model fails over promptly instead of stalling the UI
 export const PIPELINE_TIMEOUT_MS = {
@@ -311,12 +311,16 @@ function scoreModelForPipeline(meta, pipeline, { freeTier = true, useSearch = fa
   if (has1MContext) score += 12;
   if (has65kOut) score += 10;
 
-  // ── Pipeline 1: Google Search Grounding (paid tier; free tier uses rescue) ──
+  // ── Pipeline 1: Google Search Grounding (free tier uses 2.5-flash-lite; paid tier ranks 2.5+ & 3.x+) ──
   if (pipeline === 'grounding' || useSearch) {
     if (meta.family !== 'gemini') return -Infinity; // Gemma doesn't support Google Search Grounding
-    // Free-tier Gemini 3.x plans do not include Search grounding. Use the existing
-    // ungrounded rescue chain instead of spending time on an unsupported request.
-    if (freeTier) return -Infinity;
+    if (freeTier) {
+      // On Free Tier, gemini-2.5-flash-lite supports live { googleSearch: {} } grounding (3.x free tier does not)
+      if (meta.version >= 2.0 && meta.version < 3.0 && meta.tier === 'flash-lite' && !meta.isAlias) {
+        return score + 150;
+      }
+      return -Infinity;
+    }
     if (meta.isAlias) score -= 25; // Aliases often point to 3.x where Search is paid-only on Free Tier
     if (meta.version >= 2.0 && meta.version < 3.0) {
       // Legacy paid-tier grounding models remain candidates only while still listed.

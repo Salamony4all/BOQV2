@@ -7,26 +7,34 @@
     {
       "model": "CONFORT Theater Chair",
       "family": "Confort",
-      "mainCategory": "Specialist Seating",
-      "subCategory": "Auditorium & Theater Seating",
+      "mainCategory": "Office Seating",
+      "subCategory": "Auditorium & Public Seating",
       "category": "Office Seating",
       "price": 275,
       "currency": "USD",
       "description": "Cinema and theatre seats with counterweight gravity tip-up seat, wooden armrests, backrest wooden shell, row numbers.",
       "imageUrl": "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=800&auto=format&fit=crop&q=80",
-      "websiteUrl": "https://www.cinearredo.it/en/products/confort-theater-seat/"
+      "websiteUrl": "https://www.cinearredo.it/en/products/confort-theater-seat/",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Auditorium & Public Seating"
+      }
     },
     {
       "model": "MORETTO Auditorium Seating",
       "family": "Moretto",
-      "mainCategory": "Specialist Seating",
-      "subCategory": "Auditorium & Theater Seating",
+      "mainCategory": "Office Seating",
+      "subCategory": "Auditorium & Public Seating",
       "category": "Office Seating",
       "price": 295,
       "currency": "USD",
       "description": "Ergonomic auditorium seat with gravity return folding system, acoustic wooden paneling, upholstered seat and back.",
       "imageUrl": "https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=800&auto=format&fit=crop&q=80",
-      "websiteUrl": "https://www.cinearredo.it/en/products/moretto-auditorium/"
+      "websiteUrl": "https://www.cinearredo.it/en/products/moretto-auditorium/",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Auditorium & Public Seating"
+      }
     }
   ],
   "url": "https://www.cinearredo.it",

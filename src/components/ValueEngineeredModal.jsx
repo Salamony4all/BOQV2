@@ -49,15 +49,43 @@ import {
 const API_BASE = getApiBase();
 
 const VE_UI_CONFIG = {
-    labels: { desking: 'Desking', seating: 'Seating', softSeating: 'Soft Seating', beds: 'Beds & Bedroom', accessories: 'Accessories' },
+    labels: {
+        desking: 'Desking & Tables',
+        seating: 'Task Seating',
+        softSeating: 'Soft & Modular Seating',
+        beds: 'Bedding & Bedroom',
+        lockers: 'Lockers & Steel Storage',
+        accessories: 'Accessories, Decor, Lighting & Bins',
+        custom: 'Customized Items (Local Vendors)'
+    },
     hints: {
-        desking: 'Desks, workstations, meeting & conference tables',
-        seating: 'Task chairs, executive chairs, operational chairs',
-        softSeating: 'Sofas, lounge seating, armchairs, ottomans',
-        beds: 'Beds, mattresses, bedside tables & dressers',
-        accessories: 'Lighting, acoustic pods, electrifications'
+        desking: 'Preferred: Narbutas — desks, workstations, meeting & conference tables',
+        seating: 'Preferred: Narbutas — task chairs, executive & visitor chairs',
+        softSeating: 'Preferred: B&T Design — sofas, modular & lounge seating, armchairs',
+        beds: 'Preferred: Raha Oman — beds, mattresses, pillows & bedroom furniture',
+        lockers: 'Preferred: Hadid Oman — steel lockers, staff lockers & metal cupboards',
+        accessories: 'Preferred: IKEA / Home Centre — decor, lighting, bins & accessories',
+        custom: 'Preferred: Local GCC Joinery / Custom Fabrication — bespoke counters & millwork'
+    },
+    defaults: {
+        desking: 'Narbutas',
+        seating: 'Narbutas',
+        softSeating: 'B&T Design',
+        beds: 'Raha',
+        lockers: 'HADID',
+        accessories: 'IKEA',
+        custom: 'Custom Fabrication'
     }
 };
+
+const GCC_VIRTUAL_BRANDS = [
+    { name: 'Raha', origin: 'Oman', budgetTier: 'mid', websiteUrl: 'https://www.rahaoman.com', products: [] },
+    { name: 'HADID', origin: 'Oman', budgetTier: 'budgetary', websiteUrl: 'https://www.hadid.com', products: [] },
+    { name: 'IKEA', origin: 'GCC / Oman', budgetTier: 'budgetary', websiteUrl: 'https://www.ikea.com/om/en', products: [] },
+    { name: 'Home Centre', origin: 'GCC / Oman', budgetTier: 'budgetary', websiteUrl: 'https://www.homecentre.com/om/en', products: [] },
+    { name: 'Danube Home', origin: 'GCC / Oman', budgetTier: 'budgetary', websiteUrl: 'https://oman.danubehome.com', products: [] },
+    { name: 'Custom Fabrication', origin: 'Local Oman / GCC', budgetTier: 'mid', websiteUrl: '', products: [] }
+];
 
 /** Optional fast visual lookup via Auto Browser extension's residential Lens session (no-op if not installed). */
 async function requestExtensionLensCandidates(imageUrl, timeoutMs = 3200) {
@@ -171,9 +199,7 @@ export default function ValueEngineeredModal({
     const [isConfigOpen, setIsConfigOpen] = useState(false);
     const [brandMode, setBrandMode] = useState('auto_detect');
     const [globalBrand, setGlobalBrand] = useState('');
-    const [categoryBrands, setCategoryBrands] = useState({
-        desking: '', seating: '', softSeating: '', beds: '', accessories: ''
-    });
+    const [categoryBrands, setCategoryBrands] = useState({ ...VE_UI_CONFIG.defaults });
 
     const [isDragging, setIsDragging] = useState(false);
     const boqInputRef = useRef(null);
@@ -2131,7 +2157,33 @@ export default function ValueEngineeredModal({
         );
     };
 
-    const furnitureBrands = localBrands.filter(b => !b.name?.toLowerCase().includes('fitout'));
+    const furnitureBrands = useMemo(() => {
+        const base = localBrands.filter(b => !b.name?.toLowerCase().includes('fitout'));
+        const existingLower = new Set(base.map(b => String(b.name || '').toLowerCase().trim()));
+        const extras = GCC_VIRTUAL_BRANDS.filter(vb => !existingLower.has(vb.name.toLowerCase()));
+        return [...base, ...extras];
+    }, [localBrands]);
+
+    // Resolve default categorized brands to exact catalog casing when localBrands loads
+    useEffect(() => {
+        if (!furnitureBrands.length) return;
+        setCategoryBrands(prev => {
+            const next = { ...prev };
+            let changed = false;
+            for (const [k, defName] of Object.entries(VE_UI_CONFIG.defaults)) {
+                const cur = next[k] || defName;
+                const exact = furnitureBrands.find(b => b.name && b.name.toLowerCase().trim() === cur.toLowerCase().trim());
+                if (exact && exact.name !== next[k]) {
+                    next[k] = exact.name;
+                    changed = true;
+                } else if (!next[k]) {
+                    next[k] = defName;
+                    changed = true;
+                }
+            }
+            return changed ? next : prev;
+        });
+    }, [furnitureBrands]);
 
     // ─────────────────────────────────────────────────────────────
     // MAIN EXECUTION LOGIC (Router + Swarm Parallelization)
@@ -2177,7 +2229,7 @@ export default function ValueEngineeredModal({
         }
         
         // Initialize Swarm Lanes
-        const categoryKeys = effectiveMode === 'auto_detect' ? ['specifications'] : ['desking', 'seating', 'softSeating', 'beds', 'accessories'];
+        const categoryKeys = effectiveMode === 'auto_detect' ? ['specifications'] : ['desking', 'seating', 'softSeating', 'beds', 'lockers', 'accessories', 'custom'];
         const initialLanes = {};
         for (const catKey of categoryKeys) {
             const label = catKey === 'specifications' ? 'Specification Matcher' : VE_UI_CONFIG.labels[catKey];
@@ -2544,7 +2596,7 @@ export default function ValueEngineeredModal({
                 setRows(prev => prev.map((r, i) => i === rowIndex ? { ...r, setOption: plannedOption } : r));
             }
 
-            const lensCandidates = (row.imageRef && isAuto)
+            const lensCandidates = row.imageRef
                 ? await requestExtensionLensCandidates(row.imageRef)
                 : [];
             const payload = {
@@ -2554,9 +2606,9 @@ export default function ValueEngineeredModal({
                 scope: row.scope || '',
                 providerModel: aiSettings?.model,
                 projectType: projectTypeOf(),
-                ...(row.imageRef && isAuto ? { imageUrl: row.imageRef } : {}),
+                ...(row.imageRef ? { imageUrl: row.imageRef } : {}),
                 ...(lensCandidates.length > 0 ? { lensCandidates } : {}),
-                ...(!isAuto ? { brand: effectiveBrand } : {}),
+                ...(!isAuto ? { brand: effectiveBrand, respectExplicitBrand: effectiveMode === 'advanced' } : {}),
                 ...(categoryScope && !isAuto && !isFitoutRow ? { category: categoryScope } : {})
             };
 

@@ -114,7 +114,7 @@ export const VE_CATEGORY_CONFIG = {
     storage: {
         id: 'storage',
         label: 'Storage & Cabinetry',
-        priorityBrands: ['NARBUTAS', 'Nurus', 'Ottimo Furniture', 'M&W', 'LAS', 'Ofifran', 'FREZZA'],
+        priorityBrands: ['NARBUTAS', 'HADID', 'Danube Home', 'Home Centre', 'Nurus', 'Ottimo Furniture', 'M&W', 'LAS', 'Ofifran', 'FREZZA'],
         keywords: [
             'high cabinet', 'low cabinet', 'credenza', 'pedestal', 'storage', 'filing',
             'bookcase', 'wardrobe', 'sideboard', 'cupboard', 'drawers', 'tambour'
@@ -146,7 +146,7 @@ export const VE_CATEGORY_CONFIG = {
     commercialAccessories: {
         id: 'commercialAccessories',
         label: 'Commercial Contract Accessories',
-        priorityBrands: ['B&T Design', 'Ottimo Furniture', 'NARBUTAS', 'M&W'],
+        priorityBrands: ['IKEA', 'Home Centre', 'B&T Design', 'NARBUTAS', 'Ottimo Furniture', 'M&W'],
         keywords: [
             'planter', 'acoustic pod', 'architectural screen', 'partition', 'lighting',
             'coat stand', 'waste bin', 'contract accessories', 'coffee table', 'side table',
@@ -183,7 +183,7 @@ export const VE_CATEGORY_CONFIG = {
     steelStorage: {
         id: 'steelStorage',
         label: 'Steel Lockers, Cupboards & Filing',
-        priorityBrands: ['HADID', 'NARBUTAS', 'Ottimo Furniture', 'Nurus', 'LAS', 'Ofifran', 'FREZZA'],
+        priorityBrands: ['HADID', 'Danube Home', 'Home Centre', 'NARBUTAS', 'Ottimo Furniture', 'Nurus', 'LAS', 'Ofifran', 'FREZZA'],
         keywords: [
             'locker', 'steel locker', 'metal locker', 'tier locker', 'staff locker', 'steel cupboard',
             'metal cupboard', 'steel cabinet', 'metal cabinet', 'steel filing cabinet', 'metal filing cabinet',
@@ -193,14 +193,14 @@ export const VE_CATEGORY_CONFIG = {
     bedsAndAccommodation: {
         id: 'bedsAndAccommodation',
         label: 'Beds, Mattresses & Bedroom Furniture',
-        // HADID for steel and staff-accommodation beds; Danube Home and Home Centre (Oman stores) for
-        // beds, bedside tables, dressers and wardrobes; Raha and its Cloud Nine line for mattresses
-        priorityBrands: ['HADID', 'Danube Home', 'Raha', 'Home Centre', 'Cloud Nine by Raha'],
+        // Raha Oman (and Cloud Nine by Raha) first for mattresses, beds & bedding;
+        // HADID Oman for steel / staff-accommodation / bunk beds; Danube Home & Home Centre Oman for bedroom casegoods
+        priorityBrands: ['Raha', 'Cloud Nine by Raha', 'HADID', 'Danube Home', 'Home Centre'],
         keywords: [
             'bunk bed', 'double deck bed', 'single bed', 'steel bed', 'metal bed', 'hostel bed',
             'dormitory bed', 'labour camp bed', 'staff accommodation bed', 'bed frame', 'hospital bed',
             'double bed', 'queen bed', 'king bed', 'twin bed', 'mattress', 'bedside table', 'night stand',
-            'nightstand', 'dresser', 'dressing table', 'chest of drawers'
+            'nightstand', 'dresser', 'dressing table', 'chest of drawers', 'bedding', 'pillow', 'comforter', 'bed linen'
         ]
     },
     washroomAccessories: {
@@ -230,13 +230,14 @@ export const VE_CATEGORY_CONFIG = {
     genericAccessories: {
         id: 'genericAccessories',
         label: 'Generic & Retail Accessories',
-        priorityBrands: ['Amazon', 'Noon', 'IKEA', 'Home Centre'],
+        priorityBrands: ['IKEA', 'Home Centre', 'Danube Home', 'Amazon', 'Noon'],
         keywords: [
             'cable grommet', 'power strip', 'monitor arm', 'pencil drawer', 'extension cord',
             'craft cart', 'sewing', 'consumer accessory', 'generic cable', 'power box',
             'mobile cart', 'vendor cart', 'retail cart', 'awning', 'food cart', 'utility cart',
             'trolley', 'whiteboard', 'notice board', 'waste bin', 'trash can', 'pedal bin',
-            'recycling bin', 'desk lamp', 'floor lamp', 'table lamp', 'clock', 'cushion', 'pillow',
+            'recycling bin', 'desk lamp', 'floor lamp', 'table lamp', 'pendant light', 'spot light',
+            'clock', 'decoration', 'decor', 'vase', 'mirror', 'artwork', 'cushion', 'pillow',
             'desk organizer', 'chair mat', 'door mat', 'coat hanger', 'safe box', 'first aid kit'
         ]
     }
@@ -302,14 +303,14 @@ export function classifyFurnishingCategory(description = '') {
     if (/\b(headboards?|luggage\s*racks?|bed\s*runners?|mini\s*-?\s*bar|minibar)\b/i.test(itemHead)) {
         return 'bedsAndAccommodation';
     }
-    if (/\b(tv\s*(?:stand|unit|console|cabinet)|media\s*(?:console|unit|cabinet)|sideboard)\b/i.test(itemHead)) {
+    if (/\b(tv\s*(?:stand|unit|table|console|cabinet)|media\s*(?:console|unit|table|cabinet)|sideboard)\b/i.test(itemHead)) {
         return 'storage';
     }
     if (/\bbar\s*chairs?\b/i.test(itemHead)) {
         return 'diningSeating';
     }
-    if (/\b(lamps?|reading\s*lights?|sconces?|pendant\s*lights?|chandeliers?|mirrors?|rugs?|art\s*works?|artworks?|paintings?|wall\s*art|vases?|cushions?|throws?)\b/i.test(itemHead)
-        && !/\b(wardrobes?|cabinets?|desks?|tables?|beds?|chairs?|sofas?|dressers?|vanity|consoles?|shelv(?:es|ing)|cupboards?)\b/i.test(itemHead.replace(/\bdesk\s*lamps?\b|\btable\s*lamps?\b/g, ''))) {
+    if (/\b(lamps?|reading\s*lights?|light\s*for\s*side\s*table|standing\s*lights?|table\s*lights?|floor\s*lights?|sconces?|pendant\s*lights?|spot\s*lights?|profile\s*lights?|chandeliers?|mirrors?|rugs?|art\s*works?|artworks?|paintings?|wall\s*art|vases?|cushions?|throws?)\b/i.test(itemHead)
+        && !/\b(wardrobes?|cabinets?|desks?|tables?|beds?|chairs?|sofas?|dressers?|vanity|consoles?|shelv(?:es|ing)|cupboards?)\b/i.test(itemHead.replace(/\b(?:desk|table|side\s*table)\s*lamps?\b|\blights?\s*for\s*side\s*tables?\b/g, ''))) {
         return 'genericAccessories';
     }
     if (/\b(mechanical\s*mobile\s*filing|mobile\s*filing\s*system|mobile\s*shelving|compactor\s*(?:filing|shelving)|high[\s-]?density\s*(?:filing|shelving)|filing\s*racks?)\b/i.test(text)) {
@@ -320,15 +321,19 @@ export function classifyFurnishingCategory(description = '') {
         return 'bedsAndAccommodation';
     }
     // ...and so do mattresses, bedside tables, dressers and chests of drawers (bedroom furniture houses)
-    if (isBedroomFurnitureHeadline(firstLine)) {
+    if (isBedroomFurnitureHeadline(firstLine) || /\b(?:bedside\s*tables?|bed\s+side\s*tables?|side\s*tables?\s*for\s*beds?|night\s*stands?|nightstands?|mattress\s*protect(?:or|ion))\b/i.test(text.slice(0, 220)) || /^matters\s*$/i.test(firstLine)) {
         return 'bedsAndAccommodation';
+    }
+    // Personal cupboards / wardrobes with mirrors (HADID personal steel mirrored cupboard -> Danube Home / Home Centre wardrobes)
+    if (/\b(cupboards?|wardrobes?|almirahs?)\b/i.test(firstLine) && /\bmirrors?\b/i.test(firstLine + ' ' + text.slice(0, 180))) {
+        return 'steelStorage';
     }
     // Steel lockers, cupboards, filing & shelving (steel furniture lane, ahead of office cabinetry)
     if (isSteelStorageSpec(firstLine, text)) {
         return 'steelStorage';
     }
-    if (/\b(shoe\s*rack|coat\s*rack|storage\s*rack|shelving\s*rack|wardrobe|credenza|bookcase|fil(?:ing|ling)\s*cabinet|high\s*cabinet|low\s*cabinet|under[\s-]?desk\s*(?:pedestal|\d*\s*drawers?)|mobile\s*pedestal)\b/i.test(firstLine)
-        || /^cabinet\b/i.test(firstLine)) {
+    if (/\b(shoe\s*rack|luggage\s*(?:&|and)?\s*shoes?\s*rack|coat\s*rack|storage\s*rack|shelving\s*rack|wardrobe|cupboard|cupord|credenza|bookcase|fil(?:ing|ling)\s*cabinet|high\s*cabinet|low\s*cabinet|under[\s-]?desk\s*(?:pedestal|\d*\s*drawers?)|mobile\s*pedestal|storage\s*(?:small|medium|large|tall|low|high|unit|cabinet|cupboard|system))\b/i.test(firstLine)
+        || /^(?:cabinet|storage)\b/i.test(firstLine)) {
         return 'storage';
     }
     if (/\b(outdoor\s+dining|outdoor\s+sofa|outdoor\s+chair|outdoor\s+furniture|terrace|patio)\b/i.test(firstLine) && !/\b(terrazzo|precast\s*concrete)\b/i.test(text)) {
@@ -346,7 +351,7 @@ export function classifyFurnishingCategory(description = '') {
     if (/\b(sofa|couch|armchair|lounge\s*chair|lounge\s*seating|soft\s*seating|club\s*chair|wingback|accent\s*chair|ottoman|pouf|pouffe|breakout\s*seating|banquette|modular\s*sofa|[123][-\s]?seater)\b/i.test(firstLine) && !/\b(outdoor|patio|terrace|garden)\b/i.test(firstLine)) {
         return 'softSeating';
     }
-    if (/\b(coffee\s*table|side\s*table|end\s*table|center\s*table|centre\s*table|occasional\s*table|lounge\s*table)\b/i.test(firstLine) && !/\b(outdoor|patio|terrace)\b/i.test(firstLine)) {
+    if (/\b(coffee\s*table|low\s*table|side\s*table|end\s*table|center\s*table|centre\s*table|occasional\s*table|lounge\s*table)\b/i.test(firstLine) && !/\b(outdoor|patio|terrace|light|lamp)\b/i.test(firstLine)) {
         return 'tables';
     }
     if (/\b(dining\s*chair|cafe\s*chair|café\s*chair|bistro\s*chair|restaurant\s*chair|pantry\s*chair|bar\s*stool|counter\s*stool|high\s*stool)\b/i.test(firstLine) && !/\boutdoor\b/i.test(firstLine)) {
@@ -413,8 +418,8 @@ export function classifyFurnishingCategory(description = '') {
         return 'genericAccessories';
     }
 
-    // 3. Coffee, Side & Center Tables (B&T Design -> Pedrali -> Ottimo Furniture)
-    if (/\b(coffee\s*table|side\s*table|end\s*table|center\s*table|centre\s*table|round\s*center\s*table|occasional\s*table|lounge\s*table)\b/i.test(text) && !/\boutdoor\b/i.test(text)) {
+    // 3. Coffee, Side, Low & Center Tables (B&T Design -> Pedrali -> Ottimo Furniture)
+    if (/\b(coffee\s*table|low\s*table|side\s*table|end\s*table|center\s*table|centre\s*table|round\s*center\s*table|occasional\s*table|lounge\s*table)\b/i.test(text) && !/\b(outdoor|light|lamp)\b/i.test(firstLine)) {
         return 'tables';
     }
 
@@ -439,7 +444,7 @@ export function classifyFurnishingCategory(description = '') {
     }
 
     // 5. Storage & Cabinetry (high/low cabinets, credenzas, bookcases, wardrobes, shoe racks, standalone pedestals)
-    if (/\b(high cabinet|low cabinet|cabinet|credenza|pedestal|filing|bookcase|wardrobe|sideboard|cupboard|drawers|tambour|storage unit|shoe\s*rack)\b/i.test(text)) {
+    if (/\b(high cabinet|low cabinet|cabinet|credenza|pedestal|filing|bookcase|wardrobe|sideboard|cupboard|cupord|drawers|tambour|storage\s*(?:unit|small|medium|large|tall|low|high|cabinet|cupboard|system)|shoe\s*rack)\b/i.test(text) || /^storage\b/i.test(firstLine)) {
         return 'storage';
     }
 
@@ -467,7 +472,7 @@ export function classifyFurnishingCategory(description = '') {
     if (/\b(chair|chairs|stool|stools|seat|seating)\b/i.test(text)) return 'taskSeating';
     if (/\b(table|tables|desk|desks|workstation|workstations|counter|podium|lectern)\b/i.test(text)) return 'desking';
     if (/\b(sofa|couch|armchair|pouf|ottoman|bench|banquette|divan)\b/i.test(text)) return 'softSeating';
-    if (/\b(cabinet|credenza|pedestal|bookcase|wardrobe|cupboard|locker|shelving|shelf|sideboard)\b/i.test(text)) return 'storage';
+    if (/\b(cabinet|credenza|pedestal|bookcase|wardrobe|cupboard|cupord|locker|shelving|shelf|sideboard|storage)\b/i.test(text)) return 'storage';
     if (/\b(bed|mattress)\b/i.test(text)) return 'bedsAndAccommodation';
     return 'genericAccessories';
 }
@@ -493,7 +498,7 @@ export const KNOWN_CONTRACT_BRANDS = new Set([
     // Commercial pantry, beverage & office equipment manufacturers
     'nespresso', 'bosch', 'siemens', 'lg', 'samsung', 'miele', 'teka', 'smeg', 'breville', "de'longhi", 'delonghi',
     'bunn', 'bravilor bonamat', 'bravilor', 'jura', 'la marzocco', 'whirlpool', 'electrolux', 'frigidaire',
-    'midea', 'hisense', 'panasonic', 'philips', 'fellowes', 'scotsman', 'hoshizaki'
+    'midea', 'hisense', 'panasonic', 'philips', 'fellowes', 'scotsman', 'hoshizaki', 'super general', 'sony', 'tcl', 'sharp', 'jotun'
 ]);
 
 /**

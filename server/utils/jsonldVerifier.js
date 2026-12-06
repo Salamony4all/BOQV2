@@ -97,7 +97,8 @@ function resolveImgUrl(src, baseUrl) {
 function isBadProductImage(url) {
   if (!url) return true;
   const low = url.toLowerCase();
-  return /logo|favicon|icon|avatar|pixel|spinner|placeholder|badge|\.svg(\?|$)/i.test(low);
+  return /logo|favicon|icon|avatar|pixel|spinner|placeholder|badge|\.svg(\?|$)/i.test(low)
+    || /web_1200x630|1200x630|delivering[\s_-]?what[\s_-]?matters|web[\s_-]?cover|social[\s_-]?share|default[\s_-]?og|og[\s_-]?image|home[\s_-]?banner|site[\s_-]?banner|brand[\s_-]?cover/i.test(low);
 }
 
 function pickBestFromSrcset(srcset = '') {

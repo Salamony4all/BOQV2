@@ -7,7 +7,7 @@
       "model": "Solaris Outdoor Chair",
       "family": "Solaris",
       "mainCategory": "Office Seating",
-      "subCategory": "Conference Chairs",
+      "subCategory": "Meeting & Visitor Chairs",
       "description": "Solaris Outdoor Chair — Some elements define a space through emphasis, while others work through continuity and restraint. The relationship is strongest when the element appears to belong to the space without disappearing into it. Such coherence allows the space to communicate its intention without relying on decorative excess. Wood Finish Options (Solid Beech) RAL Upholstery Category CAT A - Standard Basic linens, synthetic blends CAT B - Premium Velvets, treated commercial fabrics CAT C - Leather Genuine and high-end eco leathers C.O.M. Customer's Own Material (Requires 1.2m)",
       "imageUrl": "https://www.sancrea.com/wp-content/uploads/2025/12/4-157.jpg",
       "websiteUrl": "https://www.sancrea.com/product/solaris",
@@ -16,14 +16,19 @@
       "price": 0,
       "currency": "USD",
       "verified": true,
-      "source": "og:sancrea.com"
+      "source": "og:sancrea.com",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "Sancrea",
       "model": "Chairs",
       "family": "",
-      "mainCategory": "Furniture",
-      "subCategory": "Conference Chairs",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "description": "As Sancrea Group continues its international expansion, we are proud to see our work present in projects across Europe, the Middle East, Far East and the Americas. Each opening strengthens our role as a trusted partner for architects, designers, and operators seeking excellence at scale.",
       "price": 0,
       "currency": "USD",
@@ -32,14 +37,19 @@
       "officialProductUrl": "https://www.sancrea.com/products/indoor/chairs/",
       "source": "og:sancrea.com",
       "verified": true,
-      "lastUpdated": "2026-11-19T14:38:00.234Z"
+      "lastUpdated": "2026-11-19T14:38:00.234Z",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "Sancrea",
       "model": "Tables",
       "family": "",
-      "mainCategory": "Furniture",
-      "subCategory": "Conference Tables",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Conference & Meeting Tables",
       "description": "As Sancrea Group continues its international expansion, we are proud to see our work present in projects across Europe, the Middle East, Far East and the Americas. Each opening strengthens our role as a trusted partner for architects, designers, and operators seeking excellence at scale.",
       "price": 0,
       "currency": "USD",
@@ -48,14 +58,19 @@
       "officialProductUrl": "https://www.sancrea.com/products/indoor/tables/",
       "source": "og:sancrea.com",
       "verified": true,
-      "lastUpdated": "2026-11-19T14:38:01.801Z"
+      "lastUpdated": "2026-11-19T14:38:01.801Z",
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Conference & Meeting Tables"
+      }
     },
     {
       "brand": "Sancrea",
       "model": "Stools",
       "family": "",
-      "mainCategory": "Furniture",
-      "subCategory": "Conference Chairs",
+      "mainCategory": "Office Seating",
+      "subCategory": "Bar & High Stools",
       "description": "As Sancrea Group continues its international expansion, we are proud to see our work present in projects across Europe, the Middle East, Far East and the Americas. Each opening strengthens our role as a trusted partner for architects, designers, and operators seeking excellence at scale.",
       "price": 0,
       "currency": "USD",
@@ -64,14 +79,19 @@
       "officialProductUrl": "https://www.sancrea.com/products/indoor/stools/",
       "source": "og:sancrea.com",
       "verified": true,
-      "lastUpdated": "2026-11-19T14:38:02.429Z"
+      "lastUpdated": "2026-11-19T14:38:02.429Z",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Bar & High Stools"
+      }
     },
     {
       "brand": "Sancrea",
       "model": "Sofas and Armchairs",
       "family": "",
-      "mainCategory": "Furniture",
-      "subCategory": "Conference Chairs",
+      "mainCategory": "Soft Seating",
+      "subCategory": "Sofas & Modular Seating",
       "description": "As Sancrea Group continues its international expansion, we are proud to see our work present in projects across Europe, the Middle East, Far East and the Americas. Each opening strengthens our role as a trusted partner for architects, designers, and operators seeking excellence at scale.",
       "price": 0,
       "currency": "USD",
@@ -80,14 +100,19 @@
       "officialProductUrl": "https://www.sancrea.com/products/indoor/sofas-armchairs/",
       "source": "og:sancrea.com",
       "verified": true,
-      "lastUpdated": "2026-11-19T14:38:04.444Z"
+      "lastUpdated": "2026-11-19T14:38:04.444Z",
+      "category": "Soft Seating",
+      "normalization": {
+        "category": "Soft Seating",
+        "subCategory": "Sofas & Modular Seating"
+      }
     },
     {
       "brand": "Sancrea",
       "model": "Banquette",
       "family": "",
-      "mainCategory": "INDOOR",
-      "subCategory": "Sofas",
+      "mainCategory": "Soft Seating",
+      "subCategory": "Sofas & Modular Seating",
       "description": "As Sancrea Group continues its international expansion, we are proud to see our work present in projects across Europe, the Middle East, Far East and the Americas. Each opening strengthens our role as a trusted partner for architects, designers, and operators seeking excellence at scale.",
       "price": 0,
       "currency": "USD",
@@ -96,14 +121,19 @@
       "officialProductUrl": "https://www.sancrea.com/products/indoor/banquette/",
       "source": "og:sancrea.com",
       "verified": true,
-      "lastUpdated": "2026-11-19T14:38:06.982Z"
+      "lastUpdated": "2026-11-19T14:38:06.982Z",
+      "category": "Soft Seating",
+      "normalization": {
+        "category": "Soft Seating",
+        "subCategory": "Sofas & Modular Seating"
+      }
     },
     {
       "brand": "Sancrea",
       "model": "Azure Corner Sofa",
       "family": "Azure Corner Sofa",
-      "mainCategory": "Office Seating",
-      "subCategory": "Sofas",
+      "mainCategory": "Soft Seating",
+      "subCategory": "Sofas & Modular Seating",
       "description": "Azure Corner Sofa — Design culture is expressed through the precision of choices made throughout an environment. The object becomes a point of continuity that helps different parts of the environment read as one project. The space feels more complete because the design contributes to both its immediate impression and its lasting character. Wood Finish Options (Solid Beech) RAL Upholstery Category CAT A - Standard Basic linens, synthetic blends CAT B - Premium Velvets, treated commercial fabrics CAT C - Leather Genuine and high-end eco leathers C.O.M. Customer's Own Material (Requires 1.2m)",
       "imageUrl": "https://www.sancrea.com/wp-content/uploads/2025/12/1-286.jpg",
       "websiteUrl": "https://www.sancrea.com/product/azure",
@@ -113,14 +143,19 @@
       "currency": "USD",
       "verified": true,
       "source": "og:sancrea.com",
-      "lastUpdated": "2026-11-19T15:26:25.155Z"
+      "lastUpdated": "2026-11-19T15:26:25.155Z",
+      "category": "Soft Seating",
+      "normalization": {
+        "category": "Soft Seating",
+        "subCategory": "Sofas & Modular Seating"
+      }
     },
     {
       "brand": "Sancrea",
       "model": "Maroc Two Seater Outdoor Sofa",
       "family": "Maroc Two Seater Outdoor Sofa",
-      "mainCategory": "Office Seating",
-      "subCategory": "Sofas",
+      "mainCategory": "Soft Seating",
+      "subCategory": "Sofas & Modular Seating",
       "description": "Maroc Two Seater Outdoor Sofa — Spatial composition is built through relationships of proximity, repetition, contrast and pause. When integrated with care, the element supports the project without narrowing the designer’s interpretation of it. The result is a setting where presence and restraint remain in careful balance. Wood Finish Options (Solid Beech) RAL Upholstery Category CAT A - Standard Basic linens, synthetic blends CAT B - Premium Velvets, treated commercial fabrics CAT C - Leather Genuine and high-end eco leathers C.O.M. Customer's Own Material (Requires 1.2m)",
       "imageUrl": "https://www.sancrea.com/wp-content/uploads/2025/12/5-156.jpg",
       "websiteUrl": "https://www.sancrea.com/product/maroc-2",
@@ -130,14 +165,19 @@
       "currency": "USD",
       "verified": true,
       "source": "og:sancrea.com",
-      "lastUpdated": "2026-11-19T15:26:30.037Z"
+      "lastUpdated": "2026-11-19T15:26:30.037Z",
+      "category": "Soft Seating",
+      "normalization": {
+        "category": "Soft Seating",
+        "subCategory": "Sofas & Modular Seating"
+      }
     },
     {
       "brand": "Sancrea",
       "model": "Bonita Outdoor Coffee Table",
       "family": "Bonita Outdoor Coffee Table",
       "mainCategory": "Desk & Table",
-      "subCategory": "Coffee Tables",
+      "subCategory": "Coffee & Side Tables",
       "description": "Bonita Outdoor Coffee Table — Some designs influence a setting most clearly through restraint rather than visual insistence. The element can help establish a consistent atmosphere even when the surrounding architecture changes from one area to another. The design contributes to an atmosphere that feels connected, purposeful and architecturally aware. Wood Finish Options (Solid Beech) RAL Upholstery Category CAT A - Standard Basic linens, synthetic blends CAT B - Premium Velvets, treated commercial fabrics CAT C - Leather Genuine and high-end eco leathers C.O.M. Customer's Own Material (Requires 1.2m)",
       "imageUrl": "https://www.sancrea.com/wp-content/uploads/2025/12/1-304.jpg",
       "websiteUrl": "https://www.sancrea.com/product/bonita",
@@ -147,7 +187,12 @@
       "currency": "USD",
       "verified": true,
       "source": "og:sancrea.com",
-      "lastUpdated": "2026-11-19T15:26:34.736Z"
+      "lastUpdated": "2026-11-19T15:26:34.736Z",
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Coffee & Side Tables"
+      }
     }
   ],
   "source": "VE-Live-Scrape-Discovery",

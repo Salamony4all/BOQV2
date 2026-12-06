@@ -5,85 +5,115 @@
     {
       "brand": "Sui Generis",
       "model": "Halo Modern Modular Circular Seating",
-      "mainCategory": "Furniture",
-      "subCategory": "",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "imageUrl": "",
       "websiteUrl": "https://www.suigeneris.co.uk",
       "lastUpdated": "2026-09-04T09:43:05.566Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-09-04T09:43:05.566Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "Sui Generis",
       "model": "Circular Garden Water Feature",
       "family": "",
-      "mainCategory": "water features",
-      "subCategory": "Conference Chairs",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "description": "Circular Garden Water Feature",
       "imageUrl": "https://www.sgicomposites.co.uk/content/uploads/2025/02/aqua_corona_large_circular_pond_water_feature_in_jersey_channel_islands.jpg",
       "websiteUrl": "https://www.sgicomposites.co.uk/water-features/aqua-corona-circular-garden-water-feature/",
       "officialProductUrl": "https://www.sgicomposites.co.uk/water-features/aqua-corona-circular-garden-water-feature/",
       "source": "AI-Specialist-Discovery",
       "verified": true,
-      "lastUpdated": "2026-09-04T18:58:35.089Z"
+      "lastUpdated": "2026-09-04T18:58:35.089Z",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "Sui Generis",
       "model": "Halo Modular Planter",
       "family": "",
-      "mainCategory": "planters",
-      "subCategory": "Planters",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "description": "Halo Modular Planter",
       "imageUrl": "https://www.sgicomposites.co.uk/content/uploads/2025/03/halo_seating_and_planters_award_winning_garden_design_rhs_malvern_with_geomet-1.jpg",
       "websiteUrl": "https://www.sgicomposites.co.uk/planters/halo-modern-modular-planter/",
       "officialProductUrl": "https://www.sgicomposites.co.uk/planters/halo-modern-modular-planter/",
       "source": "AI-Specialist-Discovery",
       "verified": true,
-      "lastUpdated": "2026-09-04T18:58:43.334Z"
+      "lastUpdated": "2026-09-04T18:58:43.334Z",
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Sui Generis",
       "model": "Corona Circular Planter",
       "family": "",
-      "mainCategory": "planters",
-      "subCategory": "Planters",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "description": "Corona Circular Planter",
       "imageUrl": "https://www.sgicomposites.co.uk/content/uploads/2025/02/large_circle_planter_at_bristol_airport_lounge_roof_terrace.jpg",
       "websiteUrl": "https://www.sgicomposites.co.uk/planters/corona-modern-circular-planter/",
       "officialProductUrl": "https://www.sgicomposites.co.uk/planters/corona-modern-circular-planter/",
       "source": "AI-Specialist-Discovery",
       "verified": true,
-      "lastUpdated": "2026-09-04T18:58:45.321Z"
+      "lastUpdated": "2026-09-04T18:58:45.321Z",
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "Sui Generis",
       "model": "Cube Planters",
       "family": "",
-      "mainCategory": "planters",
-      "subCategory": "Conference Chairs",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "description": "Cube Planters",
       "imageUrl": "https://www.sgicomposites.co.uk/content/uploads/2025/03/08_urban_street_cube_planter.jpg",
       "websiteUrl": "https://www.sgicomposites.co.uk/planters/cube-modern-planter/",
       "officialProductUrl": "https://www.sgicomposites.co.uk/planters/cube-modern-planter/",
       "source": "AI-Specialist-Discovery",
       "verified": true,
-      "lastUpdated": "2026-09-04T18:58:47.448Z"
+      "lastUpdated": "2026-09-04T18:58:47.448Z",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "Sui Generis",
       "model": "Drum Planter",
       "family": "",
-      "mainCategory": "planters",
-      "subCategory": "Planters",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "description": "Drum Planter",
       "imageUrl": "https://www.sgicomposites.co.uk/content/uploads/2025/02/modern-round-drum-planter-for-interior-design-and-garden-landscapes.jpg",
       "websiteUrl": "https://www.sgicomposites.co.uk/planters/drum-modern-planter/",
       "officialProductUrl": "https://www.sgicomposites.co.uk/planters/drum-modern-planter/",
       "source": "AI-Specialist-Discovery",
       "verified": true,
-      "lastUpdated": "2026-09-04T18:58:49.278Z"
+      "lastUpdated": "2026-09-04T18:58:49.278Z",
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     }
   ],
   "source": "VE-Prescan-Discovery",

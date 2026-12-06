@@ -22,28 +22,38 @@
     {
       "brand": "ThinkingWall",
       "model": "AV Divider",
-      "mainCategory": "Acoustic & AV Dividers",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "https://thinkingwall.com",
       "lastUpdated": "2026-11-18T13:33:33.178Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:33.178Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     },
     {
       "brand": "ThinkingWall",
       "model": "AC Divider",
-      "mainCategory": "Acoustic & AV Dividers",
-      "subCategory": "",
+      "mainCategory": "Accessories & Lighting",
+      "subCategory": "General Accessories",
       "imageUrl": "",
       "websiteUrl": "https://thinkingwall.com",
       "lastUpdated": "2026-11-18T13:33:33.178Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:33.178Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Accessories & Lighting",
+      "normalization": {
+        "category": "Accessories & Lighting",
+        "subCategory": "General Accessories"
+      }
     }
   ],
   "createdAt": "2026-11-18T13:33:33.178Z"

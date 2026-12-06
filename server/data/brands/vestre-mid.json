@@ -5,34 +5,44 @@
     {
       "brand": "Vestre",
       "model": "Inclusive Outdoor Picnic Table",
-      "mainCategory": "Outdoor Furniture",
-      "subCategory": "",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Conference & Meeting Tables",
       "imageUrl": "",
       "websiteUrl": "https://vestre.com",
       "lastUpdated": "2026-11-18T13:33:33.737Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:33.737Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Conference & Meeting Tables"
+      }
     },
     {
       "brand": "Vestre",
       "model": "FU02 Round outdoor table",
-      "mainCategory": "Outdoor Furniture",
-      "subCategory": "",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Conference & Meeting Tables",
       "imageUrl": "",
       "websiteUrl": "https://vestre.com",
       "lastUpdated": "2026-11-18T13:33:33.737Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:33.737Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Conference & Meeting Tables"
+      }
     },
     {
       "brand": "Vestre",
       "model": "FU03 Lounge chair",
-      "mainCategory": "Outdoor Furniture",
-      "subCategory": "Lounge Chairs",
+      "mainCategory": "Soft Seating",
+      "subCategory": "Lounge Chairs & Armchairs",
       "imageUrl": "https://cdn.sanity.io/images/8r7wg1gm/production/f0bc92bb5a0273d578696188d50929a5667f5f4d-6000x4000.jpg?rect=0,425,6000,3150&w=1200&h=630&fm=jpg&q=90&fit=crop",
       "websiteUrl": "https://vestre.com/products/chairs/fari-lounge-chair",
       "lastUpdated": "2026-11-18T13:49:15.784Z",
@@ -43,27 +53,37 @@
       "description": "FARI is a lounge chair designed to invite people to slow down and observe public life. With a relaxed seating position and a clear Scandinavian expression, it introduces a new level of comfort to public spaces while maintaining the durability and quality expected from Vestre.",
       "price": 0,
       "currency": "USD",
-      "officialProductUrl": "https://vestre.com/products/chairs/fari-lounge-chair"
+      "officialProductUrl": "https://vestre.com/products/chairs/fari-lounge-chair",
+      "category": "Soft Seating",
+      "normalization": {
+        "category": "Soft Seating",
+        "subCategory": "Lounge Chairs & Armchairs"
+      }
     },
     {
       "brand": "Vestre",
       "model": "FU04 Outdoor chair with armrest",
-      "mainCategory": "Outdoor Furniture",
-      "subCategory": "",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "imageUrl": "",
       "websiteUrl": "https://vestre.com",
       "lastUpdated": "2026-11-18T13:33:33.737Z",
       "source": "VE-Prescan-Discovery",
       "verified": false,
       "discoveredAt": "2026-11-18T13:33:33.737Z",
-      "ttlDays": 30
+      "ttlDays": 30,
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "Vestre",
       "model": "AIR bord",
       "family": "",
-      "mainCategory": "Bord",
-      "subCategory": "Conference Chairs",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "description": "Et bord med et lett og imøtekommende uttrykk, spesielt velegnet for langbord.",
       "price": 0,
       "currency": "USD",
@@ -72,7 +92,12 @@
       "officialProductUrl": "https://www.vestre.com/no/produkter/bord/air-bord",
       "source": "og:vestre.com",
       "verified": true,
-      "lastUpdated": "2026-11-18T13:40:09.241Z"
+      "lastUpdated": "2026-11-18T13:40:09.241Z",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     }
   ],
   "source": "VE-Prescan-Discovery",

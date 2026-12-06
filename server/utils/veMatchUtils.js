@@ -7,6 +7,9 @@
 import { callGoogle, callWithSchemaRetry, safeParseJSON, GOOGLE_MODEL, GROUNDING_MODEL, withRetry } from './llmUtils.js';
 import axios from 'axios';
 import { TAXONOMY } from './normalizer.js';
+import { classifyFurnishingCategory } from './veCategoryPriority.js';
+import { detectCustomFabrication } from './customFabricationDetector.js';
+import { getCanonicalBrandWebsite } from './brandLogos.js';
 
 const ALLOWED_CATEGORIES = Object.keys(TAXONOMY).join(', ');
 const ALLOWED_SUB_CATEGORIES = Object.values(TAXONOMY).flatMap(cat => Object.keys(cat)).join(', ');
@@ -141,25 +144,42 @@ Return ONLY valid JSON strictly matching the schema:
 }`;
 
 /**
- * Stage 1: Identification (Simple Global Scope) with Schema Retry
+ * Stage 1: Identification (Simple Global Scope) with Schema Retry + Google Grounded Search
  */
-export async function veMatchSimple(description, brand, modelList = [], providerModel = null, imageEvidence = []) {
+export async function veMatchSimple(description, brand, modelList = [], providerModel = null, imageEvidence = [], opts = {}) {
     return withRetry(async () => {
-        const system = VE_MATCH_SIMPLE_SYSTEM(brand, modelList);
+        const officialSite = opts.officialSite || getCanonicalBrandWebsite(brand) || '';
+        const shouldGround = Boolean(opts.useSearch) || modelList.length === 0;
+        const siteHint = officialSite ? `\nOfficial Brand Website (GCC/Global): ${officialSite}` : '';
+        const groundingHint = shouldGround
+            ? `\n### 🌐 WEB-FIRST GOOGLE SEARCH GROUNDING ENABLED:
+1. SEARCH THE WEB (preferring ${officialSite || `${brand}'s official website`} and Architonic) for the SINGLE BEST real, currently sold model from "${brand}" that satisfies EVERY detail of the specification (shape: circular/round vs rectangular; mechanism: height-adjustable/sit-stand vs fixed; grade: executive/manager vs staff workstation; complete bed+mattress divan set vs bare mattress; closed cupboard/wardrobe with mirror vs open shelving; exact TV screen inches / appliance capacity).
+2. COMPARE WITH OUR EXISTING CATALOG LIST ABOVE:
+   - If the best real model ALREADY exists in our catalog list above, return its EXACT verbatim model name from the list.
+   - If "${brand}" makes a BETTER, real model on its official website/Architonic that is NOT in our catalog list yet (e.g. an executive sit-stand desk, a true circular meeting table, a newly released series), return that EXACT official web model name AND include its official product page URL in "websiteUrl" so our system can scrape its details/image and save it to our DB!
+3. NEVER invent fake model names. NEVER select "ROUND Multipurpose" for a circular/diameter tabletop (Narbutas ROUND is rectangular with round legs). NEVER select open shelving for a closed cupboard/wardrobe. NEVER select a bare mattress for a Bed with Mattress set.`
+            : '';
+        const system = VE_MATCH_SIMPLE_SYSTEM(brand, modelList) + siteHint + groundingHint;
         let user = `Description: "${description}"`;
         if (imageEvidence && imageEvidence.length > 0) {
-            user += `\nImage Metadata & OCR Context: ${JSON.stringify(imageEvidence)}`;
+            user += `\nImage Metadata & Visual/OCR Context: ${JSON.stringify(imageEvidence)}`;
+        }
+        if (opts.lensCandidates && opts.lensCandidates.length > 0) {
+            user += `\nVisual Reverse-Image Candidates from BOQ Cell Photo: ${JSON.stringify(opts.lensCandidates.slice(0, 5))}`;
         }
 
-        console.log(`  🤖 [VE Match Simple] Matching: ${description.substring(0, 50)}...`);
+        console.log(`  🤖 [VE Match Simple] Matching: ${description.substring(0, 50)}...${shouldGround ? ' [Google Grounded Search]' : ''}`);
 
         try {
-            const parsed = await callWithSchemaRetry(system, user, VE_MATCH_SCHEMA, 2, providerModel, 'matching', false);
+            const parsed = await callWithSchemaRetry(system, user, VE_MATCH_SCHEMA, 2, providerModel, shouldGround ? 'grounding' : 'matching', shouldGround);
             if (!parsed || parsed.model === 'FAILED') throw new Error('AI failed to match');
+            const searchSources = Array.isArray(parsed._sources)
+                ? parsed._sources.filter((s) => s && s.url).map((s) => ({ url: s.url, title: s.title || '' }))
+                : [];
             if (parsed.status === 'no_match' || parsed.model === 'NO_CATALOG_MATCH') {
-                return { status: 'no_match', ...parsed };
+                return { status: 'no_match', ...parsed, ...(searchSources.length > 0 ? { searchSources } : {}) };
             }
-            return { status: 'success', ...parsed };
+            return { status: 'success', ...parsed, ...(searchSources.length > 0 ? { searchSources } : {}) };
         } catch (err) {
             console.error(`  ❌ [VE Match Simple] Failed for ${description}:`, err.message);
             throw err;
@@ -168,25 +188,42 @@ export async function veMatchSimple(description, brand, modelList = [], provider
 }
 
 /**
- * Stage 1: Identification (Advanced Categorical Scope) with Schema Retry
+ * Stage 1: Identification (Advanced Categorical Scope) with Schema Retry + Google Grounded Search
  */
-export async function veMatchAdvanced(description, brand, category, modelList = [], providerModel = null, imageEvidence = []) {
+export async function veMatchAdvanced(description, brand, category, modelList = [], providerModel = null, imageEvidence = [], opts = {}) {
     return withRetry(async () => {
-        const system = VE_MATCH_ADVANCED_SYSTEM(brand, category, modelList);
+        const officialSite = opts.officialSite || getCanonicalBrandWebsite(brand) || '';
+        const shouldGround = Boolean(opts.useSearch) || modelList.length === 0;
+        const siteHint = officialSite ? `\nOfficial Brand Website (GCC/Global): ${officialSite}` : '';
+        const groundingHint = shouldGround
+            ? `\n### 🌐 WEB-FIRST GOOGLE SEARCH GROUNDING ENABLED:
+1. SEARCH THE WEB (preferring ${officialSite || `${brand}'s official website`} and Architonic) for the SINGLE BEST real, currently sold model from "${brand}" within "${category}" that satisfies EVERY detail of the specification (shape: circular/round vs rectangular; mechanism: height-adjustable/sit-stand vs fixed; grade: executive/manager vs staff workstation; complete bed+mattress divan set vs bare mattress; closed cupboard/wardrobe with mirror vs open shelving; exact TV screen inches / appliance capacity).
+2. COMPARE WITH OUR EXISTING CATALOG LIST ABOVE:
+   - If the best real model ALREADY exists in our catalog list above, return its EXACT verbatim model name from the list.
+   - If "${brand}" makes a BETTER, real model on its official website/Architonic that is NOT in our catalog list yet, return that EXACT official web model name AND include its official product page URL in "websiteUrl" so our system can scrape its details/image and save it to our DB!
+3. NEVER invent fake model names. NEVER select "ROUND Multipurpose" for a circular/diameter tabletop. NEVER select open shelving for a closed cupboard/wardrobe. NEVER select a bare mattress for a Bed with Mattress set.`
+            : '';
+        const system = VE_MATCH_ADVANCED_SYSTEM(brand, category, modelList) + siteHint + groundingHint;
         let user = `Description: "${description}" within "${category}" scope.`;
         if (imageEvidence && imageEvidence.length > 0) {
-            user += `\nImage Metadata & OCR Context: ${JSON.stringify(imageEvidence)}`;
+            user += `\nImage Metadata & Visual/OCR Context: ${JSON.stringify(imageEvidence)}`;
+        }
+        if (opts.lensCandidates && opts.lensCandidates.length > 0) {
+            user += `\nVisual Reverse-Image Candidates from BOQ Cell Photo: ${JSON.stringify(opts.lensCandidates.slice(0, 5))}`;
         }
 
-        console.log(`  🤖 [VE Match Advanced] Matching: ${description.substring(0, 50)}... in ${category}`);
+        console.log(`  🤖 [VE Match Advanced] Matching: ${description.substring(0, 50)}... in ${category}${shouldGround ? ' [Google Grounded Search]' : ''}`);
 
         try {
-            const parsed = await callWithSchemaRetry(system, user, VE_MATCH_SCHEMA, 2, providerModel, 'matching', false);
+            const parsed = await callWithSchemaRetry(system, user, VE_MATCH_SCHEMA, 2, providerModel, shouldGround ? 'grounding' : 'matching', shouldGround);
             if (!parsed || parsed.model === 'FAILED') throw new Error('AI failed to match');
+            const searchSources = Array.isArray(parsed._sources)
+                ? parsed._sources.filter((s) => s && s.url).map((s) => ({ url: s.url, title: s.title || '' }))
+                : [];
             if (parsed.status === 'no_match' || parsed.model === 'NO_CATALOG_MATCH') {
-                return { status: 'no_match', ...parsed };
+                return { status: 'no_match', ...parsed, ...(searchSources.length > 0 ? { searchSources } : {}) };
             }
-            return { status: 'success', ...parsed };
+            return { status: 'success', ...parsed, ...(searchSources.length > 0 ? { searchSources } : {}) };
         } catch (err) {
             console.error(`  ❌ [VE Match Advanced] Failed for ${description}:`, err.message);
             throw err;
@@ -282,42 +319,66 @@ export async function veGetProductDetails(brand, model, providerModel = null, di
 }
 
 /**
- * Map-Reduce Routing Agent (Bulletproofed with schema validation & retry)
- * Categorizes items into functional groups to optimize downstream AI matching.
+ * Deterministic-First FF&E Category Router (0 dropped IDs, instant on 400+ row BOQs).
+ * Maps every item cleanly into the 7 GCC procurement lanes:
+ *   desking | seating | softSeating | beds | lockers | accessories | custom
  */
+export function routeSingleItemToLane(desc = '') {
+    const text = String(desc || '').trim();
+    if (!text) return 'accessories';
+
+    // 1. Explicit custom-made / bespoke fabrication items (local joinery / local vendors)
+    const fab = detectCustomFabrication(text, '', []);
+    if (fab?.isCustomFabrication || /\b(custom[\s-]?made|bespoke|made\s*to\s*order|tailor[\s-]?made|custom\s*(?:fabric|bar\s*counter|buffet|cloth\s*storage|steps|mdf|joinery))\b/i.test(text)) {
+        return 'custom';
+    }
+
+    // 2. Classify with our comprehensive furnishing taxonomy
+    const cat = classifyFurnishingCategory(text);
+
+    if (cat === 'steelStorage' || cat === 'heavyDutyAndMobileFiling' || /\b(lockers?|staff\s*locker|steel\s*locker|metal\s*locker)\b/i.test(text)) {
+        return 'lockers';
+    }
+    if (cat === 'bedsAndAccommodation' || /\b(mattress(?:es)?|matters|bedding|pillows?|comforter|sleep\s*ezze|single\s*bed|double\s*bed|bunk\s*bed|side\s*table\s*for\s*bed)\b/i.test(text)) {
+        return 'beds';
+    }
+    if (cat === 'softSeating' || cat === 'benchesAndPublicSeating' || cat === 'outdoorSeating' || cat === 'customLandscapeAndTerrazzo'
+        || /\b(majlis|bean\s*bag|puff\s*seat|modular\s*seat|modular\s*sofa|sofa|lounge|arm\s*chair|ottoman|pouf)\b/i.test(text)) {
+        return 'softSeating';
+    }
+    if (cat === 'taskSeating' || cat === 'diningSeating' || cat === 'classroomAndStackable' || cat === 'foldingAndPortableSeating' || cat === 'auditoriumAndTheater' || cat === 'cinemaSeating'
+        || /\b(chair|stool|seating)\b/i.test(text) && !/\b(sofa|lounge|arm\s*chair|table|desk)\b/i.test(text)) {
+        return 'seating';
+    }
+    if (cat === 'desking' || cat === 'tables' || cat === 'storage'
+        || /\b(desk|workstation|cubical|cubicle|table|cabinet|cupboard|cupord|storage|pedestal|credenza|rack|podium|study\s*table|tv\s*table)\b/i.test(text)) {
+        return 'desking';
+    }
+    return 'accessories';
+}
+
 export async function veRouteCategories(items, providerModel = null) {
-    return withRetry(async () => {
-        const system = `You are a high-speed FF&E routing agent. Categorize the provided items.
-CRITICAL: Output ONLY valid JSON exactly matching this structure, with no markdown:
-{
-  "desking": ["id1"],
-  "seating": ["id2"],
-  "softSeating": [],
-  "beds": [],
-  "accessories": []
-}`;
+    const lanes = {
+        desking: [],
+        seating: [],
+        softSeating: [],
+        beds: [],
+        lockers: [],
+        accessories: [],
+        custom: []
+    };
 
-        const itemsList = items.map(item => `ID: "${item.id}" | Desc: "${item.desc}"`).join('\n');
-        const user = `Categorize these items:\n${itemsList}`;
+    for (const item of (items || [])) {
+        const id = String(item.id);
+        const lane = routeSingleItemToLane(item.desc || item.description || '');
+        lanes[lane].push(id);
+    }
 
-        console.log(`  🚀 [VE Route] Sending ${items.length} items to AI Router...`);
-        const result = await callGoogle(system, user, false, providerModel, 'matching');
+    console.log(
+        `  🧭 [VE Route] Routed ${items?.length || 0} items deterministically: ` +
+        `desking=${lanes.desking.length}, seating=${lanes.seating.length}, softSeating=${lanes.softSeating.length}, ` +
+        `beds=${lanes.beds.length}, lockers=${lanes.lockers.length}, accessories=${lanes.accessories.length}, custom=${lanes.custom.length}`
+    );
 
-        if (!result || typeof result !== 'object') throw new Error("Router returned non-object");
-        if (result.desking === undefined && result.seating === undefined && result.softSeating === undefined && result.beds === undefined && result.accessories === undefined) {
-            throw new Error("Router returned invalid schema, missing category arrays");
-        }
-
-        return {
-            desking: Array.isArray(result.desking) ? result.desking.map(String) : [],
-            seating: Array.isArray(result.seating) ? result.seating.map(String) : [],
-            softSeating: Array.isArray(result.softSeating) ? result.softSeating.map(String) : [],
-            beds: Array.isArray(result.beds) ? result.beds.map(String) : [],
-            accessories: Array.isArray(result.accessories) ? result.accessories.map(String) : [],
-            status: 'success'
-        };
-    }, 3, 2000).catch(err => {
-        console.error(`  ❌ [VE Route] Categorization failed after retries:`, err.message);
-        return { desking: [], seating: [], softSeating: [], beds: [], accessories: [], status: 'error', error_message: err.message };
-    });
+    return { ...lanes, status: 'success' };
 }

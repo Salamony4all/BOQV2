@@ -502,12 +502,50 @@ export async function callGoogle(systemPrompt, userPrompt, useSearch = false, mo
         );
         const text = result.response.text();
 
+        // Extract and resolve live Google Search grounding chunk URLs so downstream scrapers
+        // get direct official manufacturer / Architonic product page URLs instead of guessing!
+        let resolvedSources = [];
+        if (attachSearch) {
+            const rawChunks = result.response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+            const webChunks = rawChunks
+                .map((c) => ({ url: c?.web?.uri || '', title: c?.web?.title || '' }))
+                .filter((c) => c.url && /^https?:\/\//i.test(c.url))
+                .slice(0, 6);
+            if (webChunks.length > 0) {
+                const resolved = await Promise.all(webChunks.map(async (c) => {
+                    if (!c.url.includes('grounding-api-redirect')) return c;
+                    const ctrl = new AbortController();
+                    const t = setTimeout(() => ctrl.abort(), 2500);
+                    try {
+                        const r = await fetch(c.url, { method: 'HEAD', redirect: 'follow', signal: ctrl.signal });
+                        if (r?.url && !r.url.includes('grounding-api-redirect')) {
+                            return { url: r.url, title: c.title };
+                        }
+                    } catch {
+                        // Some sites block HEAD — skip slow GET inside hot path
+                    } finally {
+                        clearTimeout(t);
+                    }
+                    return null;
+                }));
+                const seenU = new Set();
+                resolvedSources = resolved
+                    .filter((s) => s && s.url && !seenU.has(s.url) && seenU.add(s.url))
+                    // Prefer HTML product pages ahead of PDF datasheets
+                    .sort((a, b) => (/\.pdf(\?|$)/i.test(a.url) ? 1 : 0) - (/\.pdf(\?|$)/i.test(b.url) ? 1 : 0));
+            }
+        }
+
         if (process.env.DEBUG_AI === 'true') {
             console.log(`\n🤖 [AI Raw Response] (${attachSearch ? 'Search' : 'Direct'} | ${candidateModel}):\n${text.substring(0, 500)}...`);
         }
 
         try {
-            return safeParseJSON(text);
+            const parsed = safeParseJSON(text);
+            if (parsed && typeof parsed === 'object' && resolvedSources.length > 0) {
+                Object.defineProperty(parsed, '_sources', { value: resolvedSources, enumerable: false });
+            }
+            return parsed;
         } catch (parseErr) {
             if (text && (text.toLowerCase().includes('failed') || text.toLowerCase().includes('not found'))) {
                 return { model: 'FAILED', logic: text };

@@ -9,78 +9,108 @@
       "imageUrl": "",
       "websiteUrl": "https://encoreseating.com",
       "lastUpdated": "2026-09-01T12:03:55.843Z",
-      "subCategory": "",
-      "mainCategory": "Furniture"
+      "subCategory": "Coffee & Side Tables",
+      "mainCategory": "Desk & Table",
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Coffee & Side Tables"
+      }
     },
     {
       "brand": "Encore Seating",
       "model": "Lounge & Modular",
       "family": "",
-      "mainCategory": "products",
-      "subCategory": "Lounge Chairs",
+      "mainCategory": "Soft Seating",
+      "subCategory": "Lounge Chairs & Armchairs",
       "description": "Lounge & Modular",
       "imageUrl": "https://encoreseating.com/app/uploads/2024/12/Hoom-Lounge_03-1-aspect-ratio-1920-432-1.jpg",
       "websiteUrl": "https://encoreseating.com/products/seating/lounge-modular/",
       "officialProductUrl": "https://encoreseating.com/products/seating/lounge-modular/",
       "source": "AI-Specialist-Discovery",
       "verified": true,
-      "lastUpdated": "2026-09-04T18:54:44.886Z"
+      "lastUpdated": "2026-09-04T18:54:44.886Z",
+      "category": "Soft Seating",
+      "normalization": {
+        "category": "Soft Seating",
+        "subCategory": "Lounge Chairs & Armchairs"
+      }
     },
     {
       "brand": "Encore Seating",
       "model": "Guest & Stackable",
       "family": "",
-      "mainCategory": "products",
-      "subCategory": "Conference Chairs",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "description": "Guest & Stackable",
       "imageUrl": "https://encoreseating.com/app/uploads/2024/12/Hoom_Guest_02-1-aspect-ratio-1920-432-5.jpg",
       "websiteUrl": "https://encoreseating.com/products/seating/guest-stackable/",
       "officialProductUrl": "https://encoreseating.com/products/seating/guest-stackable/",
       "source": "AI-Specialist-Discovery",
       "verified": true,
-      "lastUpdated": "2026-09-04T18:54:48.766Z"
+      "lastUpdated": "2026-09-04T18:54:48.766Z",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "Encore Seating",
       "model": "Multi Use",
       "family": "",
-      "mainCategory": "products",
-      "subCategory": "Conference Chairs",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "description": "Multi Use",
       "imageUrl": "https://encoreseating.com/app/uploads/2022/01/Kitsy-1-scaled-aspect-ratio-1920-432-scaled.jpg",
       "websiteUrl": "https://encoreseating.com/products/seating/multi-use/",
       "officialProductUrl": "https://encoreseating.com/products/seating/multi-use/",
       "source": "AI-Specialist-Discovery",
       "verified": true,
-      "lastUpdated": "2026-09-04T18:54:51.516Z"
+      "lastUpdated": "2026-09-04T18:54:51.516Z",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "Encore Seating",
       "model": "Executive & Task",
       "family": "",
-      "mainCategory": "products",
-      "subCategory": "Conference Chairs",
+      "mainCategory": "Office Seating",
+      "subCategory": "Meeting & Visitor Chairs",
       "description": "Executive & Task",
       "imageUrl": "https://encoreseating.com/app/uploads/2021/09/Espo-Conference-Environment-aspect-ratio-1920-432-3.jpg",
       "websiteUrl": "https://encoreseating.com/products/seating/executive-task/",
       "officialProductUrl": "https://encoreseating.com/products/seating/executive-task/",
       "source": "AI-Specialist-Discovery",
       "verified": true,
-      "lastUpdated": "2026-09-04T18:54:54.263Z"
+      "lastUpdated": "2026-09-04T18:54:54.263Z",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Meeting & Visitor Chairs"
+      }
     },
     {
       "brand": "Encore Seating",
       "model": "Stools",
       "family": "",
-      "mainCategory": "products",
-      "subCategory": "Conference Chairs",
+      "mainCategory": "Office Seating",
+      "subCategory": "Bar & High Stools",
       "description": "Stools",
       "imageUrl": "https://encoreseating.com/app/uploads/2024/12/Hoom-Stools_01-1-aspect-ratio-1920-432.jpg",
       "websiteUrl": "https://encoreseating.com/products/seating/stools/",
       "officialProductUrl": "https://encoreseating.com/products/seating/stools/",
       "source": "AI-Specialist-Discovery",
       "verified": true,
-      "lastUpdated": "2026-09-04T18:54:57.009Z"
+      "lastUpdated": "2026-09-04T18:54:57.009Z",
+      "category": "Office Seating",
+      "normalization": {
+        "category": "Office Seating",
+        "subCategory": "Bar & High Stools"
+      }
     }
   ],
   "source": "VE-Prescan-Discovery",
