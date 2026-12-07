@@ -5,8 +5,10 @@ import AIPresentationModal from './AIPresentationModal';
 import SpecialistModal from './SpecialistModal';
 import CostingModal from './CostingModal';
 import BrandDropdown from './BrandDropdown';
+import RowCatalogSearchButton, { buildCatalogSearchIndex } from './RowCatalogSearchButton';
 import MultiImageCell from './MultiImageCell';
 import ImageGalleryModal from './ImageGalleryModal';
+import DesignBuildButton from './DesignBuildButton';
 import styles from '../styles/ValueEngineeredModal.module.css';
 import mbs from '../styles/MultiBudgetModal.module.css';
 import afStyles from '../styles/AutoFillSelectModal.module.css';
@@ -15,6 +17,15 @@ import { useProject } from '../context/ProjectContext';
 import { useTheme } from '../context/ThemeContext';
 import { getApiBase } from '../utils/apiBase';
 import { getFullUrl } from '../utils/urlUtils';
+import {
+    exportInitialOfferPdf,
+    exportInitialOfferExcel,
+    exportInitialPresentationPptx,
+    exportInitialPresentationPdf,
+    exportInitialMasPdf,
+    exportInitialRfqByBrand,
+    sanitizeFileSlug
+} from '../utils/offerInitialExports';
 import { findDescColumn, cellImageUrls } from '../utils/boqUtils';
 import { recategorizeBoqRows } from '../utils/boqGroupingUtils';
 import { isHospitalityProject } from '../utils/hospitalityTier';
@@ -146,7 +157,8 @@ export default function ValueEngineeredModal({
     onUploadBoq, onUploadPlan, planPreviewUrl, planPreviewType, planPreviewName,
     seededItems, ref
 }) {
-    const { aiSettings } = useCompanyProfile();
+    const profile = useCompanyProfile();
+    const { aiSettings } = profile;
     const { project, projectMeta, openProjectSettings } = useProject();
     const { theme } = useTheme();
 
@@ -197,6 +209,8 @@ export default function ValueEngineeredModal({
     const [openFinishPopoverKey, setOpenFinishPopoverKey] = useState(null);
     const [isCostingOpen, setIsCostingOpen] = useState(false);
     const [costingFactors, setCostingFactors] = useState(null);
+    const [includeOriginalComparison, setIncludeOriginalComparison] = useState(true);
+    const [exportingFormat, setExportingFormat] = useState(null);
 
     const [isConfigOpen, setIsConfigOpen] = useState(false);
     const [brandMode, setBrandMode] = useState('auto_detect');
@@ -711,6 +725,100 @@ export default function ValueEngineeredModal({
         }
     };
 
+    const buildVeInitialExportOptions = () => {
+        const projSlug = sanitizeFileSlug(project?.projectName || planPreviewName || '', '');
+        const baseSlug = ['ValueEngineered', projSlug].filter(Boolean).join('_');
+        const parsedVat = parseFloat(project?.vatPercent);
+        const effectiveCosting = costingFactors || {
+            toCurrency: 'AED',
+            vat: Number.isFinite(parsedVat) ? parsedVat : 5
+        };
+        return {
+            rows,
+            allBrands: localBrands,
+            baseSlug,
+            project: {
+                ...project,
+                projectName: project?.projectName || planPreviewName || 'Value Engineered Offer'
+            },
+            company: profile,
+            costingFactors: effectiveCosting,
+            recategorizeMode,
+            setExportMode,
+            exportSetOptions,
+            includeComparison: includeOriginalComparison,
+            getFinishes: getRowEffectiveFinishes
+        };
+    };
+
+    const runVeInitialExport = async (key, fn, label) => {
+        if (exportingFormat) return;
+        if (!rows || rows.length === 0) return alert('No data to export');
+        setExportingFormat(key);
+        try {
+            await fn();
+        } catch (err) {
+            console.error(`[ValueEngineered ${label}] Export failed:`, err);
+            alert(`Failed to export ${label}: ${err?.message || 'Unknown error'}`);
+        } finally {
+            setExportingFormat(null);
+        }
+    };
+
+    const handleVeExportPDF = () => runVeInitialExport('offer_pdf', () => {
+        const opts = buildVeInitialExportOptions();
+        return exportInitialOfferPdf({
+            ...opts,
+            title: 'Value Engineered Commercial Offer',
+            filename: `${opts.baseSlug}_Offer.pdf`
+        });
+    }, 'Offer PDF');
+
+    const handleVeExportExcel = () => runVeInitialExport('offer_excel', () => {
+        const opts = buildVeInitialExportOptions();
+        return exportInitialOfferExcel({
+            ...opts,
+            title: 'Value Engineered Commercial Offer',
+            sheetName: 'Value Engineered Offer',
+            filename: `${opts.baseSlug}_Offer.xlsx`
+        });
+    }, 'Offer Excel');
+
+    const handleVeExportPPTX = () => runVeInitialExport('pptx', () => {
+        const opts = buildVeInitialExportOptions();
+        return exportInitialPresentationPptx({
+            ...opts,
+            title: 'Value Engineered Technical & Design Proposal',
+            filename: `${opts.baseSlug}_Presentation.pptx`
+        });
+    }, 'Presentation PPTX');
+
+    const handleVeExportPresentationPDF = () => runVeInitialExport('pres_pdf', () => {
+        const opts = buildVeInitialExportOptions();
+        return exportInitialPresentationPdf({
+            ...opts,
+            title: 'Value Engineered Technical & Design Proposal',
+            filename: `${opts.baseSlug}_Presentation.pdf`
+        });
+    }, 'Presentation PDF');
+
+    const handleVeExportMAS = () => runVeInitialExport('mas', () => {
+        const opts = buildVeInitialExportOptions();
+        return exportInitialMasPdf({
+            ...opts,
+            title: 'Value Engineered Material Approval Sheet (MAS)',
+            filename: `${opts.baseSlug}_MAS.pdf`
+        });
+    }, 'MAS PDF');
+
+    const handleVeExportRFQ = () => runVeInitialExport('rfq', () => {
+        const opts = buildVeInitialExportOptions();
+        return exportInitialRfqByBrand({
+            ...opts,
+            filenamePrefix: `RFQ_VE_By_Brand`
+        });
+    }, 'RFQ by Brand');
+
     useEffect(() => {
         if (isOpen) {
             // Only load data automatically if we don't have any rows yet
@@ -733,6 +841,39 @@ export default function ValueEngineeredModal({
 
     const applyProductFieldChange = (target, field, value) => {
         const row = { ...target };
+
+        if (field === 'catalogPick' && value?.product) {
+            const { brand, brandName, product, mainCategory, subCategory, family, model } = value;
+            const resolvedBrandName = brandName || brand?.name || product.brand || '';
+            row.selectedBrand = resolvedBrandName;
+            row.brandLogo = brand?.logo || localBrands.find(b => b.name === resolvedBrandName)?.logo || '';
+            row.selectedMainCat = mainCategory || product.mainCategory || product.category || product.normalization?.category || '';
+            row.selectedSubCat = subCategory || product.subCategory || product.normalization?.subCategory || '';
+            row.selectedFamily = family || product.family || '';
+            row.selectedModel = model || product.model || product.name || '';
+            row.selectedModelUrl = product.productUrl || product.imageUrl || '';
+            row.brandImage = product.imageUrl || '';
+            row.brandDesc = product.description || product.name || row.selectedModel;
+            row.code = product.skuCode || product.code || resolveFitoutSkuCode({ model: row.selectedModel, description: row.brandDesc }) || row.code || '';
+            row.finishes = resolveItemFinishes({
+                brand: row.selectedBrand,
+                code: row.code,
+                model: row.selectedModel,
+                description: row.brandDesc || row.description,
+                category: row.selectedMainCat,
+                finishes: product.finishes
+            }, projectPalette);
+            const basePrice = parseFloat(product.price) || 0;
+            if (basePrice > 0) {
+                row.rate = basePrice.toFixed(2);
+                row.basePrice = basePrice;
+            }
+            const qty = parseFloat(row.qty) || 0;
+            if (qty > 0 && basePrice > 0) row.amount = (qty * basePrice).toFixed(2);
+            if (!row.unit) row.unit = product.unit || 'Nos';
+            row.aiStatus = 'success';
+            return row;
+        }
 
         if (field === 'selectedBrand') {
             row.selectedBrand = value;
@@ -1531,10 +1672,13 @@ export default function ValueEngineeredModal({
         Object.entries(modelGroups).forEach(([modelName, items]) => {
             items.forEach((entry, i) => {
                 const cat = entry.subCategory || entry.mainCategory || 'Misc';
+                const displayTitle = (entry.name && String(entry.name).toLowerCase().trim() !== String(modelName).toLowerCase().trim())
+                    ? `${modelName} — ${entry.name}`
+                    : modelName;
                 const snippet = entry.description ? entry.description.substring(0, 25) + '...' : `Variant ${i + 1}`;
                 const rawUrl = entry.productUrl || entry.imageUrl || '';
                 const uid = rawUrl ? `${rawUrl}::${modelName}::${i}` : `model_${modelName}_${i}`;
-                modelOptions.push({ value: uid, rawUrl, label: items.length > 1 ? `[${cat}] ${modelName} (${snippet})` : `[${cat}] ${modelName}`, rawModel: modelName });
+                modelOptions.push({ value: uid, rawUrl, label: items.length > 1 ? `[${cat}] ${displayTitle} (${snippet})` : `[${cat}] ${displayTitle}`, rawModel: modelName });
             });
         });
 
@@ -1657,12 +1801,21 @@ export default function ValueEngineeredModal({
                             {sub.aiStatus === 'processing' ? (
                                 <div className={mbs.aiLoadingCell}><div className={mbs.tinySpinner} /><span style={{ fontSize: '0.72rem' }}>Matching…</span></div>
                             ) : (
-                                <BrandDropdown
-                                    brands={localBrands.filter(b => b && b.name && !b.name.toLowerCase().includes('fitout'))}
-                                    selectedBrands={sub.selectedBrand}
-                                    onSelect={(b) => handleSetSubItemChange(parentIndex, subIndex, 'selectedBrand', b.name)}
-                                    placeholder="Select Brand…"
-                                />
+                                <div className={mbs.brandDropdownRow}>
+                                    <div className={mbs.brandDropdownFlex}>
+                                        <BrandDropdown
+                                            brands={localBrands.filter(b => b && b.name)}
+                                            selectedBrands={sub.selectedBrand}
+                                            onSelect={(b) => handleSetSubItemChange(parentIndex, subIndex, 'selectedBrand', b.name)}
+                                            placeholder="Select Brand / FitOut…"
+                                        />
+                                    </div>
+                                    <RowCatalogSearchButton
+                                        catalogIndex={catalogSearchIndex}
+                                        initialQuery={sub.description || sub.selectedModel || ''}
+                                        onSelectProduct={(pick) => handleSetSubItemChange(parentIndex, subIndex, 'catalogPick', pick)}
+                                    />
+                                </div>
                             )}
                         </div>
                         {sub.selectedBrand && (
@@ -2048,12 +2201,21 @@ export default function ValueEngineeredModal({
                                         {row.aiStatus === 'processing' ? (
                                             <div className={mbs.aiLoadingCell}><div className={mbs.tinySpinner} /><span style={{ fontSize: '0.72rem' }}>AI Matching…</span></div>
                                         ) : (
-                                            <BrandDropdown
-                                                brands={localBrands.filter(b => b && b.name && !b.name.toLowerCase().includes('fitout'))}
-                                                selectedBrands={row.selectedBrand}
-                                                onSelect={(b) => handleVeCellChange(index, 'selectedBrand', b.name)}
-                                                placeholder="Select Brand…"
-                                            />
+                                            <div className={mbs.brandDropdownRow}>
+                                                <div className={mbs.brandDropdownFlex}>
+                                                    <BrandDropdown
+                                                        brands={localBrands.filter(b => b && b.name)}
+                                                        selectedBrands={row.selectedBrand}
+                                                        onSelect={(b) => handleVeCellChange(index, 'selectedBrand', b.name)}
+                                                        placeholder="Select Brand / FitOut…"
+                                                    />
+                                                </div>
+                                                <RowCatalogSearchButton
+                                                    catalogIndex={catalogSearchIndex}
+                                                    initialQuery={row.description || row.selectedModel || ''}
+                                                    onSelectProduct={(pick) => handleVeCellChange(index, 'catalogPick', pick)}
+                                                />
+                                            </div>
                                         )}
                                     </div>
 
@@ -2159,8 +2321,10 @@ export default function ValueEngineeredModal({
         );
     };
 
+    const catalogSearchIndex = useMemo(() => buildCatalogSearchIndex(localBrands), [localBrands]);
+
     const furnitureBrands = useMemo(() => {
-        const base = localBrands.filter(b => !b.name?.toLowerCase().includes('fitout'));
+        const base = localBrands.filter(b => b && !b.isSystemCatalog && !b.name?.toLowerCase().includes('fitout'));
         const existingLower = new Set(base.map(b => String(b.name || '').toLowerCase().trim()));
         const extras = GCC_VIRTUAL_BRANDS.filter(vb => !existingLower.has(vb.name.toLowerCase()));
         return [...base, ...extras];
@@ -3252,32 +3416,104 @@ export default function ValueEngineeredModal({
 
                     </div>
 
-                    <div className={mbs.footer} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
-                        {rows.some(r => (r.setType && r.setType !== 'single') || r.setOption) ? (
-                            <div className={mbs.setExportControl}>
-                                <span>Sets ({rows.filter(r => r.setType && r.setType !== 'single').length}):</span>
-                                <select
-                                    className={mbs.setExportSelect}
-                                    value={setExportMode}
-                                    onChange={e => setSetExportMode(e.target.value)}
-                                    title="How set rows are written into the offer"
-                                >
-                                    <option value="lump_sum">One line per set (keeps BOQ rows)</option>
-                                    <option value="include_sub_items">Set line + components (12.1, 12.2…)</option>
-                                </select>
-                                <label className={mbs.setExportCheck} title="Adds each matched alternative (e.g. set of folding tables) as an extra line marked Optional — not counted in totals">
-                                    <input type="checkbox" checked={exportSetOptions} onChange={e => setExportSetOptions(e.target.checked)} />
-                                    Include options as optional lines
-                                </label>
-                            </div>
-                        ) : <div />}
-                        <button
-                            className={mbs.applyCostingBtn}
-                            disabled={rows.length === 0}
-                            onClick={() => setIsCostingOpen(true)}
-                        >
-                            Apply Costing & Review
-                        </button>
+                    <div className={mbs.footer}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '0.75rem', flexWrap: 'wrap' }}>
+                            {rows.some(r => (r.setType && r.setType !== 'single') || r.setOption) ? (
+                                <div className={mbs.setExportControl}>
+                                    <span>Sets ({rows.filter(r => r.setType && r.setType !== 'single').length}):</span>
+                                    <select
+                                        className={mbs.setExportSelect}
+                                        value={setExportMode}
+                                        onChange={e => setSetExportMode(e.target.value)}
+                                        title="How set rows are written into the offer"
+                                    >
+                                        <option value="lump_sum">One line per set (keeps BOQ rows)</option>
+                                        <option value="include_sub_items">Set line + components (12.1, 12.2…)</option>
+                                    </select>
+                                    <label className={mbs.setExportCheck} title="Adds each matched alternative (e.g. set of folding tables) as an extra line marked Optional — not counted in totals">
+                                        <input type="checkbox" checked={exportSetOptions} onChange={e => setExportSetOptions(e.target.checked)} />
+                                        Include options as optional lines
+                                    </label>
+                                </div>
+                            ) : <div />}
+                            <button
+                                className={mbs.applyCostingBtn}
+                                disabled={rows.length === 0}
+                                onClick={() => setIsCostingOpen(true)}
+                            >
+                                Apply Costing & Review
+                            </button>
+                        </div>
+
+                        <div className={mbs.footerDivider} />
+
+                        <div className={mbs.exportGroup}>
+                            <label
+                                className={mbs.compareToggleLabel}
+                                title="Include side-by-side Original BOQ Description & Reference Image comparison against Selected Brand Description & Photo in exports"
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={includeOriginalComparison}
+                                    onChange={(e) => setIncludeOriginalComparison(e.target.checked)}
+                                    disabled={Boolean(exportingFormat)}
+                                />
+                                <span>Original vs Brand</span>
+                            </label>
+                            <DesignBuildButton
+                                compact
+                                getTables={() => buildVeOffer(rows, costingFactors || CATALOGUE_PRICES).formattedData.tables}
+                                title="Value Engineered offer"
+                            />
+                            <button
+                                className={mbs.exportBtn}
+                                onClick={handleVeExportPDF}
+                                disabled={rows.length === 0 || Boolean(exportingFormat)}
+                                title="Export Value Engineered Offer PDF (with Original vs Brand comparison)"
+                            >
+                                {exportingFormat === 'offer_pdf' ? 'Exporting PDF…' : 'Offer PDF'}
+                            </button>
+                            <button
+                                className={mbs.exportBtn}
+                                onClick={handleVeExportExcel}
+                                disabled={rows.length === 0 || Boolean(exportingFormat)}
+                                title="Export Value Engineered Offer Excel (with Original vs Brand comparison)"
+                            >
+                                {exportingFormat === 'offer_excel' ? 'Exporting Excel…' : 'Offer Excel'}
+                            </button>
+                            <button
+                                className={mbs.exportBtn}
+                                onClick={handleVeExportPPTX}
+                                disabled={rows.length === 0 || Boolean(exportingFormat)}
+                                title="Export 16:9 PowerPoint Presentation (side-by-side Original vs Selected Brand slides)"
+                            >
+                                {exportingFormat === 'pptx' ? 'Exporting PPTX…' : 'Presentation'}
+                            </button>
+                            <button
+                                className={mbs.exportBtn}
+                                onClick={handleVeExportPresentationPDF}
+                                disabled={rows.length === 0 || Boolean(exportingFormat)}
+                                title="Export Presentation PDF (landscape Original vs Selected Brand comparison cards)"
+                            >
+                                {exportingFormat === 'pres_pdf' ? 'Exporting PDF…' : 'PDF'}
+                            </button>
+                            <button
+                                className={mbs.exportBtn}
+                                onClick={handleVeExportMAS}
+                                disabled={rows.length === 0 || Boolean(exportingFormat)}
+                                title="Export Material Approval Sheet (MAS) with Specified vs Proposed compliance table"
+                            >
+                                {exportingFormat === 'mas' ? 'Exporting MAS…' : 'MAS'}
+                            </button>
+                            <button
+                                className={`${mbs.exportBtn} ${mbs.exportRfqBtn}`}
+                                onClick={handleVeExportRFQ}
+                                disabled={rows.length === 0 || Boolean(exportingFormat)}
+                                title="Split Value Engineered BOQ by Brand into ready-to-send Supplier RFQ Excel sheets (ZIP pack)"
+                            >
+                                {exportingFormat === 'rfq' ? 'Exporting RFQ…' : 'RFQ by Brand'}
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

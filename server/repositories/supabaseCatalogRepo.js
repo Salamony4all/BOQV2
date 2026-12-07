@@ -176,6 +176,42 @@ function writeLocalCustomOverlay(items) {
   } catch { /* ignore */ }
 }
 
+export async function listFitoutCatalog({ q = '', trade = '' } = {}) {
+  let rows = [];
+  if (await hasNormalizedSchema()) {
+    try {
+      const client = supabaseAdmin || supabase;
+      let query = client.from('fitout_catalog').select(FITOUT_COLUMNS).order('code').limit(FITOUT_FULL_READ_LIMIT);
+      if (trade) query = query.ilike('trade', `%${trade}%`);
+      const { data, error } = await query;
+      if (!error && Array.isArray(data) && data.length > 0) rows = data;
+    } catch { /* fallback below */ }
+  }
+
+  if (rows.length === 0) {
+    rows = FITOUT_CATALOG_SEED.map((s, idx) => ({ id: s.code || `fitout-${idx}`, ...s }));
+    if (trade) rows = rows.filter(r => String(r.trade || '').toLowerCase().includes(trade.toLowerCase()));
+  } else {
+    // Merge any newer seed items not yet synced to Supabase fitout_catalog (e.g. WC-GRN-01, CL-MET-01)
+    const seenCodes = new Set(rows.map(r => String(r.code || '').toUpperCase().trim()));
+    for (const s of FITOUT_CATALOG_SEED) {
+      if (!seenCodes.has(String(s.code || '').toUpperCase().trim())) {
+        if (!trade || String(s.trade || '').toLowerCase().includes(trade.toLowerCase())) {
+          rows.push({ id: s.code, ...s });
+        }
+      }
+    }
+  }
+
+  if (q && q.trim()) {
+    const ql = q.toLowerCase().trim();
+    rows = rows.filter(r =>
+      `${r.code} ${r.name} ${r.trade} ${r.sub_trade} ${r.spec_mid || ''}`.toLowerCase().includes(ql)
+    );
+  }
+  return rows;
+}
+
 export async function listFabricationCatalog({ q = '', category = '', designBuildKind = '', shape = '' } = {}) {
   let rows = [];
   if (await hasNormalizedSchema()) {
@@ -196,6 +232,16 @@ export async function listFabricationCatalog({ q = '', category = '', designBuil
     if (category) rows = rows.filter(r => String(r.category || '').toLowerCase().includes(category.toLowerCase()));
     if (designBuildKind) rows = rows.filter(r => String(r.design_build_kind || '').toLowerCase() === designBuildKind.toLowerCase());
     if (shape) rows = rows.filter(r => String(r.shape || '').toLowerCase() === shape.toLowerCase());
+  } else {
+    // Merge any newer local fabrication templates not yet synced to Supabase fabrication_catalog
+    const seenSkus = new Set(rows.map(r => String(r.sku_code || '').toUpperCase().trim()));
+    for (const s of FABRICATION_CATALOG_SEED) {
+      if (seenSkus.has(String(s.sku_code || '').toUpperCase().trim())) continue;
+      if (category && !String(s.category || '').toLowerCase().includes(category.toLowerCase())) continue;
+      if (designBuildKind && String(s.design_build_kind || '').toLowerCase() !== designBuildKind.toLowerCase()) continue;
+      if (shape && String(s.shape || '').toLowerCase() !== shape.toLowerCase()) continue;
+      rows.push({ id: s.sku_code, ...s });
+    }
   }
 
   if (q && q.trim()) {
@@ -328,6 +374,14 @@ export async function searchFabricationHybrid({
 
   if (candidates.length === 0) {
     candidates = await listFabricationCatalog();
+  } else {
+    // Ensure newer local seed templates not yet in Supabase RPC are also ranked cleanly
+    const seenSkus = new Set(candidates.map(c => String(c.sku_code || '').toUpperCase().trim()));
+    for (const s of FABRICATION_CATALOG_SEED) {
+      if (!seenSkus.has(String(s.sku_code || '').toUpperCase().trim())) {
+        candidates.push({ id: s.sku_code, ...s });
+      }
+    }
   }
 
   // Re-rank with headline priority + Design & Build kind + shape + semantic vector similarity
@@ -375,7 +429,8 @@ export async function searchFabricationHybrid({
 const FITOUT_PRELIM_QUERY_RE = /\b(mobiliz|site\s*setup|temporary\s*(?:office|water|power)|hse|health\s*(?:&|and)\s*safety|debris|housekeeping|clean(?:ing)?|insurance|preliminar|handover)\b/i;
 
 const FITOUT_TRADE_INTENT_RULES = [
-  { queryRe: /\b(drywall|gypsum\s*(?:board\s*)?partition|plasterboard\s*partition)\b/i, codePrefix: 'PT-DRY-' },
+  { queryRe: /\b(cement\s*board\s*partition|moisture[\s-]?resistant.*partition)\b/i, codePrefix: 'PT-DRY-02' },
+  { queryRe: /\b(drywall|gypsum\s*(?:board\s*)?partition|plasterboard\s*partition|board\s*partition)\b/i, codePrefix: 'PT-DRY-' },
   { queryRe: /\b(glass\s*partition|glazed\s*partition|frameless\s*partition)\b/i, codePrefix: 'PT-GLS-' },
   { queryRe: /\b(tv|television|led\s*display|display\s*screen|digital\s*signage|projector|video\s*wall|\d{2}\s*[-"]?\s*inch\s*(?:led|lcd|uhd|4k|display|tv|screen))\b/i, codePrefix: 'MEP-AV-01' },
   // A toilet cubicle, door or roll holder is not a WC suite.
@@ -383,15 +438,25 @@ const FITOUT_TRADE_INTENT_RULES = [
   { queryRe: /\b(wash\s*basin|hand\s*basin|lavatory|countertop\s*(?:wash\s*)?basin|undermount\s*basin)\b/i, codePrefix: 'MEP-SAN-03' },
   { queryRe: /\b(shower\s*(?:unit|head|mixer|set|valve|column|system)|thermostatic\s*(?:shower|mixer)|hand\s*shower|rain\s*shower)\b/i, codePrefix: 'MEP-SAN-04' },
   { queryRe: /\b(pantry\s*sink|kitchen\s*sink|stainless.*sink)\b/i, codePrefix: 'MEP-SAN-01' },
-  { queryRe: /\bcarpet\b/i, codePrefix: 'FL-CPT-' },
-  { queryRe: /\b(porcelain|ceramic).*\btile|\btile\b.*\b(floor|porcelain|ceramic)\b/i, codePrefix: 'FL-POR-' },
-  { queryRe: /\bskirting\b/i, codePrefix: 'FN-SKT-' },
+  { queryRe: /\b(steel\s*false\s*ceiling|aluminum\s*perforated\s*ceiling|aluminium\s*perforated\s*ceiling|perforated\s*(?:metal|aluminum|aluminium|steel)\s*ceiling|metal\s*(?:tile|grid|false)\s*ceiling)\b/i, codePrefix: 'CL-MET-01' },
+  { queryRe: /\b(600\s*[x×]\s*600\s*(?:mm\s*)?(?:false\s*|acoustic\s*|grid\s*|mineral\s*)?ceiling|mineral\s*fiber.*ceiling|acoustic\s*(?:grid|tile)\s*ceiling)\b/i, codePrefix: 'CL-ACU-01' },
   { queryRe: /\b(gypsum.*ceiling|false\s*ceiling|suspended\s*ceiling)\b/i, codePrefix: 'CL-GYP-01' },
-  { queryRe: /\b(mineral\s*fiber.*ceiling|acoustic\s*(?:grid|tile)\s*ceiling)\b/i, codePrefix: 'CL-ACU-01' },
+  { queryRe: /\b(frosted\s*glass\s*door|glass\s*door|glazed\s*door|frameless.*door|glazed\s*swing.*door)\b/i, codePrefix: 'DR-GLS-01' },
   { queryRe: /\bswing\s*door\b/i, codePrefix: 'DR-SWG-' },
   { queryRe: /\bsliding\s*door\b/i, codePrefix: 'DR-SLD-01' },
-  { queryRe: /\b(downlight|panel\s*light|led\s*panel)\b/i, codePrefix: 'MEP-LGT-01' },
-  { queryRe: /\b(strip\s*light|linear\s*led|cove\s*led|led\s*strip)\b/i, codePrefix: 'MEP-LGT-02' },
+  { queryRe: /\b(recessed\s*spot\s*lights?|spot\s*lights?|mini\s*spot\s*lights?|downlights?|panel\s*light|led\s*panel)\b/i, codePrefix: 'MEP-LGT-01' },
+  { queryRe: /\b(linear\s*flush|led\s*linear|linear\s*profile\s*lights?|liner\s*profile\s*lights?|profile\s*lights?|hanging\s*(?:linear|liner)\s*profile|strip\s*light|cove\s*led|led\s*strip)\b/i, codePrefix: 'MEP-LGT-02' },
+  { queryRe: /\b(acrylic\s*(?:led\s*)?letters?|led\s*letters?|reception\s*signage|backlit\s*logo)\b/i, codePrefix: 'MEP-LOG-01' },
+  { queryRe: /\bskirting\b/i, codePrefix: 'FN-SKT-' },
+  { queryRe: /\b(spc\s*flooring|wooden\s*(?:spc\s*)?flooring|wood\s*flooring|lvt\s*flooring|vinyl\s*flooring|laminate\s*flooring|parquet)\b/i, codePrefix: 'FL-VNL-01' },
+  { queryRe: /\b(tile\s*carpet|carpet\s*tile|50\s*[x×]\s*50\s*cm.*carpet|modular\s*carpet)\b/i, codePrefix: 'FL-CPT-01' },
+  { queryRe: /\b(rolling\s*carpet|broadloom\s*carpet|wall[\s-]?to[\s-]?wall\s*carpet)\b/i, codePrefix: 'FL-CPT-02' },
+  { queryRe: /\bcarpet\b/i, codePrefix: 'FL-CPT-' },
+  { queryRe: /\b(porcelain|ceramic).*\btile|\btile\b.*\b(floor|porcelain|ceramic)\b/i, codePrefix: 'FL-POR-' },
+  { queryRe: /\b(wall\s*grass|natural\s*wall\s*grass|green\s*wall|moss\s*wall|artificial\s*grass\s*wall)\b/i, codePrefix: 'WC-GRN-01' },
+  { queryRe: /\b(cnc\s*laser[\s-]?cut|mdf\s*fence|fluted\s*(?:timber|wall|panel)|slatted\s*(?:acoustic|wall))\b/i, codePrefix: 'WC-FLT-01' },
+  { queryRe: /\b(wooden\s*cladding|wood\s*cladding|wall\s*cladding|wall\s*panel(?:ing|ling)|mdf\s*board\s*plain\s*wall|mdf\s*board\s*steps|wall\s*finish)\b/i, codePrefix: 'WC-WOD-01' },
+  { queryRe: /\b(oil\s*paint|wall\s*paint|emulsion\s*paint|water\s*emulsion|enamel\s*paint|acrylic\s*paint|jotun|fenomastic|jotashield)\b/i, codePrefix: 'FN-PNT-01' },
 ];
 
 const FITOUT_COLUMNS = 'id, code, trade, sub_trade, unit, name, spec_budgetary, rate_budgetary, spec_mid, rate_mid, spec_high, rate_high, currency, image_url';
@@ -490,10 +555,19 @@ export async function searchFitoutHybrid({ queryText = '', queryEmbedding = null
 
   if (rows.length === 0) {
     rows = FITOUT_CATALOG_SEED;
+  } else {
+    // Merge newer seed items (e.g. WC-GRN-01, CL-MET-01) so searchFitoutHybrid sees them even before SQL re-seed
+    const seenCodes = new Set(rows.map(r => String(r.code || '').toUpperCase().trim()));
+    for (const s of FITOUT_CATALOG_SEED) {
+      if (!seenCodes.has(String(s.code || '').toUpperCase().trim())) {
+        rows.push({ id: s.code, ...s });
+      }
+    }
   }
 
   const isPrelimQuery = FITOUT_PRELIM_QUERY_RE.test(cleanQuery);
-  const activeTradeBoosts = FITOUT_TRADE_INTENT_RULES.filter(rule => rule.queryRe.test(cleanQuery));
+  const firstTradeRule = FITOUT_TRADE_INTENT_RULES.find(rule => rule.queryRe.test(cleanQuery));
+  const activeTradeBoosts = firstTradeRule ? [firstTradeRule] : [];
 
   // Re-rank with vector similarity + lexical overlap + trade intent boosts + General Requirements guard + soft unit bonus
   const ranked = rows.map((r) => {

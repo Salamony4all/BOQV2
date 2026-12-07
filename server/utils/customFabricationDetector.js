@@ -6,7 +6,7 @@
 
 import { detectSpecifiedBrandInText } from './veAutoDetectUtils.js';
 
-const EXPLICIT_CUSTOM_PHRASES_RE = /\b(custom[\s\-]?made|bespoke|tailor[\s\-]?made|locally\s+fabricated|site[\s\-]?built|site[\s\-]?fabricated|built[\s\-]?in|as\s+per\s+(?:detail|drawing|design|shop\s*drawing|architect(?:ural)?\s*detail)|custom\s+joinery|millwork|carpentry\s+work|corian\s+(?:counter|vanity|reception)|solid\s+surface\s+(?:counter|vanity)|fluted\s+(?:mdf|oak|wood|timber)|cnc\s+(?:cut|perforated|screen)|hmr\s+mdf\s+with\s+(?:veneer|laminate|lacquer))\b/i;
+const EXPLICIT_CUSTOM_PHRASES_RE = /\b(custom[\s\-]?made|customi[sz]ed\s+(?:majlis|sofa|bench|banquette|table|counter|cabinet|shelves|shelving|logo|unit)|bespoke|tailor[\s\-]?made|locally\s+fabricated|site[\s\-]?built|site[\s\-]?fabricated|built[\s\-]?in|as\s+per\s+(?:detail|drawing|design|shop\s*drawing|architect(?:ural)?\s*detail)|custom\s+(?:joinery|logo|bar\s+counter|buffet|coffee\s+table|shelv(?:es|ing))|millwork|carpentry\s+work|corian\s+(?:counter|vanity|reception)|solid\s+surface\s+(?:counter|vanity)|fluted\s+(?:mdf|oak|wood|timber)|cnc\s+(?:cut|perforated|screen)|hmr\s+mdf\s+with\s+(?:veneer|laminate|lacquer))\b/i;
 
 const BESPOKE_TYPOLOGY_PATTERNS = [
   {
@@ -14,7 +14,7 @@ const BESPOKE_TYPOLOGY_PATTERNS = [
     category: 'Reception Counter',
     dbKind: 'desk',
     dbSubtype: 'reception-counter',
-    re: /\b(reception\s+(?:counter|desk)|concierge\s+(?:counter|desk)|security\s+desk|transaction\s+counter)\b/i,
+    re: /\b(reception\s+(?:counter|desk)|concierge\s+(?:counter|desk)|security\s+desk|transaction\s+counter|bar\s+counter)\b/i,
     weight: 45,
   },
   {
@@ -22,8 +22,56 @@ const BESPOKE_TYPOLOGY_PATTERNS = [
     category: 'Banquette Seating',
     dbKind: 'sofa',
     dbSubtype: 'bench',
-    re: /\b(banquette|booth\s+seating|built[-\s]?in\s+(?:bench|sofa|seating)|curved\s+(?:upholstered\s+)?bench(?:\s+seating)?|upholstered\s+(?:curved\s+)?bench(?:\s+seating)?|bench\s+seating|dining\s+booth|alcove\s+seating)\b/i,
+    re: /\b(banquette|booth\s+seating|built[-\s]?in\s+(?:bench|sofa|seating)|curved\s+(?:upholstered\s+)?bench(?:\s+seating)?|upholstered\s+(?:curved\s+)?bench(?:\s+seating)?|bench\s+seating|dining\s+booth|alcove\s+seating|majlis\s+sofa|customi[sz]ed\s+(?:majlis|sofa))\b/i,
     weight: 45,
+  },
+  {
+    key: 'logoSignage',
+    category: 'Feature Wall',
+    dbKind: 'screen',
+    dbSubtype: 'screen',
+    re: /\b(custom\s+logo|cnc\s+cut\s+to\s+logo|mdf\s+board\s+cnc\s+cut.*logo|3d\s+logo\s+signage)\b/i,
+    weight: 48,
+  },
+  {
+    key: 'mdfSteps',
+    category: 'Joinery & Millwork',
+    dbKind: 'joinery',
+    dbSubtype: 'joinery',
+    re: /\b(mdf\s+board\s+steps|mdf\s+steps|display\s+steps\s+finish)\b/i,
+    weight: 46,
+  },
+  {
+    key: 'luggageRack',
+    category: 'Joinery & Millwork',
+    dbKind: 'storage',
+    dbSubtype: 'cabinet',
+    re: /\b(wooden\s+luggage\s*(?:&|and)\s*shoes?\s*rack|luggage\s*(?:&|and)\s*shoes?\s*rack)\b/i,
+    weight: 46,
+  },
+  {
+    key: 'buffetTable',
+    category: 'Joinery & Millwork',
+    dbKind: 'storage',
+    dbSubtype: 'cabinet',
+    re: /\b(custom[\s\-]?made\s+buffet\s+table|buffet\s+table)\b/i,
+    weight: 46,
+  },
+  {
+    key: 'clothShelves',
+    category: 'Joinery & Millwork',
+    dbKind: 'storage',
+    dbSubtype: 'cabinet',
+    re: /\b(custom[\s\-]?made\s+cloth(?:es)?\s+storage\s+shelves?|cloth(?:es)?\s+storage\s+shelves?)\b/i,
+    weight: 46,
+  },
+  {
+    key: 'customCoffeeTable',
+    category: 'Bespoke Table',
+    dbKind: 'table',
+    dbSubtype: 'coffee-table',
+    re: /\b(custom[\s\-]?made\s+(?:classic\s+)?coffee\s+table|bespoke\s+coffee\s+table)\b/i,
+    weight: 46,
   },
   {
     key: 'washroomVanity',
@@ -243,6 +291,20 @@ export function detectCustomFabrication(description = '', scope = '', localCatal
       shape,
       parsedDimsMm,
       reasons: ['Standard catalog loose chair'],
+    };
+  }
+
+  // Never hijack architectural lighting fixtures (LED linear flush, hanging aluminum linear profile light, spotlights, pendants) into joinery fabrication — route to FitOut V2 MEP-LGT!
+  const isArchitecturalLighting = /\b(led\s*linear|linear\s*flush|linear\s*profile\s*light|liner\s*profile\s*light|profile\s*light|hanging\s*(?:linear|liner)\s*profile|recessed\s*spot\s*light|spot\s*light|pendant\s*light|downlight|luminaire)\b/i.test(raw);
+  if (isArchitecturalLighting) {
+    return {
+      isCustomFabrication: false,
+      confidence: 0,
+      categoryHint: '',
+      designBuildKind: '',
+      shape,
+      parsedDimsMm,
+      reasons: ['Architectural lighting routes to FitOut V2 MEP-LGT'],
     };
   }
 

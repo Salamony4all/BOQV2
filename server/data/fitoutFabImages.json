@@ -24,8 +24,10 @@
     "WC-FLT-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fitout-v2/wc-flt-01.png?v=1795649203226",
     "WC-ACU-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fitout-v2/wc-acu-01.png?v=1795649203226",
     "WC-MTL-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fitout-v2/wc-mtl-01.png?v=1795649203226",
+    "WC-GRN-01": "https://www.ikea.com/om/en/images/products/fejka-artificial-potted-plant-in-outdoor-wall-mounted__0748880_pe745269_s5.jpg",
     "CL-GYP-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fitout-v2/cl-gyp-01.png?v=1795649203226",
     "CL-ACU-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fitout-v2/cl-acu-01.png?v=1795649203226",
+    "CL-MET-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fitout-v2/cl-acu-01.png?v=1795649203226",
     "CL-ACU-02": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fitout-v2/cl-acu-02.png?v=1795649203226",
     "CL-WOD-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fitout-v2/cl-wod-01.png?v=1795649203226",
     "CL-PNT-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fitout-v2/cl-pnt-01.png?v=1795649203226",
@@ -75,6 +77,14 @@
     "FAB-JNY-04": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fabrication/fab-jny-04.png?v=1795649203226",
     "FAB-PAN-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fabrication/fab-pan-01.png?v=1795649203226",
     "FAB-VAN-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fabrication/fab-van-01.png?v=1795649203226",
-    "FAB-LND-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fabrication/fab-lnd-01.png?v=1795649203226"
+    "FAB-LND-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fabrication/fab-lnd-01.png?v=1795649203226",
+    "FAB-TBL-04": "https://media.architonic.com/m-on/3103498/product/20327720/b-t-design_woodplate-low-table_73296886.jpeg?format=webp&quality=75",
+    "FAB-JNY-05": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fabrication/fab-jny-02.png?v=1795649203226",
+    "FAB-JNY-06": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fabrication/fab-jny-01.png?v=1795649203226",
+    "FAB-BAR-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fabrication/fab-rec-02.png?v=1795649203226",
+    "FAB-SGN-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fitout-v2/mep-log-01.png?v=1795649203226",
+    "FAB-BNQ-04": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fabrication/fab-bnq-01.png?v=1795649203226",
+    "FAB-JNY-07": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fitout-v2/wc-wod-01.png?v=1795649203226",
+    "FAB-LUG-01": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/fabrication/fab-jny-02.png?v=1795649203226"
   }
 }

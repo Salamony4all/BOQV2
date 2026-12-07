@@ -572,13 +572,13 @@
 /* Direct 1-Click Auto Detect Shortcut Card */
 .quickAutoDetectBtn,
 .modalContainer.light .quickAutoDetectBtn {
-    min-width: 162px;
+    min-width: 168px;
     background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 58%, #9333ea 100%);
     border: 1.5px solid rgba(196, 181, 253, 0.55);
     color: #ffffff;
     box-shadow: 0 6px 18px rgba(109, 40, 217, 0.3);
-    padding: 0.65rem 0.9rem;
-    gap: 0.22rem;
+    padding: 1.15rem 0.85rem 0.5rem;
+    gap: 0.16rem;
 }
 
 .quickAutoDetectBtn:hover:not(:disabled),
@@ -600,9 +600,9 @@
 
 .quickAutoDetectBadge {
     position: absolute;
-    top: 5px;
+    top: 4px;
     right: 6px;
-    font-size: 0.56rem;
+    font-size: 0.52rem;
     font-weight: 800;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -611,7 +611,8 @@
     background: rgba(255, 255, 255, 0.22);
     color: #ffffff;
     border: 1px solid rgba(255, 255, 255, 0.32);
-    line-height: 1.3;
+    line-height: 1.25;
+    pointer-events: none;
 }
 
 .quickAutoDetectTitle {
@@ -1172,6 +1173,18 @@
     min-width: 140px;
 }
 
+.brandDropdownRow {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+}
+
+.brandDropdownFlex {
+    flex: 1;
+    min-width: 0;
+}
+
 /* Compact Brand Trigger */
 .brandTrigger {
     display: flex;
@@ -1356,9 +1369,42 @@
 
 .exportGroup {
     display: flex;
-    gap: 0.4rem;
+    gap: 0.42rem;
     flex-wrap: wrap;
     justify-content: center;
+    align-items: center;
+}
+
+.footerDivider {
+    width: 100%;
+    border-top: 1px solid var(--border-color);
+    opacity: 0.8;
+}
+
+.compareToggleLabel {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.32rem 0.68rem;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.compareToggleLabel:hover {
+    border-color: #3b82f6;
+}
+
+.compareToggleLabel input {
+    accent-color: #3b82f6;
+    cursor: pointer;
+    margin: 0;
 }
 
 .exportBtn {
@@ -1373,10 +1419,35 @@
     transition: all 0.15s ease;
 }
 
-.exportBtn:hover {
+.exportBtn:hover:not(:disabled) {
     background: var(--bg-secondary);
     border-color: var(--text-secondary);
     transform: translateY(-1px);
+}
+
+.exportBtn:disabled {
+    opacity: 0.52;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.exportRfqBtn {
+    background: linear-gradient(135deg, #92400e 0%, #d97706 100%);
+    color: #ffffff;
+    border-color: #f59e0b;
+}
+
+.exportRfqBtn:hover:not(:disabled) {
+    background: linear-gradient(135deg, #78350f 0%, #b45309 100%);
+    border-color: #fbbf24;
+    color: #ffffff;
+}
+
+.exportBusyHint {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #3b82f6;
+    margin-left: 0.25rem;
 }
 
 /* Action Buttons - Matched to TableViewer */

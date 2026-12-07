@@ -21,7 +21,7 @@ import { getCanonicalBrandWebsite, resolveBrandLogo } from './brandLogos.js';
 import { hasScreenSizeConflict, isMarketplaceUrl } from './veAutoDetectUtils.js';
 
 const INVALID_MODEL_RX = /^(?:no[_\s-]*catalog[_\s-]*match|failed|unknown|none|n\/a|not\s+found|generic)$/i;
-const SLOGAN_RX = /\b(right tools|welcome|contact us|about us|cookie|privacy policy|all rights reserved|delivering what matters)\b/i;
+const SLOGAN_RX = /\b(right tools|welcome|contact us|about us|cookie|privacy policy|all rights reserved|delivering what matters|beautiful homes|home page|homepage|buy or rent|names domain|domain for sale|parked domain)\b/i;
 
 /**
  * Rejects obvious spec-vs-candidate semantic violations before accepting a web pick.
@@ -33,9 +33,42 @@ export function hasSpecViolation(boqDesc = '', candModel = '', candDesc = '') {
   if (INVALID_MODEL_RX.test(candModel.trim()) || SLOGAN_RX.test(candModel)) return 'invalid_model';
   if (hasScreenSizeConflict(q, c)) return 'screen_size_conflict';
 
-  // Circular/round tabletop vs Narbutas "ROUND Multipurpose" rectangular series
+  // Circular/round tabletop vs Narbutas "ROUND Multipurpose" rectangular series & rectangular-only FORUM/PLANA/ARQUS/AIR
+  const qHead = (q.split(/\r?\n|\|/)[0] || q).trim();
   const wantsRound = /\b(round|circular|dia\.?|diameter|ø)\b/i.test(q);
   if (wantsRound && /\bround\s*(?:multipurpose|desks?)\b/i.test(c)) return 'round_multipurpose_rectangular_trap';
+  if (wantsRound && /\b(meeting|dining|cafe|bistro)\s*table\b/i.test(q) && /\b(forum\s*(?:meeting|conference)|air\s*meeting|plana\s*meeting|nova\s*wood\s*meeting|arqus\s*conference|zedo\s*desk|single\s*desk)\b/i.test(candModel)) {
+    return 'round_table_got_rect_or_desk';
+  }
+
+  // Table / Desk must NEVER collapse to a chair, stool, pouf, or sofa (catches site-search collisions like "Air" -> "EVA task chairs")
+  const wantsTableOrDesk = /\b(table|desk|workstation)\b/i.test(qHead) && !/\b(chair|stool|lamp|light|sofa|pouf)\b/i.test(qHead);
+  if (wantsTableOrDesk && /\b(task\s*chairs?|office\s*chairs?|visitor\s*chairs?|lounge\s*chairs?|executive\s*chairs?|dining\s*chairs?|poufs?|ottomans?|stools?|sofas?)\b/i.test(candModel)) {
+    return 'table_got_seating';
+  }
+
+  // Chair must NEVER collapse to a pouf/ottoman, table, or desk
+  const wantsChair = /\bchairs?\b/i.test(qHead) && !/\b(pouf|puff|ottoman|table|desk|massage)\b/i.test(qHead);
+  if (wantsChair && /\b(poufs?|pouffes?|ottomans?|tables?|desks?)\b/i.test(candModel)) {
+    return 'chair_got_pouf_or_table';
+  }
+
+  // Study table / study desk must match a single desk, NOT a meeting/conference table or executive suite
+  if (/\bstudy\s*(?:table|desk)\b/i.test(qHead) && /\b(meeting\s*tables?|conference\s*tables?|boardroom|executive\s*furniture|executive\s*desk)\b/i.test(candModel)) {
+    return 'study_table_got_meeting_or_exec';
+  }
+
+  // Dining table must not collapse to a single office desk or massive executive boardroom conference table
+  if (/\bdining\s*table\b/i.test(q) && /\b(zedo\s*desk|single\s*desk|sit[\s-]?stand|workstation|arqus\s*conference|executive\s*desk)\b/i.test(candModel)) {
+    return 'dining_table_got_desk_or_boardroom';
+  }
+
+  // Bar / Pantry stool must NEVER match a task/swivel office chair
+  if (/\b(bar\s*stool|pantry\s*stool|stool\s*[-–]\s*pantry|high\s*stool|counter\s*stool)\b/i.test(q) || /^\s*stool\b/i.test(q)) {
+    if (/\b(task\s*chair|swivel\s*chair|office\s*chair|victory|executive\s*chair)\b/i.test(c) && !/\b(stool|high\s*chair)\b/i.test(c)) {
+      return 'stool_got_office_chair';
+    }
+  }
 
   // Rectangular meeting/boardroom table vs coffee/occasional/high table
   if (/\b(meeting|conference|boardroom)\s*table\b/i.test(q) && /\brectangular|boardroom\b/i.test(q)) {
@@ -79,6 +112,18 @@ export function hasSpecViolation(boqDesc = '', candModel = '', candDesc = '') {
   if (/\b(desk|table|workstation)\b/i.test(q) && !/\b(acoustic|panel|screen|pod|booth|column|media\s*wall)\b/i.test(q)
     && /\b(acoustic\s*(?:column|panel|screen|pod|booth)|parthos\s*acoustic|silent\s*room|sonus|media\s*conference\s*wall)\b/i.test(c)) {
     return 'table_got_acoustic_panel';
+  }
+
+  // Seating / Pouf / Ottoman / Sofa / Armchair must NEVER collapse to a desking system or bed
+  const wantsSoftOrChair = /\b(poufs?|pouffes?|puffs?|ottomans?|sofas?|armchairs?|lounge\s*chairs?|chairs?|custom\s*fabric\s*seats?)\b/i.test(q)
+    && !/\b(desk|table|workstation|bed)\b/i.test(q.split(/\r?\n|\|/)[0] || '');
+  if (wantsSoftOrChair && /\b(desking\s*system|modular\s*desking|office\s*desks?|single\s*desks?|meeting\s*tables?|conference\s*tables?|beds?|mattress)\b/i.test(candModel)) {
+    return 'seating_got_desk_or_bed';
+  }
+
+  // Pouf / Ottoman must not match non-pouf models like FLAP or desks
+  if (/\b(poufs?|pouffes?|puffs?|ottomans?|custom\s*fabric\s*seats?)\b/i.test(q) && /\b(flap|modular\s*desking|multipurpose\s*table)\b/i.test(candModel)) {
+    return 'pouf_got_wrong_model';
   }
 
   return null;
@@ -277,14 +322,19 @@ export async function runWebFirstGroundedMatch({
       currentDescription: existing.description || '',
       currentPrice: existing.price || 0,
       currentCurrency: existing.currency || 'USD',
-      persistToCatalog: !isMarketplace,
+      persistToCatalog: false,
       requirePrice: false,
       preferOfficialRefresh: true,
       currentImageVerified: imgOk,
     });
-    if (upgraded?.rawImageUrl && !isBadOrLogoUrl(upgraded.rawImageUrl)) {
+    const upgradedModel = upgraded?.model || existing.model;
+    const upgradeViolation = upgraded ? hasSpecViolation(enrichedDesc, upgradedModel, upgraded.description || '') : null;
+    if (upgradeViolation) {
+      console.warn(`  🛡️ [Web-First → DB Upgrade Guard] Rejected drifted refresh "${upgradedModel}" for "${existing.model}" (${upgradeViolation}).`);
+    }
+    if (upgraded && !upgradeViolation && upgraded.rawImageUrl && !isBadOrLogoUrl(upgraded.rawImageUrl)) {
       const normCat = normalizeCatalogCategory({
-        model: upgraded.model || existing.model,
+        model: upgradedModel,
         mainCategory: upgraded.mainCategory || existing.mainCategory,
         subCategory: upgraded.subCategory || existing.subCategory,
         family: upgraded.family || existing.family,
@@ -293,12 +343,12 @@ export async function runWebFirstGroundedMatch({
       return {
         matched: true,
         source: 'web-verified-db-upgraded',
-        savedToDb: !isMarketplace,
+        savedToDb: false,
         product: {
           ...existing,
           brand: localBrand.name,
           brandLogo: upgraded.brandLogo || resolveBrandLogo(localBrand) || '',
-          model: upgraded.model || existing.model,
+          model: upgradedModel,
           family: upgraded.family || existing.family || '',
           mainCategory: normCat.mainCategory,
           subCategory: normCat.subCategory,
@@ -310,7 +360,7 @@ export async function runWebFirstGroundedMatch({
           currency: upgraded.currency || existing.currency || 'USD',
           finishes: resolveItemFinishes({
             brand: localBrand.name,
-            model: upgraded.model || existing.model,
+            model: upgradedModel,
             description: upgraded.description || enrichedDesc,
             category: normCat.mainCategory,
             finishes: existing.finishes,
@@ -318,7 +368,43 @@ export async function runWebFirstGroundedMatch({
         },
       };
     }
-    return { matched: false, reason: 'db_upgrade_no_image' };
+    if (imgOk) {
+      const normCat = normalizeCatalogCategory({
+        model: existing.model,
+        mainCategory: existing.mainCategory || existing.category || webRes.mainCategory,
+        subCategory: existing.subCategory || webRes.subCategory,
+        family: existing.family || webRes.family,
+        description: existing.description,
+      });
+      return {
+        matched: true,
+        source: 'web-verified-db-match',
+        savedToDb: false,
+        product: {
+          ...existing,
+          brand: localBrand.name,
+          brandLogo: resolveBrandLogo(localBrand) || localBrand.logo || '',
+          model: existing.model,
+          family: existing.family || webRes.family || '',
+          mainCategory: normCat.mainCategory,
+          subCategory: normCat.subCategory,
+          imageUrl: toProxiedImageUrl(req, rawImg),
+          websiteUrl: existing.officialProductUrl || existing.websiteUrl || existing.productUrl || '',
+          productUrl: existing.officialProductUrl || existing.websiteUrl || existing.productUrl || '',
+          description: existing.description || webRes.logic || '',
+          price: parseFloat(existing.price) || 0,
+          currency: existing.currency || 'USD',
+          finishes: resolveItemFinishes({
+            brand: localBrand.name,
+            model: existing.model,
+            description: existing.description || enrichedDesc,
+            category: normCat.mainCategory,
+            finishes: existing.finishes,
+          }),
+        },
+      };
+    }
+    return { matched: false, reason: upgradeViolation || 'db_upgrade_no_image' };
   }
 
   // ── STEP 3: Not found in DB → Scrape Official Site / Web Search / Architonic & Auto-Save ──

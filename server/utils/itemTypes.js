@@ -168,7 +168,7 @@ const RULES = [
   ['l-sofa', /\b(?:l[- ]?shaped? sofas?|corner sofas?|sectional(?: sofas?)?|chaise sofas?|corner (?:units?|modules?) sofas?|corner (?:seating )?systems?)\b/],
   ['sofa', new RegExp(`\\b(?:sofa beds?|${NUM}(?:\\.5)?[- ]?(?:seater|seat) (?:sofas?|lounges?|settees?)|(?:una|dos|tres|doble|triple) plazas?|high[- ]back sofas?|lounge sofas?|modular sofas?|love ?seats?)\\b`)],
   ['sofa', /\b(?:sofas?|settees?|couch(?:es)?|divani?|canap[eé]s?|kanepe|sof[aá]s?)\b/, true],
-  ['pouf', /\b(?:poufs?|pouffes?|puffs?|ottomans?|foot ?stools?|bean ?bags?)\b/],
+  ['pouf', /\b(?:poufs?|pouffes?|puffs?|ottomans?|foot ?stools?|bean ?bags?|custom fabric seats?)\b/],
   ['armchair', new RegExp(`\\b(?:arm ?chairs?|lounge (?:chairs?|seats?|armchairs?)|easy chairs?|club chairs?|tub chairs?|wing ?(?:back )?chairs?|accent chairs?|bergere|berjer|fauteuils?|poltron(?:a|e|cina|cine)|sill[oó]n(?:es)?|butacas?|(?:1|one|single)[- ]?seater|single sofas?)\\b`)],
   ['armchair', /\b(?:lounges?(?! (?:tables?|sofas?|areas?|benches?|seating|furniture|systems?|stools?|spaces?|chairs?|seats?|armchairs?)))\b/, true],
 
@@ -193,7 +193,7 @@ const RULES = [
   ['side-table', /\b(?:(?:side|end|occasional|lamp|accent|nesting|casual) tables?|mesas? auxiliar(?:es)?)\b/],
   ['bar-table', /\b(?:(?:bar|high|standing|poseur|counter|bar[- ]height|stand[- ]up) tables?|high desks?)\b/],
   ['console-table', /\b(?:console(?: tables?)?)\b/],
-  ['desk', /\b(?:(?:workstation|writing|study|computer|office|executive|manager|student|school|height[- ]adjustable|sit[- ]stand|single|work|secretary|presentation|training) desks?|writing tables?|work tables?|student tables?|manager tables?|computer tables?|executive tables?|height[- ]adjustable tables?)\b/],
+  ['desk', /\b(?:(?:workstation|writing|study|computer|office|executive|manager|student|school|height[- ]adjustable|sit[- ]stand|single|work|secretary|presentation|training) desks?|study tables?|writing tables?|work tables?|student tables?|manager tables?|computer tables?|executive tables?|height[- ]adjustable tables?)\b/],
   ['desk', /\b(?:desks?|escritorios?|scrivanie?)\b/, true],
   ['table', /\b(?:tables?|mesas?|masa(?:lar)?|tavol[io]|table-seat combinations?|surfaces)\b/, true],
 

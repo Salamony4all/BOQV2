@@ -71,13 +71,51 @@ export function normalizeCatalogCategory(product = {}) {
   const family = String(product.family || '').trim();
   const desc = String(product.description || '').slice(0, 240);
 
-  // Primary signal: model + sub + main (avoid noisy long descriptions overriding obvious model names)
+  // Primary signal: model name first (prevents stale subCategory like "Conference & Meeting Tables"
+  // or "Beds & Bed Frames" from hijacking obvious models like "SURF task chairs" or "LG 65\" Smart TV")
+  const modelLow = model.toLowerCase();
   const head = `${model} ${sub} ${family}`.toLowerCase();
   const full = `${model} ${sub} ${main} ${family} ${desc}`.toLowerCase();
 
   // Keep Fitout / Custom Fabrication untouched
   if (/^(fitout|custom fabrication|flooring|ceiling|partition|joinery|mep|wall finishes|doors & windows)/i.test(main)) {
     return { mainCategory: main, subCategory: sub || 'General' };
+  }
+
+  // 0. Unambiguous model-name fast overrides (NEVER let stale DB subCategory override an explicit model name!)
+  if (/\b(smart\s*tv|led\s*tv|oled\s*tv|qled\s*tv|uhd\s*tv|television|fridge|refrigerator|freezer|microwave|dishwasher|espresso|coffee\s*machine|water\s*dispenser|kettle|shredder|massage\s*chair)\b/i.test(modelLow)
+      || /\b(65|55|50|43|75|85)\s*["”']?\s*(?:4k|uhd|hdr|smart|led|oled|qled)\b/i.test(modelLow)) {
+    return { mainCategory: 'Accessories & Lighting', subCategory: 'Pantry & Appliances' };
+  }
+  if (/\b(task\s*chairs?|office\s*chairs?|swivel\s*chairs?|ergonomic\s*chairs?|mesh\s*chairs?|staff\s*chairs?|operator\s*chairs?)\b/i.test(modelLow)) {
+    return { mainCategory: 'Office Seating', subCategory: 'Task Chairs' };
+  }
+  if (/\b(executive\s*chairs?|manager(?:ial)?\s*chairs?|director\s*chairs?|ceo\s*chairs?)\b/i.test(modelLow)) {
+    return { mainCategory: 'Office Seating', subCategory: 'Executive Chairs' };
+  }
+  if (/\b(meeting\s*chairs?|conference\s*chairs?|visitor\s*chairs?|guest\s*chairs?|cantilever\s*chairs?)\b/i.test(modelLow)) {
+    return { mainCategory: 'Office Seating', subCategory: 'Meeting & Visitor Chairs' };
+  }
+  if (/\b(lounge\s*chairs?|armchairs?|arm\s*chairs?)\b/i.test(modelLow) && !/\bexecutive\b/i.test(modelLow)) {
+    return { mainCategory: 'Soft Seating', subCategory: 'Lounge Chairs & Armchairs' };
+  }
+  if (/\b(poufs?|pouffes?|ottomans?|puffs?|sorbe|flint)\b/i.test(modelLow) && !/\bdesks?\b/i.test(modelLow)) {
+    return { mainCategory: 'Soft Seating', subCategory: 'Ottomans & Poufs' };
+  }
+  if (/\b(desking\s*system|modular\s*desking|sit[\s-]?stand\s*desks?)\b/i.test(modelLow) && !/\bexecutive\b/i.test(modelLow)) {
+    return { mainCategory: 'Desk & Table', subCategory: /\bsit[\s-]?stand\b/i.test(modelLow) ? 'Height Adjustable Desks' : 'Workstations & Benching' };
+  }
+  if (/\bdesks?\b/i.test(modelLow) && !/\b(executive|manager|reception|meeting|conference|sit[\s-]?stand|height|bench|workstation|folding|training)\b/i.test(modelLow)) {
+    return { mainCategory: 'Desk & Table', subCategory: 'Single Desks' };
+  }
+  if (/\bfolding\s*chairs?\b/i.test(modelLow)) {
+    return { mainCategory: 'Office Seating', subCategory: 'Training & Stackable Chairs' };
+  }
+  if (/^\s*dining\s*tables?\./i.test(desc) && !/\bhigh\s*table\b/i.test(modelLow)) {
+    return { mainCategory: 'Desk & Table', subCategory: 'Dining & Café Tables' };
+  }
+  if (/^\s*standing\s*tables?\./i.test(desc)) {
+    return { mainCategory: 'Desk & Table', subCategory: 'High & Bar Tables' };
   }
 
   // 1. Acoustic Solutions (pods, booths, panels, screens, columns — MUST run before desks/seating, but NOT Parthos tables!)
@@ -155,16 +193,19 @@ export function normalizeCatalogCategory(product = {}) {
   }
 
   // 5. Soft Seating (Sofas, Lounge Chairs, Armchairs, Ottomans, Poufs, Benches)
-  if (/\b(sofas?|couch(?:es)?|modular\s*seat|modular\s*sofas?|sectionals?|loveseats?|majlis|settees?|three\s*seater|two\s*seater)\b/i.test(head)) {
+  if (/\b(sofas?|couch(?:es)?|modular\s*seat|modular\s*sofas?|sectionals?|loveseats?|majlis|settees?|three\s*seater|two\s*seater)\b/i.test(head) && !/\bdesks?\b/i.test(modelLow)) {
     return { mainCategory: 'Soft Seating', subCategory: 'Sofas & Modular Seating' };
   }
-  if (/\b(ottomans?|poufs?|pouffes?|puff\s*seats?|footstools?|bean\s*bags?)\b/i.test(head)) {
+  if ((/\b(ottomans?|poufs?|pouffes?|puffs?|footstools?|bean\s*bags?)\b/i.test(head) || /^\s*poufs?\b/i.test(desc)) && !/\bdesks?\b/i.test(modelLow)) {
     return { mainCategory: 'Soft Seating', subCategory: 'Ottomans & Poufs' };
   }
   if (/\b(bench(?:es)?|banquettes?|waiting\s*bench|public\s*bench|beam\s*seating)\b/i.test(head) && !/\bdesks?\b/i.test(head)) {
     return { mainCategory: 'Soft Seating', subCategory: 'Benches & Banquettes' };
   }
-  if (/\b(lounge\s*chairs?|armchairs?|arm\s*chairs?|soft\s*seating|lounge\s*and\s*soft|easy\s*chairs?|club\s*chairs?|wingbacks?|accent\s*chairs?|relax\s*chairs?|poltrona)\b/i.test(head) && !/\bexecutive\b/i.test(head)) {
+  if ((/\b(lounge\s*chairs?|armchairs?|arm\s*chairs?|soft\s*seating|lounge\s*and\s*soft|easy\s*chairs?|club\s*chairs?|wingbacks?|accent\s*chairs?|relax\s*chairs?|poltrona)\b/i.test(head)
+      || /\blounge\b/i.test(modelLow)
+      || /^\s*armchairs?\b/i.test(desc))
+      && !/\b(executive|tables?|desks?|sofas?)\b/i.test(modelLow)) {
     return { mainCategory: 'Soft Seating', subCategory: 'Lounge Chairs & Armchairs' };
   }
 
@@ -259,8 +300,9 @@ export function cleanBrandProducts(products = []) {
   const byKey = new Map();
   let removedDuplicates = 0;
 
+  const JUNK_MODEL_RE = /buy\s+or\s+rent.*domain|effective\s+names\s+domain|domain.*for\s+sale|parked\s+domain|^(beautiful homes|delivering what matters|home|homepage|welcome)$/i;
   for (const raw of (products || [])) {
-    if (!raw || !raw.model) continue;
+    if (!raw || !raw.model || JUNK_MODEL_RE.test(String(raw.model).trim())) continue;
     const { mainCategory, subCategory } = normalizeCatalogCategory(raw);
     const cleaned = {
       ...raw,

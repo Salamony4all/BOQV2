@@ -27,6 +27,7 @@ import {
   detectCustomFabrication
 } from './utils/customFabricationDetector.js';
 import {
+  listFitoutCatalog,
   listFabricationCatalog,
   createFabricationItem,
   deleteFabricationItem,
@@ -83,7 +84,7 @@ import { closestNote, itemCacheTag, keepIndoor, lineItemOf, productItemOf, produ
 import { isBedSpecHeadline, expandNumberWords } from './utils/specArchetypes.js';
 import { getCanonicalBrandLogo, getCanonicalBrandWebsite, resolveBrandLogo, classifyContractCategory, CONTRACT_BRAND_LOGOS } from './utils/brandLogos.js';
 import { matchWorkstationSet } from './utils/workstationSetMatcher.js';
-import { fetchLiveProductImage, cleanTechnicalDescription, verifyImageUrl } from './utils/veImageEnricher.js';
+import { fetchLiveProductImage, cleanTechnicalDescription, verifyImageUrl, searchIkeaOmanProduct, isBadOrOffDomainImageUrl } from './utils/veImageEnricher.js';
 import { enrichProductFromLiveWeb } from './utils/veLiveEnricher.js';
 import { matchCommercialEquipmentSeed } from './data/commercialEquipmentSeed.js';
 import { resolveItemFinishes } from '../src/utils/officialBrandFinishes.js';
@@ -2269,15 +2270,136 @@ app.post('/api/process-blob', async (req, res) => {
 // Health check fallback for some UI integrations
 
 
+// Build browsable virtual system catalogs (FitOut V2 + Custom Fabrication) for UI dropdowns & search
+async function buildSystemCatalogBrands(req) {
+  const catalogs = [];
+  const buildTree = (items) => {
+    const tree = {};
+    for (const p of items) {
+      const mc = p.mainCategory || 'General';
+      const sc = p.subCategory || mc;
+      if (!tree[mc]) tree[mc] = {};
+      if (!tree[mc][sc]) tree[mc][sc] = [];
+      tree[mc][sc].push(p.model);
+    }
+    return tree;
+  };
+
+  try {
+    const fitoutRows = await listFitoutCatalog();
+    const fitoutProducts = (fitoutRows || []).map((r) => {
+      const mainCategory = r.trade || 'Architectural Fit-Out';
+      const subCategory = r.sub_trade || mainCategory;
+      const rawImg = r.image_url || '';
+      return {
+        id: r.id || r.code,
+        code: r.code,
+        skuCode: r.code,
+        brand: 'FitOut V2',
+        model: r.code,
+        name: r.name || r.code,
+        family: String(r.code || '').split('-')[0] || 'FITOUT',
+        mainCategory,
+        category: mainCategory,
+        subCategory,
+        unit: r.unit || 'SQM',
+        price: Number(r.rate_mid ?? r.rate_budgetary ?? 0),
+        rateBudgetary: Number(r.rate_budgetary ?? 0),
+        rateMid: Number(r.rate_mid ?? 0),
+        rateHigh: Number(r.rate_high ?? 0),
+        currency: r.currency || 'OMR',
+        description: `${r.name || r.code} — ${r.spec_mid || r.spec_budgetary || ''}`.trim(),
+        imageUrl: rawImg ? toProxiedImageUrl(req, rawImg) : '',
+        productUrl: `fitout://${r.code}`,
+        normalization: { category: mainCategory, subCategory },
+      };
+    });
+    if (fitoutProducts.length > 0) {
+      const tree = buildTree(fitoutProducts);
+      catalogs.push({
+        id: 'system-fitout-v2',
+        name: 'FitOut V2',
+        type: 'fitout',
+        budgetTier: 'mid',
+        isSystemCatalog: true,
+        isFitoutCatalog: true,
+        logo: '',
+        products: fitoutProducts,
+        productCount: fitoutProducts.length,
+        categoryTree: tree,
+        categoryList: Object.keys(tree),
+      });
+    }
+  } catch (e) {
+    console.warn('⚠️ [/api/brands] FitOut V2 catalog build warning:', e.message);
+  }
+
+  try {
+    const fabRows = await listFabricationCatalog();
+    const fabProducts = (fabRows || []).map((r) => {
+      const mainCategory = 'Custom Fabrication';
+      const subCategory = r.category || 'Joinery & Millwork';
+      const rawImg = r.image_url || r.imageUrl || '';
+      return {
+        id: r.id || r.sku_code,
+        code: r.sku_code || r.code || '',
+        skuCode: r.sku_code || r.code || '',
+        brand: 'Custom Fabrication',
+        model: r.name || r.sku_code,
+        name: r.name || r.sku_code,
+        family: subCategory,
+        mainCategory,
+        category: mainCategory,
+        subCategory,
+        unit: r.unit || 'Nos',
+        price: Number(r.rate_mid ?? r.base_rate_mid ?? r.rate_budgetary ?? 0),
+        currency: r.currency || 'OMR',
+        description: `${r.name || ''} — ${r.spec_mid || r.description_template || ''}`.trim(),
+        imageUrl: rawImg ? toProxiedImageUrl(req, rawImg) : '',
+        productUrl: `fab://${r.sku_code || r.id || r.name}`,
+        normalization: { category: mainCategory, subCategory },
+      };
+    });
+    if (fabProducts.length > 0) {
+      const tree = buildTree(fabProducts);
+      catalogs.push({
+        id: 'system-custom-fabrication',
+        name: 'Custom Fabrication',
+        budgetTier: 'mid',
+        isSystemCatalog: true,
+        isFabricationCatalog: true,
+        logo: '',
+        products: fabProducts,
+        productCount: fabProducts.length,
+        categoryTree: tree,
+        categoryList: Object.keys(tree),
+      });
+    }
+  } catch (e) {
+    console.warn('⚠️ [/api/brands] Custom Fabrication catalog build warning:', e.message);
+  }
+
+  return catalogs;
+}
+
 // Brand Management
 app.get('/api/brands', async (req, res) => {
   try {
-    const brands = await brandStorage.getAllBrands();
-    const enrichedBrands = brands.map(b => {
-      if (!b) return b;
-      const logo = resolveBrandLogo(b) || b.logo || '';
-      return { ...b, logo };
-    });
+    const [brands, systemCatalogs] = await Promise.all([
+      brandStorage.getAllBrands(),
+      buildSystemCatalogBrands(req),
+    ]);
+    const systemNames = new Set(systemCatalogs.map(s => String(s?.name || '').toLowerCase().trim()));
+    const enrichedBrands = brands
+      .filter(b => b && !systemNames.has(String(b.name || '').toLowerCase().trim()))
+      .map(b => {
+        const logo = resolveBrandLogo(b) || b.logo || '';
+        return { ...b, logo };
+      });
+    // Place unified live FitOut V2 & Custom Fabrication system catalogs cleanly at the top (no 3x legacy FitOut duplicates)
+    for (let i = systemCatalogs.length - 1; i >= 0; i--) {
+      enrichedBrands.unshift(systemCatalogs[i]);
+    }
     res.json(enrichedBrands);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch brands' });
@@ -2299,7 +2421,11 @@ app.get('/api/brands/:id/taxonomy', async (req, res) => {
   try {
     const brandId = req.params.id;
     const brands = await brandStorage.getAllBrands();
-    const brand = brands.find(b => String(b.id) === String(brandId) || (b.name && b.name.toLowerCase().trim() === String(brandId).toLowerCase().trim()));
+    let brand = brands.find(b => String(b.id) === String(brandId) || (b.name && b.name.toLowerCase().trim() === String(brandId).toLowerCase().trim()));
+    if (!brand) {
+      const systemCatalogs = await buildSystemCatalogBrands(req);
+      brand = systemCatalogs.find(b => String(b.id) === String(brandId) || (b.name && b.name.toLowerCase().trim() === String(brandId).toLowerCase().trim()));
+    }
     if (!brand) return res.status(404).json({ error: 'Brand not found' });
 
     res.json({
@@ -2691,12 +2817,12 @@ function getArchetypeBucket(text = '', extraProduct = null) {
         && !/\b([89]|[1-9]\d+)\s*[-\s]?(pax|persons?|people|seaters?|seats?)\b|\bboardroom\b/.test(s);
       return hasExplicitWheelOrFoldBody ? 'foldingTable' : 'conferenceTable';
     }
-    if (/\b(single\s*seater|1[\s-]?seater|one\s*seater|armchair|lounge\s*chair|club\s*chair|tub\s*chair)\b/.test(firstLine)
+    if (/\b(single\s*seater|1[\s-]?seater|one\s*seater|arm\s*chairs?|armchairs?|lounge\s*chair|club\s*chair|tub\s*chair|poufs?|pouffes?|puffs?(?:\s*seat(?:ing|s)?)?|ottomans?|custom\s*fabric\s*seats?)\b/.test(firstLine)
       && !/\b(2[\s-]?seater|3[\s-]?seater|two\s*seater|three\s*seater)\b/.test(firstLine)) {
       return 'armchair';
     }
-    if (/\b(chair|chairs|stool|stools)\b/.test(firstLine) && !/\b(table|desk|sofa|armchair|lounge\s*chair)\b/.test(firstLine)) {
-      if (/\b(high\s*chair|bar\s*stool|counter\s*stool)\b/.test(firstLine)) return 'highStool';
+    if (/\b(chair|chairs|stool|stools)\b/.test(firstLine) && !/\b(table|desk|sofa|arm\s*chair|armchair|lounge\s*chair)\b/.test(firstLine)) {
+      if (/\b(high\s*chair|bar\s*stool|counter\s*stool|pantry\s*stool|stool\s*[-–]\s*pantry)\b/.test(firstLine) || /^stool\b/.test(firstLine)) return 'highStool';
       return 'seating';
     }
   }
@@ -2741,9 +2867,9 @@ function getArchetypeBucket(text = '', extraProduct = null) {
     || (/\b(sofa|sofas|couch|two seater|three seater|2-seater|3-seater|l-shaped modular lounge|modular lounge seating)\b/.test(s)
       && !/\b(armchair|single\s*seater|1[\s-]?seater|one\s*seater|tub chair)\b/.test(s));
   const hasArmchair = /^(armchairs?|poufs?)\./i.test(prodDescPrefix)
-    || (/\b(armchair|armchairs|pouf|poufs|ottoman|lounge chair|tub chair|single\s*seater|1[\s-]?seater|one\s*seater)\b/.test(s)
+    || (/\b(arm\s*chairs?|armchairs?|pouf|poufs|pouffes?|puffs?|ottoman|custom\s*fabric\s*seats?|lounge chair|tub chair|single\s*seater|1[\s-]?seater|one\s*seater)\b/.test(s)
       && !/\b(2[\s-]?seater|3[\s-]?seater|two\s*seater|three\s*seater)\b/.test(s))
-    || /\b(armchairs|poufs|lounge chairs|lounges)\b/.test(prodSub);
+    || /\b(armchairs|poufs|ottomans|lounge chairs|lounges)\b/.test(prodSub);
   const hasChair = /\b(chair|chairs|seating|stool|stools)\b/.test(s);
 
   if (hasArmchair && (extraProduct || !hasSofa)) return 'armchair';
@@ -4708,9 +4834,8 @@ function isBadOrLogoUrl(url) {
   if (!url || typeof url !== 'string') return true;
   return !url.startsWith('http')
     || url.includes('localhost')
-    || /img\.architonic\.com/i.test(url)
-    || /\/logo\/|\/header\/|logo_|logo\.|favicon|data:image\/svg|\.svg(\?|$)|amazon_logo/i.test(url)
-    || /range-categorisation|WEB_1200x630|1200x630|delivering[\s_-]?what[\s_-]?matters|web[\s_-]?cover|social[\s_-]?share|default[\s_-]?og|og[\s_-]?image|home[\s_-]?banner|site[\s_-]?banner|brand[\s_-]?cover/i.test(url);
+    || isBadOrOffDomainImageUrl(url)
+    || /data:image\/svg|amazon_logo/i.test(url);
 }
 
 function decodeHtmlEntities(str = '') {
@@ -5053,7 +5178,7 @@ async function gatherLensVisualEvidence({ imageUrl = '', imageAssets = [], clien
   return [];
 }
 
-app.post('/api/ve-match-auto', async (req, res) => {
+export async function veMatchAutoHandler(req, res) {
   let settleInFlight = () => { };
   try {
     const {
@@ -5328,8 +5453,9 @@ app.post('/api/ve-match-auto', async (req, res) => {
           if (diaMm && diaMm <= 950) {
             if (/\b(zoo\s*zoo|forum\s*(?:low|coffee)|bistro|caf[eé])\b/i.test(candText)) s += 30;
           } else if (diaMm && diaMm >= 1000) {
-            if (/\bforum\s*(?:conference|meeting)\b/i.test(candText)) s += 48;
-            else if (/\b(parthos\s*meeting|air\s*meeting)\b/i.test(candText)) s += 24;
+            if (/\bparthos\s*meeting\b/i.test(candText)) s += 56;
+            else if (/\bforum\s*(?:conference|meeting)\b/i.test(candText)) s += 42;
+            else if (/\bair\s*meeting\b/i.test(candText)) s += 24;
           }
         }
         if (/\b(high\s*table|bar\s*table|bistro\s*high|standing\s*table)\b/i.test(candText) && !/\b(high\s*table|bar\s*table|standing\s*table)\b/i.test(qLower)) s -= 40;
@@ -5351,14 +5477,21 @@ app.post('/api/ve-match-auto', async (req, res) => {
         if (!wantsExecutive && !wantsConf && !wantsSitStand && !wantsRound && /\b(single\s*desk|workstation|desk|nova|optima|one|easy|air)\b/i.test(candText) && !/\b(executive|reception|conference|screen|side\s*return)\b/i.test(candText)) s += 22;
         if (wantsExecutive && !wantsSitStand && /\bexecutive\b/i.test(candText)) s += 32;
       } else if (furnishingCat === 'tables') {
+        const wantsDining = /\b(dining\s*table|caf[eé]\s*table|bistro\s*table|canteen\s*table)\b/i.test(qLower);
         const wantsRound = /\b(round|circular|dia\.?|diameter|ø)\b/i.test(qLower);
-        const wantsSideSq = /\b(square|side\s*table|end\s*table|occasional\s*table|low\s*table|coffee\s*table)\b/i.test(qLower);
+        const wantsSideSq = !wantsDining && /\b(square|side\s*table|end\s*table|occasional\s*table|low\s*table|coffee\s*table)\b/i.test(qLower);
         const wantsRect = /\brectangular\b/i.test(qLower);
         if (/\b(high\s*table|bar\s*table|standing\s*table)\b/i.test(candText) && !/\b(high\s*table|bar\s*table)\b/i.test(qLower)) s -= 50;
         if (/\b(acoustic\s*(?:column|panel|screen)|parthos\s*acoustic|column|screen|panel|pod|booth)\b/i.test(candText)) s -= 80;
+        if (wantsDining) {
+          if (/\b(dining\s*table|fil\b|tori\b|radius\b|elusive\b|seri\b|woodplate\s*table)\b/i.test(candText)) s += 65;
+          if (/\b(coffee\s*table|low\s*table|side\s*table|single\s*desk|zedo\s*desk|arqus\s*conference)\b/i.test(candText)) s -= 60;
+          if (wantsRound && /\b(radius|tori|parthos|round|circular)\b/i.test(candText)) s += 30;
+          if (wantsRect && /\b(elusive|fil|woodplate\s*table|seri|rectangular)\b/i.test(candText)) s += 30;
+        }
         if (wantsRound) {
           if (/\bround\s*(?:multipurpose|desks?)\b/i.test(candText)) s -= 85;
-          else if (/\b(round|circular|zoo\s*zoo|forum|sini|drage|woodplate)\b/i.test(candText)) s += 36;
+          else if (/\b(round|circular|zoo\s*zoo|parthos|radius|tori|sini|drage|woodplate)\b/i.test(candText)) s += 36;
           if (/\b(rectangular|square)\b/i.test(candText)) s -= 30;
         }
         if (wantsSideSq) {
@@ -5400,8 +5533,10 @@ app.post('/api/ve-match-auto', async (req, res) => {
         const wantsBareMattress = (/^\s*(?:mattress|matters)\b/i.test(qLower) || (/\bmattress\b/i.test(qLower) && !/\bbed\b/i.test(qLower))) && !wantsProtector;
         const wantsBedFrameOrSet = !wantsBedside && !wantsProtector && !wantsBareMattress && /\bbed\b/i.test(qLower);
         const wantsWoodBedside = wantsBedside && /\b(plywood|mdf|wood|veneer|timber|birch)\b/i.test(qLower) && !/\b(steel|metal|hospital)\b/i.test(qLower);
-        const wantsSingleSize = /\b(single|twin|90\s*[x×]|100\s*[x×]|120\s*[x×]|1200\s*[x×])\b/i.test(qLower);
+        const wantsSingleSize = /\b(twin|90\s*[x×]|100\s*[x×]|120\s*[x×]|1200\s*[x×])\b/i.test(qLower)
+          || (/\bsingle\b/i.test(qLower) && !/\b(150\s*[x×]|1500\s*[x×]|160\s*[x×]|1600\s*[x×]|180\s*[x×]|1800\s*[x×])\b/i.test(qLower));
         const wantsLargeSize = /\b(double|queen|king|150\s*[x×]|160\s*[x×]|180\s*[x×]|1500\s*[x×]|1600\s*[x×]|1800\s*[x×])\b/i.test(qLower);
+        const wants150 = /\b(150\s*[x×]\s*200|1500\s*[x×]\s*2000)\b/i.test(qLower);
         const candIsBedSet = /\b(bed\s*set|divan.*bed|bed\s*frame|single\s*bed|double\s*bed|queen\s*bed|king\s*bed|bunk\s*bed)\b/i.test(candText);
         const candIsBareMattress = /\bmattress\b/i.test(candText) && !candIsBedSet && !/\bprotector\b/i.test(candText);
 
@@ -5419,8 +5554,9 @@ app.post('/api/ve-match-auto', async (req, res) => {
           if (wantsBedWithMattress && /\b(bed\s*set|divan)\b/i.test(candText)) s += 25;
           if (wantsSingleSize && /\b(single|90x|100x|120x)\b/i.test(candText)) s += 25;
           if (wantsSingleSize && /\b(king|180x|200x200)\b/i.test(candText)) s -= 20;
-          if (wantsLargeSize && /\b(queen|king|double|150x|160x|180x)\b/i.test(candText)) s += 25;
-          if (wantsLargeSize && /\b(single|90x190)\b/i.test(candText)) s -= 15;
+          if (wantsLargeSize && /\b(queen|king|double|150x|160x|180x)\b/i.test(candText)) s += 28;
+          if (wants150 && /\b150\s*x\s*200\b/i.test(candText)) s += 42;
+          if (wantsLargeSize && /\b(single|90x190|120x200)\b/i.test(candText)) s -= 22;
         } else if (wantsBareMattress) {
           if (candIsBareMattress) s += 60;
           if (candIsBedSet || /\bprotector\b/i.test(candText)) s -= 60;
@@ -5428,14 +5564,30 @@ app.post('/api/ve-match-auto', async (req, res) => {
         }
       } else if (furnishingCat === 'softSeating') {
         const wantsModularL = /\b(l[-\s]?shape|l[-\s]?shaped|modular|corner|curved|sectional)\b/i.test(qLower);
-        const wantsArmchair = /\b(armchair|lounge\s*chair)\b/i.test(qLower) && !/\bsofa\b/i.test(qLower);
+        const wantsPouf = /\b(poufs?|pouffes?|puffs?|ottomans?|custom\s*fabric\s*seats?)\b/i.test(qLower);
+        const wantsArmchair = !wantsPouf && /\b(arm\s*chairs?|armchairs?|lounge\s*chair)\b/i.test(qLower) && !/\bsofa\b/i.test(qLower);
+        if (wantsPouf) {
+          if (/\b(poufs?|ottomans?|sorbe|flint)\b/i.test(candText)) s += 85;
+          else s -= 65;
+          if (/\bround\b/i.test(qLower) && /\bsorbe\b/i.test(candText)) s += 30;
+          if (/\bsquare\b/i.test(qLower) && /\bflint\b/i.test(candText)) s += 30;
+        }
         if (wantsModularL) {
           if (/\b(modular|corner|curved|sectional|l[-\s]?shape|sofa)\b/i.test(candText)) s += 24;
           if (/\b(pouf|ottoman)\b/i.test(candText)) s -= 22;
         }
         if (wantsArmchair) {
-          if (/\b(armchair|lounge\s*chair|club\s*chair)\b/i.test(candText)) s += 24;
-          if (/\b([23][-\s]?seater|sofa|bench|sectional)\b/i.test(candText)) s -= 22;
+          if (/\b(armchair|lounge\s*chair|club\s*chair|alek\s*lounge|lamy\s*lounge|bonny)\b/i.test(candText)) s += 36;
+          if (/\bwood(?:en)?\b/i.test(qLower) && /\b(wood|alek|bonny\s*-\s*wood|lamy\s*lounge\s*-\s*wood|daisy\s*lounge\s*-\s*wood)\b/i.test(candText)) s += 30;
+          if (/\b([23][-\s]?seater|sofa|bench|sectional|pouf)\b/i.test(candText)) s -= 28;
+        }
+      } else if (furnishingCat === 'diningSeating') {
+        const wantsStool = /\b(stool|high\s*chair|bar\s*chair)\b/i.test(qLower);
+        if (wantsStool) {
+          if (/\b(stool|high\s*chair|cannie|moon.*high|twist&sit\s*high|polyton-l\s*high)\b/i.test(candText)) s += 75;
+          else s -= 70;
+        } else {
+          if (/\b(stool|high\s*chair)\b/i.test(candText)) s -= 55;
         }
       } else if (furnishingCat === 'taskSeating') {
         const wantsVisitor = /\b(visitor|guest|reception|4[-\s]?leg|cantilever|meeting\s*chair)\b/i.test(qLower) && !/\bswivel\b/i.test(qLower);
@@ -5475,12 +5627,18 @@ app.post('/api/ve-match-auto', async (req, res) => {
           && /\b(plywood|mdf|wood|veneer|timber|birch)\b/i.test(descLow)
           && !/\bmattress\b/i.test(descLow)
           && !isSteelBedHeadline;
+        const isMattressOrBedWithMattress = /\b(mattress|matters|sleep\s*ezze|bed\s*with\s*mattress|divan\s*bed)\b/i.test(descLow) && !isSteelBedHeadline;
         if (isWoodBedside) {
           prioritySequence = ['Danube Home', 'Home Centre', ...prioritySequence.filter(b => !/^(danube\s*home|home\s*centre)$/i.test(b))];
         } else if (isSteelBedHeadline) {
           prioritySequence = ['HADID', ...prioritySequence.filter(b => !/^hadid$/i.test(b))];
+        } else if (isMattressOrBedWithMattress) {
+          prioritySequence = ['Raha', 'Cloud Nine by Raha', ...prioritySequence.filter(b => !/^(raha|cloud\s*nine)/i.test(b))];
         } else if (isWoodBedFrameOnly) {
-          prioritySequence = ['Home Centre', 'Danube Home', 'Raha', ...prioritySequence.filter(b => !/^(home\s*centre|danube\s*home|raha)$/i.test(b))];
+          const wants150Bed = /\b(150\s*[x×]\s*200|1500\s*[x×]\s*2000)\b/i.test(descLow);
+          prioritySequence = wants150Bed
+            ? ['Danube Home', 'Home Centre', 'Raha', ...prioritySequence.filter(b => !/^(danube\s*home|home\s*centre|raha)$/i.test(b))]
+            : ['Home Centre', 'Danube Home', 'Raha', ...prioritySequence.filter(b => !/^(home\s*centre|danube\s*home|raha)$/i.test(b))];
         }
       }
       if (hospitality) console.log(`  🏨 [VE Hotel FF&E] Mid-to-high range makers only for "${effectiveMatchDesc.slice(0, 50)}..."`);
@@ -5495,7 +5653,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
         || furnishingCat === 'genericAccessories'
       ) {
         const cleanHeadline = decodeHtmlEntities(String(effectiveMatchDesc || '').split(/\s+[—–\-]\s+|\s*\|\s*/)[0].trim()).slice(0, 95) || 'Commercial Accessory';
-        const isDisplayAv = /\b(tv|television|display\s*screen|led\s*(?:hd\s*|uhd\s*|4k\s*)?(?:display|screen)|smart\s*display|monitor\s*screen|interactive\s*flat\s*panel|projector)\b/i.test(cleanHeadline);
+        const isDisplayAv = /\b(tv|television|display\s*screen|led\s*(?:hd\s*|uhd\s*|4k\s*)?(?:display|screen)|smart\s*display|monitor\s*screen|interactive\s*flat\s*panel|projector)\b/i.test(cleanHeadline)
+          && !/\b(lg|sony|tcl|hisense)\b/i.test(effectiveMatchDesc);
         if (isDisplayAv) {
           const avMatch = await resolveFitoutCatalogMatch(req, `MEP-AV-01 ${cleanHeadline} ${effectiveMatchDesc}`, req.body.tier || req.body.budgetTier || 'mid', 'google', providerModel, { skipLlm: true, unitHint: unit || '' });
           if (avMatch) return { ...avMatch, alternatives: [], identifiedModel: avMatch.product.model };
@@ -5509,7 +5668,7 @@ app.post('/api/ve-match-auto', async (req, res) => {
         let finalPrice = seedHit.price;
         let finalCurrency = seedHit.currency || 'OMR';
         let finalWebsiteUrl = seedHit.websiteUrl || '';
-        let rawEquipImg = '';
+        let rawEquipImg = (seedHit.imageUrl && !isBadOrLogoUrl(seedHit.imageUrl)) ? seedHit.imageUrl : '';
 
         // Preserve explicitly requested commercial equipment maker/model (e.g. "Bobrick B-4112", "Nespresso Aguila 440", "Dyson Airblade")
         if (requestedMeta?.requestedBrand && isGenuineContractBrand(requestedMeta.requestedBrand, allLocalBrands)) {
@@ -5520,12 +5679,34 @@ app.post('/api/ve-match-auto', async (req, res) => {
               finalModel = requestedMeta.requestedModel;
               finalWebsiteUrl = getCanonicalBrandWebsite(finalBrand) || finalWebsiteUrl;
               finalDesc = `${finalBrand} ${finalModel} — ${decodeHtmlEntities(effectiveMatchDesc)}`;
+              rawEquipImg = '';
             }
           }
         }
 
-        // Live grounded web discovery for unseeded generic accessories so we NEVER echo raw BOQ text as a fake IKEA model name
-        if ((seedHit.requiresLiveDiscovery || seedHit.id === 'ACC-GENERIC-IKEA' || seedHit.id === 'ACC-GENERIC-AMAZON') && !quotaExhaustedOpt) {
+        // Fast-path live IKEA Oman JSON API for unseeded IKEA accessories (instant real OMR price + verified official studio photo!)
+        if (/^ikea$/i.test(finalBrand) && (seedHit.requiresLiveDiscovery || seedHit.id === 'ACC-GENERIC-IKEA' || !rawEquipImg)) {
+          try {
+            const ikeaLive = await searchIkeaOmanProduct(seedHit.requiresLiveDiscovery ? cleanHeadline : (seedHit.searchQuery || finalModel));
+            if (ikeaLive) {
+              if (seedHit.requiresLiveDiscovery || seedHit.id === 'ACC-GENERIC-IKEA') {
+                finalModel = ikeaLive.model;
+                finalDesc = ikeaLive.description;
+                if (ikeaLive.price > 0) {
+                  finalPrice = ikeaLive.price;
+                  finalCurrency = ikeaLive.currency || 'OMR';
+                }
+                finalWebsiteUrl = ikeaLive.websiteUrl || finalWebsiteUrl;
+              }
+              if (ikeaLive.imageUrl && !isBadOrLogoUrl(ikeaLive.imageUrl)) {
+                rawEquipImg = ikeaLive.imageUrl;
+              }
+            }
+          } catch { /* fall through to grounded lookup */ }
+        }
+
+        // Live grounded web discovery for unseeded generic accessories when live IKEA API had no hit
+        if (!rawEquipImg && (seedHit.requiresLiveDiscovery || seedHit.id === 'ACC-GENERIC-IKEA' || seedHit.id === 'ACC-GENERIC-AMAZON') && !quotaExhaustedOpt) {
           try {
             const targetRetailBrand = finalBrand || 'IKEA';
             const targetSite = getCanonicalBrandWebsite(targetRetailBrand) || 'https://www.ikea.com/om/en';
@@ -5977,7 +6158,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
     };
 
     // ── LANE C: EARLY ARCHITECTURAL FITOUT INTERCEPTOR (Zero LLM calls when Fitout DB applies) ──
-    if (!hasExplicitBrandLock && (isScopeFitout || furnishingCatPrecheck === 'fitoutArchitectural')) {
+    const isFitoutBrandSpecified = Boolean(preSpecifiedBrand?.brand && /^(jotun|knauf|tarkett|armstrong|optima|dormakaba|grohe|duravit|franke|signify|philips|zumtobel|vescom|autex|phifer|somfy|national\s*paints|dulux|berger|rak\s*ceramics|saint[\s-]?gobain)$/i.test(preSpecifiedBrand.brand.trim()));
+    if ((!hasExplicitBrandLock || isFitoutBrandSpecified) && (isScopeFitout || furnishingCatPrecheck === 'fitoutArchitectural')) {
       console.log(`\n🏗️ [VE Lane C: Early Fitout Interceptor] Routing "${description}" (${isScopeFitout ? 'Scope: FITOUT' : furnishingCatPrecheck}) directly to internal Fitout DB...`);
       try {
         const fitoutRes = await resolveFitoutCatalogMatch(req, enrichedDesc, req.body.tier || req.body.budgetTier || 'mid', 'google', providerModel, { skipLlm: true, unitHint: unit || '' });
@@ -6002,6 +6184,18 @@ app.post('/api/ve-match-auto', async (req, res) => {
         }
       } catch (fitoutErr) {
         console.warn('  ⚠️ [VE Lane C Early Fitout Warning]:', fitoutErr.message);
+      }
+    }
+
+    // ── LANE C2: VERIFIED COMMERCIAL APPLIANCE / WASHROOM SEED FAST-PATH (Even when brand like Super General / LG / OSIM is explicitly named) ──
+    if (furnishingCatPrecheck === 'commercialAppliances' || furnishingCatPrecheck === 'washroomAccessories') {
+      const tierReq = req.body.tier || req.body.budgetTier || 'mid';
+      const earlySeedHit = matchCommercialEquipmentSeed(effectiveMatchDesc, furnishingCatPrecheck, tierReq);
+      if (earlySeedHit && !earlySeedHit.requiresLiveDiscovery && earlySeedHit.imageUrl && !isBadOrLogoUrl(earlySeedHit.imageUrl)) {
+        const earlyEquipRes = await resolveLocalPriorityAlternative('category-priority-accessory', null, { llmQuotaExhausted: false });
+        if (earlyEquipRes && earlyEquipRes.status === 'success') {
+          return res.json(earlyEquipRes);
+        }
       }
     }
 
@@ -6765,7 +6959,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
           source: 'VE-AI-AutoDetect-Discovery'
         };
 
-        const stage3Usable = liveMerged.verifiedLiveScrape || Boolean(liveMerged.rawImageUrl && !isBadOrLogoUrl(liveMerged.rawImageUrl));
+        const isJunkStage3Title = /buy\s+or\s+rent.*domain|effective\s+names\s+domain|domain.*for\s+sale|parked\s+domain|names\.co|access\s+denied|403\s+forbidden|404\s+not\s+found/i.test(String(newProduct.model || ''));
+        const stage3Usable = !isJunkStage3Title && Boolean(liveMerged.rawImageUrl && !isBadOrLogoUrl(liveMerged.rawImageUrl));
         if (!stage3Usable && !isMarketplace && !isNonFurnitureEquipOrAcc) {
           console.log(`  ⤵️ [VE Auto-Detect Stage 3] "${canonicalBrand} ${newProduct.model}" unverified and without a picture — trying partner catalogue products.`);
           const altFromCatalog = await resolveLocalPriorityAlternative('ve-unverified-fallback', { requestedBrand: canonicalBrand, requestedModel: newProduct.model });
@@ -6911,7 +7106,8 @@ app.post('/api/ve-match-auto', async (req, res) => {
   } finally {
     settleInFlight(null);
   }
-});
+}
+app.post('/api/ve-match-auto', veMatchAutoHandler);
 
 // ── On-Demand Live Web & Architonic Alternatives Discovery ──────────────────
 app.post('/api/ai/live-alternatives', async (req, res) => {

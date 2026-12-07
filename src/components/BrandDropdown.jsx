@@ -34,9 +34,13 @@ const BrandDropdown = ({
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
-    const filteredBrands = brands.filter(brand => 
-        brand.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
-    );
+    const filteredBrands = brands.filter(brand => {
+        if (!brand?.name) return false;
+        const q = searchTerm.trim().toLowerCase();
+        if (!q) return true;
+        const hay = `${brand.name} ${brand.isFitoutCatalog ? 'fit-out fitout architectural db' : ''} ${brand.isFabricationCatalog ? 'custom fabrication joinery bespoke' : ''}`.toLowerCase();
+        return hay.includes(q);
+    });
 
     const handleToggle = () => setIsOpen(prev => !prev);
 
@@ -125,6 +129,8 @@ const BrandDropdown = ({
                                 >
                                     <img src={getBrandLogo(brand)} alt="" className={styles.optionLogo} onError={(e) => { e.target.onerror = null; e.target.src = getBrandLogoFallback(brand); }} />
                                     <span className={styles.optionName}>{brand.name}</span>
+                                    {(brand.isFitoutCatalog || String(brand.name || '').toLowerCase().includes('fitout')) && <span className={`${styles.catalogTag} ${styles.catalogTagFitout}`}>FIT-OUT DB</span>}
+                                    {(brand.isFabricationCatalog || String(brand.name || '').toLowerCase().includes('fabrication')) && <span className={`${styles.catalogTag} ${styles.catalogTagFab}`}>CUSTOM FAB</span>}
                                     {isSelected(brand.name) && <span className={styles.checkIcon}>✓</span>}
                                 </div>
                             ))

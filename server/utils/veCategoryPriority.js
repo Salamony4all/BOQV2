@@ -69,7 +69,7 @@ export const VE_CATEGORY_CONFIG = {
         priorityBrands: ['B&T Design', 'Pedrali', 'Marelli', 'Tacchini', 'Arper', 'Sancal', 'Kastel', 'True Design', 'AMARA', 'Divani', 'FREZZA', 'NARBUTAS'],
         keywords: [
             'sofa', 'single seater', 'two seater', 'three seater', 'lounge', 'armchair',
-            'ottoman', 'pouf', 'modular sofa', 'booth', 'acoustic sofa', 'couch',
+            'ottoman', 'pouf', 'pouffe', 'puff', 'modular sofa', 'booth', 'acoustic sofa', 'couch',
             'breakout', 'reception sofa', 'roma', 'terminal'
         ]
     },
@@ -165,10 +165,10 @@ export const VE_CATEGORY_CONFIG = {
     diningSeating: {
         id: 'diningSeating',
         label: 'Dining & Restaurant Seating',
-        priorityBrands: ['Pedrali', 'Andreu World', 'TON', 'Billiani', 'Et al. (Metalmobil)', 'Very Wood', 'Gaber'],
+        priorityBrands: ['NARBUTAS', 'B&T Design', 'Pedrali', 'Andreu World', 'TON', 'Billiani', 'Et al. (Metalmobil)', 'Very Wood', 'Gaber'],
         keywords: [
             'dining chair', 'dining seating', 'restaurant chair', 'restaurant seating',
-            'bistro chair', 'bistro seating', 'cafe chair', 'banquette seating'
+            'bistro chair', 'bistro seating', 'cafe chair', 'banquette seating', 'bar stool', 'pantry stool'
         ]
     },
     urbanOutdoor: {
@@ -195,7 +195,7 @@ export const VE_CATEGORY_CONFIG = {
         label: 'Beds, Mattresses & Bedroom Furniture',
         // Raha Oman (and Cloud Nine by Raha) first for mattresses, beds & bedding;
         // HADID Oman for steel / staff-accommodation / bunk beds; Danube Home & Home Centre Oman for bedroom casegoods
-        priorityBrands: ['Raha', 'Cloud Nine by Raha', 'HADID', 'Danube Home', 'Home Centre'],
+        priorityBrands: ['HADID', 'Danube Home', 'Raha', 'Home Centre', 'Cloud Nine by Raha'],
         keywords: [
             'bunk bed', 'double deck bed', 'single bed', 'steel bed', 'metal bed', 'hostel bed',
             'dormitory bed', 'labour camp bed', 'staff accommodation bed', 'bed frame', 'hospital bed',
@@ -281,20 +281,23 @@ export function classifyFurnishingCategory(description = '') {
         || /\b(curtains?|drapes?)\b.*\b(rail|track|chiffon|sheer|blackout|fabric|pleat)/i.test(firstLine)) {
         return 'fitoutArchitectural';
     }
-    if (/\b(prayer\s*room\s*carpet|wall[\s-]?to[\s-]?wall\s*carpet|carpet\s*for\b|carpet\s*tile|carpet\s*flooring|broadloom\s*carpet)\b/i.test(firstLine)
-        || /\b(prayer\s*room\s*carpet|carpet\s*with\s*underlay)\b/i.test(text)) {
+    if (/\b(prayer\s*room\s*carpet|wall[\s-]?to[\s-]?wall\s*carpet|carpet\s*for\b|carpet\s*tile|tile\s*carpet|rolling\s*carpet|carpet\s*flooring|broadloom\s*carpet|modular\s*carpet)\b/i.test(firstLine)
+        || /\b(prayer\s*room\s*carpet|carpet\s*with\s*underlay|tile\s*carpet|carpet\s*tile|rolling\s*carpet)\b/i.test(text)) {
         return 'fitoutArchitectural';
     }
-    if (/\b(plastic\s*sheet|chair\s*mat|floor\s*protector|door\s*mat|entrance\s*mat|first\s*aid\s*(?:kit|box)|key\s*cabinet|digital\s*safe|security\s*safe|safe\s*box)\b/i.test(firstLine)) {
+    if (/\b(bean\s*bags?|plastic\s*sheet|chair\s*mat|floor\s*protector|door\s*mat|entrance\s*mat|first\s*aid\s*(?:kit|box)|key\s*cabinet|digital\s*safe|security\s*safe|safe\s*box)\b/i.test(firstLine)) {
         return 'genericAccessories';
     }
     // Washroom & sanitary equipment (Bobrick / Mediclinics / Franke / Dyson)
     if (/\b(soap\s*dispensers?|saniti[sz]er\s*dispensers?|paper\s*towel\s*dispensers?|towel\s*dispensers?|hand\s*dryers?|jet\s*dryers?|airblades?|toilet\s*(?:tissue|paper|roll)\s*(?:dispensers?|holders?)|jumbo\s*roll\s*dispensers?|sanitary\s*(?:napkin|bin|disposal|receptacle)|napkin\s*disposals?|grab\s*(?:bars?|rails?)|handicap\s*(?:grab|support)|hinged\s*support\s*rails?|robe\s*hooks?|seat[\s-]?cover\s*dispensers?|(?:baby|diaper|nappy)\s*changing\s*stations?|bobrick|bubrick|mediclinics)\b/i.test(firstLine)) {
         return 'washroomAccessories';
     }
-    // Pantry, kitchen & office commercial appliances (refrigerators, coffee machines, Nespresso, microwaves, dishwashers, water coolers, kettles, shredders)
-    if (/\b(refrigerators?|fridges?|freezers?|chillers?|beverage\s*coolers?|(?:filtered\s*|drip\s*|capsule\s*|bean[\s-]?to[\s-]?cup\s*|commercial\s*)?coffee\s*(?:machines?|makers?|brewers?)|espresso\s*machines?|cappuccino\s*machines?|nespresso|aguila\s*\d+|microwaves?(?:\s*ovens?)?|dishwashers?|glasswashers?|water\s*(?:dispensers?|coolers?|boilers?|purifiers?)|drinking\s*fountains?|electric\s*kettles?|kettles?|hot\s*water\s*urns?|ice\s*makers?|icemakers?|toasters?|panini|blenders?|juicers?|induction\s*hobs?|cooktops?|cooking\s*ranges?|built[\s-]?in\s*ovens?|electric\s*ovens?|extractor\s*hoods?|range\s*hoods?|(?:paper\s*|document\s*)?shredders?|air\s*purifiers?|vacuum\s*cleaners?|steam\s*irons?|hair\s*dryers?)\b/i.test(firstLine)
-        && !/\b(coffee\s*tables?|side\s*tables?|pantry\s*(?:cabinet|counter|sink|chair|table))\b/i.test(firstLine)) {
+    // Pantry, kitchen & office commercial appliances (refrigerators, coffee machines, Nespresso, microwaves, dishwashers, water coolers, kettles, shredders, branded smart TVs)
+    if (/\b(refrigerators?|fridges?|freezers?|chillers?|beverage\s*coolers?|(?:filtered\s*|drip\s*|capsule\s*|bean[\s-]?to[\s-]?cup\s*|commercial\s*)?coffee\s*(?:machines?|makers?|brewers?)|espresso\s*machines?|cappuccino\s*machines?|nespresso|aguila\s*\d+|microwaves?(?:\s*ovens?)?|dishwashers?|glasswashers?|water\s*(?:dispensers?|coolers?|boilers?|purifiers?)|drinking\s*fountains?|electric\s*kettles?|kettles?|hot\s*water\s*urns?|ice\s*makers?|icemakers?|toasters?|panini|blenders?|juicers?|induction\s*hobs?|cooktops?|cooking\s*ranges?|built[\s-]?in\s*ovens?|electric\s*ovens?|extractor\s*hoods?|range\s*hoods?|(?:paper\s*|document\s*)?shredders?|air\s*purifiers?|vacuum\s*cleaners?|steam\s*irons?|hair\s*dryers?|massage\s*chairs?)\b/i.test(firstLine)
+        && !/\b(coffee\s*tables?|side\s*tables?|pantry\s*(?:cabinet|counter|sink|chair|table|stool))\b/i.test(firstLine)) {
+        return 'commercialAppliances';
+    }
+    if (/\b(lg|samsung|sony|tcl|hisense)\b/i.test(text) && /\b(\d{2}\s*(?:inch|["”'])\b.*tv|smart\s*tv|4k.*tv|uhd.*tv)\b/i.test(text) && !/\btv\s*(?:table|stand|unit|console|cabinet)\b/i.test(firstLine)) {
         return 'commercialAppliances';
     }
     // The item's own name (before its first ":" or "."): hotel room pieces that would otherwise
@@ -309,8 +312,8 @@ export function classifyFurnishingCategory(description = '') {
     if (/\bbar\s*chairs?\b/i.test(itemHead)) {
         return 'diningSeating';
     }
-    if (/\b(lamps?|reading\s*lights?|light\s*for\s*side\s*table|standing\s*lights?|table\s*lights?|floor\s*lights?|sconces?|pendant\s*lights?|spot\s*lights?|profile\s*lights?|chandeliers?|mirrors?|rugs?|art\s*works?|artworks?|paintings?|wall\s*art|vases?|cushions?|throws?)\b/i.test(itemHead)
-        && !/\b(wardrobes?|cabinets?|desks?|tables?|beds?|chairs?|sofas?|dressers?|vanity|consoles?|shelv(?:es|ing)|cupboards?)\b/i.test(itemHead.replace(/\b(?:desk|table|side\s*table)\s*lamps?\b|\blights?\s*for\s*side\s*tables?\b/g, ''))) {
+    if (/\b(lamps?|reading\s*lights?|light\s*for\s*side\s*table|standing\s*lights?|table\s*lights?|floor\s*lights?|sconces?|pendant\s*lights?|chandeliers?|mirrors?|rugs?|art\s*works?|artworks?|paintings?|wall\s*art|vases?|cushions?|throws?)\b/i.test(itemHead)
+        && !/\b(wardrobes?|cabinets?|desks?|tables?|beds?|chairs?|sofas?|dressers?|vanity|consoles?|shelv(?:es|ing)|cupboards?|recessed\s*spot|spot\s*light|profile\s*light)\b/i.test(itemHead.replace(/\b(?:desk|table|side\s*table)\s*lamps?\b|\blights?\s*for\s*side\s*tables?\b/g, ''))) {
         return 'genericAccessories';
     }
     if (/\b(mechanical\s*mobile\s*filing|mobile\s*filing\s*system|mobile\s*shelving|compactor\s*(?:filing|shelving)|high[\s-]?density\s*(?:filing|shelving)|filing\s*racks?)\b/i.test(text)) {
@@ -339,7 +342,7 @@ export function classifyFurnishingCategory(description = '') {
     if (/\b(outdoor\s+dining|outdoor\s+sofa|outdoor\s+chair|outdoor\s+furniture|terrace|patio)\b/i.test(firstLine) && !/\b(terrazzo|precast\s*concrete)\b/i.test(text)) {
         return 'outdoorSeating';
     }
-    if (/\b(vip\s*chair|vvip\s*chair|executive\s*chair|task\s*chair|visitor\s*chair|meeting\s*chair|office\s*chair|swivel\s*chair|staff\s*chair)\b/i.test(firstLine)) {
+    if (/\b(vip\s*chair|vvip\s*chair|executive\s*chair|task\s*chair|visitor\s*chair|meeting\s*chair|office\s*chair|swivel\s*chair|staff\s*chair)\b/i.test(firstLine) && !/\bmassage\b/i.test(firstLine)) {
         return 'taskSeating';
     }
     if (/\b(desk|workstation|meeting\s*(?:room\s*)?table|conference\s*table|boardroom\s*table|movable\s*meeting\s*table|folding\s*(?:meeting\s*|conference\s*|training\s*)?table|flip[\s-]?top\s*table|reception\s*(desk|counter))\b/i.test(firstLine) && !/\b(desk\s*lamp|desk\s*organi[sz]er|desk\s*pad|under[\s-]?desk|cable|grommet|power\s*box)\b/i.test(firstLine)) {
@@ -348,13 +351,13 @@ export function classifyFurnishingCategory(description = '') {
     if (/\b(vip\s*lounge|lounge|waiting\s*area|courtyard)\b/i.test(firstLine) && /\b(furniture\s*set|sofa|seating|armchair)\b/i.test(firstLine)) {
         return 'softSeating';
     }
-    if (/\b(sofa|couch|armchair|lounge\s*chair|lounge\s*seating|soft\s*seating|club\s*chair|wingback|accent\s*chair|ottoman|pouf|pouffe|breakout\s*seating|banquette|modular\s*sofa|[123][-\s]?seater)\b/i.test(firstLine) && !/\b(outdoor|patio|terrace|garden)\b/i.test(firstLine)) {
+    if (/\b(sofa|couch|arm\s*chairs?|armchairs?|lounge\s*chair|lounge\s*seating|soft\s*seating|club\s*chair|wingback|accent\s*chair|ottoman|poufs?|pouffes?|puffs?(?:\s*seat(?:ing|s)?)?|custom\s*fabric\s*seats?|breakout\s*seating|banquette|modular\s*sofa|[123][-\s]?seater)\b/i.test(firstLine) && !/\b(outdoor|patio|terrace|garden)\b/i.test(firstLine)) {
         return 'softSeating';
     }
-    if (/\b(coffee\s*table|low\s*table|side\s*table|end\s*table|center\s*table|centre\s*table|occasional\s*table|lounge\s*table)\b/i.test(firstLine) && !/\b(outdoor|patio|terrace|light|lamp)\b/i.test(firstLine)) {
+    if (/\b(dining\s*tables?|caf[eé]\s*tables?|bistro\s*tables?|coffee\s*table|low\s*table|side\s*table|end\s*table|center\s*table|centre\s*table|occasional\s*table|lounge\s*table)\b/i.test(firstLine) && !/\b(outdoor|patio|terrace|light|lamp)\b/i.test(firstLine)) {
         return 'tables';
     }
-    if (/\b(dining\s*chair|cafe\s*chair|café\s*chair|bistro\s*chair|restaurant\s*chair|pantry\s*chair|bar\s*stool|counter\s*stool|high\s*stool)\b/i.test(firstLine) && !/\boutdoor\b/i.test(firstLine)) {
+    if (/\b(dining\s*chair|cafe\s*chair|café\s*chair|bistro\s*chair|restaurant\s*chair|pantry\s*chair|chair\s*[-–]\s*pantry|pantry\s*stool|stool\s*[-–]\s*pantry|bar\s*stool|counter\s*stool|high\s*stool)\b/i.test(firstLine) || (/^stool\b/i.test(firstLine) && !/\boutdoor\b/i.test(firstLine))) {
         return 'diningSeating';
     }
     if (/\b(cafeteria|canteen|dining\s*area)\b/i.test(firstLine) && !/\boutdoor\b/i.test(firstLine)) {
@@ -372,18 +375,18 @@ export function classifyFurnishingCategory(description = '') {
         return 'customLandscapeAndTerrazzo';
     }
 
-    // 0.2 Architectural Fitout Elements (Flooring, Ceilings, Partitions, Doors, Fixed Pantry Joinery/Sinks)
+    // 0.2 Architectural Fitout Elements (Flooring, Ceilings, Partitions, Doors, Cladding, Architectural Lighting, Paint, Signage, Fixed Pantry Joinery/Sinks)
     const isClearFurnitureOverride = /\b(mobile\s*(cart|divider|partition|whiteboard)|freestanding\s*partition|acoustic\s*pod|phone\s*booth|desk\s*screen|privacy\s*screen|conference\s*table|meeting\s*table|task\s*chair|office\s*chair|workstation|sofa|lounge\s*chair)\b/i.test(text);
-    const isCabinetDoorFurniture = /\b(swing\s*door|sliding\s*door)\b/i.test(text) && /\b(cabinet|credenza|cupboard|bookcase|wardrobe|locker|tambour|pedestal|storage)\b/i.test(text);
+    const isCabinetDoorFurniture = /\b(swing\s*door|sliding\s*door|glass\s*door)\b/i.test(text) && /\b(cabinet|credenza|cupboard|bookcase|wardrobe|locker|tambour|pedestal|storage)\b/i.test(text);
     if (!isClearFurnitureOverride && !isCabinetDoorFurniture && (
-        /\b(carpet\s*tile|carpet\s*flooring|tufted\s*nylon\s*carpet|prayer\s*room\s*carpet|carpet\s*with\s*underlay|porcelain\s*(floor\s*)?tile|ceramic\s*(floor\s*)?tile|tile\s*flooring|vinyl\s*flooring|marble\s*flooring|stone\s*flooring|floor\s*finish|self\s*leveling)\b/i.test(text)
+        /\b(carpet\s*tile|carpet\s*flooring|tufted\s*nylon\s*carpet|prayer\s*room\s*carpet|carpet\s*with\s*underlay|porcelain\s*(floor\s*)?tile|ceramic\s*(floor\s*)?tile|tile\s*flooring|vinyl\s*flooring|spc\s*flooring|wooden\s*(?:spc\s*)?flooring|wood\s*flooring|laminate\s*flooring|lvt\s*flooring|parquet\s*flooring|marble\s*flooring|stone\s*flooring|floor\s*finish|self\s*leveling)\b/i.test(text)
         || /\b(gypsum\s*(board\s*)?(false\s*|suspended\s*|acoustic\s*)?ceiling|plasterboard\s*(?:suspended\s*)?ceiling|suspended\s*(?:gypsum|acoustic|mineral\s*fiber|baffle|metal)?\s*ceiling|false\s*ceiling|mineral\s*fiber\s*(suspended\s*)?ceiling|acoustic\s*(?:perforated|baffle|grid|tile|mineral)?\s*(?:gypsum\s*(?:board\s*)?)?(?:suspended\s*)?ceiling|ceiling\s*finish)\b/i.test(text)
-        || /\b(partition\s*wall|drywall\s*partition|gypsum\s*partition|glass\s*partition|glazed\s*partition|acoustic\s*partition|wall\s*cladding|skirting)\b/i.test(text)
-        || /\b(single\s*leaf\s*swing\s*door|double\s*leaf\s*swing\s*door|swing\s*door|sliding\s*door|flush\s*timber\s*door|wooden\s*door|frameless\s*glazed\s*door|pocket\s*sliding\s*door)\b/i.test(text)
+        || /\b(partition\s*wall|drywall\s*partition|gypsum\s*partition|cement\s*board\s*partition|board\s*partition|glass\s*partition|glazed\s*partition|acoustic\s*partition|wall\s*cladding|wooden\s*cladding|wood\s*cladding|wall\s*panel(?:ing|ling)|wall\s*finish|mdf\s*fence|cnc\s*laser[\s-]?cut\s*mdf|mdf\s*board\s*steps|skirting)\b/i.test(text)
+        || /\b(single\s*leaf\s*swing\s*door|double\s*leaf\s*swing\s*door|swing\s*door|sliding\s*door|flush\s*timber\s*door|wooden\s*door|frameless\s*glazed\s*door|frosted\s*glass\s*door|glass\s*door|glazed\s*door|pocket\s*sliding\s*door)\b/i.test(text)
         || /\b(pantry\s*cabinet|built-in\s*pantry|pantry\s*counter|pantry\s*sink|undermount\s*sink|vanity\s*counter)\b/i.test(text)
         || /\b(wc\s*toilet|toilet\s*suite|water\s*closet|wash\s*basin|hand\s*wash\s*basin|shower\s*head|shower\s*mixer|urinal|bidet)\b/i.test(text)
-        || /\b(recessed\s*led|led\s*downlight|downlight|linear\s*led|led\s*strip\s*light|cove\s*light|track\s*light|panel\s*light)\b/i.test(text)
-        || /\b(floor\s*box|emulsion\s*paint|wall\s*paint|wallpaper|wallcovering)\b/i.test(text)
+        || /\b(recessed\s*led|recessed\s*spot\s*lights?|spot\s*lights?|mini\s*spot\s*lights?|downlights?|linear\s*flush|led\s*linear|linear\s*led|linear\s*profile\s*lights?|liner\s*profile\s*lights?|profile\s*lights?|hanging\s*(?:linear|liner)\s*profile|led\s*strip\s*light|cove\s*light|track\s*light|panel\s*light)\b/i.test(text)
+        || /\b(floor\s*box|emulsion\s*paint|wall\s*paint|oil\s*paint|enamel\s*paint|acrylic\s*paint|jotun|fenomastic|jotashield|wallpaper|wallcovering|acrylic\s*(?:led\s*)?letters?|led\s*letters?|reception\s*signage)\b/i.test(text)
     )) {
         return 'fitoutArchitectural';
     }
@@ -404,14 +407,15 @@ export function classifyFurnishingCategory(description = '') {
         return 'washroomAccessories';
     }
 
-    // 2.05 Pantry & Commercial Appliances (refrigerators, coffee machines, Nespresso, microwaves, dishwashers, water coolers, kettles, shredders)
-    if (/\b(refrigerators?|fridges?|freezers?|chillers?|beverage\s*coolers?|coffee\s*(?:machines?|makers?|brewers?)|filtered\s*coffee|drip\s*coffee|espresso\s*machines?|cappuccino\s*machines?|nespresso|aguila\s*\d+|microwaves?(?:\s*ovens?)?|dishwashers?|glasswashers?|water\s*(?:dispensers?|coolers?|boilers?|purifiers?)|drinking\s*fountains?|electric\s*kettles?|kettles?|hot\s*water\s*urns?|ice\s*makers?|icemakers?|toasters?|blenders?|juicers?|induction\s*hobs?|cooktops?|cooking\s*ranges?|built[\s-]?in\s*ovens?|electric\s*ovens?|extractor\s*hoods?|range\s*hoods?|(?:paper\s*|document\s*)?shredders?|air\s*purifiers?|vacuum\s*cleaners?)\b/i.test(text)
-        && !/\b(coffee\s*tables?|side\s*tables?|center\s*tables?|pantry\s*(?:cabinet|counter|sink|chair|table)|workstation|desk|chair|sofa)\b/i.test(firstLine)) {
+    // 2.05 Pantry & Commercial Appliances (refrigerators, coffee machines, Nespresso, microwaves, dishwashers, water coolers, kettles, shredders, massage chairs)
+    if (/\b(refrigerators?|fridges?|freezers?|chillers?|beverage\s*coolers?|coffee\s*(?:machines?|makers?|brewers?)|filtered\s*coffee|drip\s*coffee|espresso\s*machines?|cappuccino\s*machines?|nespresso|aguila\s*\d+|microwaves?(?:\s*ovens?)?|dishwashers?|glasswashers?|water\s*(?:dispensers?|coolers?|boilers?|purifiers?)|drinking\s*fountains?|electric\s*kettles?|kettles?|hot\s*water\s*urns?|ice\s*makers?|icemakers?|toasters?|blenders?|juicers?|induction\s*hobs?|cooktops?|cooking\s*ranges?|built[\s-]?in\s*ovens?|electric\s*ovens?|extractor\s*hoods?|range\s*hoods?|(?:paper\s*|document\s*)?shredders?|air\s*purifiers?|vacuum\s*cleaners?|massage\s*chairs?)\b/i.test(text)
+        && !/\b(coffee\s*tables?|side\s*tables?|center\s*tables?|pantry\s*(?:cabinet|counter|sink|chair|table)|workstation|desk|sofa)\b/i.test(firstLine)
+        && (!/\bchair\b/i.test(firstLine) || /\bmassage\s*chairs?\b/i.test(firstLine))) {
         return 'commercialAppliances';
     }
 
     // 2. Generic / Retail Minor Accessories, AV/TV Displays & Marketplace items (avoid matching "seat cushion" inside chairs/sofas)
-    const isSeatingSpec = /\b(chair|sofa|armchair|lounge|stool|bench|couch|ottoman|pouf)\b/i.test(firstLine);
+    const isSeatingSpec = /\b(chair|sofa|armchair|lounge|stool|bench|couch|ottoman|poufs?|pouffes?|puffs?)\b/i.test(firstLine);
     const matchesLooseAccessory = /\b(mobile cart|vendor cart|retail cart|food cart|utility cart|service cart|trolley|craft|sewing|hobby|cable grommet|power strip|surge protector|power box|monitor arm|laptop stand|keyboard tray|cpu holder|foot\s*rest|pencil drawer|extension cord|white\s*board|magnetic\s*board|notice board|pin board|flip\s*chart|waste bin|trash can|pedal bin|recycling bin|wastepaper basket|litter bin|ash bin|ashtray|umbrella stand|stanchion|queue barrier|retractable belt|desk organizer|desk organiser|desk pad|desk blotter|in\s*\/\s*out\s*trays?|letter tray|file tray|coat hanger|ironing board|weighing scale|tissue box|toilet brush|desk lamp|floor lamp|table lamp|clock|artwork|art\s*work|painting|sculpture|statue|framed\s*photo|photo\s*frame|portrait|amir\s*photo|emir\s*photo|wall\s*art|decorative\s*object|vase|mirror|led\s*tv|oled\s*tv|qled\s*tv|smart\s*tv|television|\d{2,3}[\s"-]*(?:inch\s*)?(?:led|oled|qled|smart|4k|uhd|hd)[\s-]*(?:hd\s*|uhd\s*|4k\s*)?(?:tv|screen|display)|led\s*(?:hd\s*|uhd\s*|4k\s*)?screen|tv\s*bracket|tv\s*mount|interactive\s*flat\s*panel|projector|display\s*screen)\b/i.test(text)
         || (!isSeatingSpec && /\b(throw\s*pillow|decorative\s*cushion|pillow|cushion)\b/i.test(firstLine));
     if (matchesLooseAccessory || /https?:\/\/(www\.)?(amazon|noon|homedepot|gear4music|ikea)\./i.test(text)) {
@@ -428,8 +432,8 @@ export function classifyFurnishingCategory(description = '') {
         return 'commercialAccessories';
     }
 
-    // 3.2 Soft Seating & Lounge (check BEFORE desking/storage so "Lounge Sofa with side table" or "Executive Lounge Armchair" routes to B&T Design)
-    if (/\b(sofa|couch|three\s*seater|two\s*seater|single\s*seater|[123][-\s]?seater|lounge\s*chair|lounge\s*seating|soft\s*seating|armchair|club\s*chair|accent\s*chair|ottoman|pouf|pouffe|modular\s*sofa|acoustic\s*sofa|breakout\s*seating|banquette|roma|terminal|beam\s*seating)\b/i.test(text) && !/\b(task\s*chair|mesh\s*chair|operator\s*chair|visitor\s*chair|folding\s*chair|stacking\s*chair|outdoor|patio|terrace)\b/i.test(text)) {
+    // 3.2 Soft Seating & Lounge (check BEFORE desking/storage so "Lounge Sofa with side table" or "Executive Lounge Armchair" or "Round/Square Puff" routes to B&T Design)
+    if (/\b(sofa|couch|three\s*seater|two\s*seater|single\s*seater|[123][-\s]?seater|lounge\s*chair|lounge\s*seating|soft\s*seating|armchair|club\s*chair|accent\s*chair|ottoman|poufs?|pouffes?|puffs?|custom\s*fabric\s*seats?|modular\s*sofa|acoustic\s*sofa|breakout\s*seating|banquette|roma|terminal|beam\s*seating)\b/i.test(text) && !/\b(task\s*chair|mesh\s*chair|operator\s*chair|visitor\s*chair|folding\s*chair|stacking\s*chair|outdoor|patio|terrace)\b/i.test(text)) {
         return 'softSeating';
     }
 
@@ -469,9 +473,9 @@ export function classifyFurnishingCategory(description = '') {
     }
 
     // Default fallbacks: route genuine furniture words to their furniture lane; never force non-furniture items onto a desk
+    if (/\b(sofa|couch|armchair|poufs?|pouffes?|puffs?|ottoman|bench|banquette|divan)\b/i.test(text)) return 'softSeating';
     if (/\b(chair|chairs|stool|stools|seat|seating)\b/i.test(text)) return 'taskSeating';
     if (/\b(table|tables|desk|desks|workstation|workstations|counter|podium|lectern)\b/i.test(text)) return 'desking';
-    if (/\b(sofa|couch|armchair|pouf|ottoman|bench|banquette|divan)\b/i.test(text)) return 'softSeating';
     if (/\b(cabinet|credenza|pedestal|bookcase|wardrobe|cupboard|cupord|locker|shelving|shelf|sideboard|storage)\b/i.test(text)) return 'storage';
     if (/\b(bed|mattress)\b/i.test(text)) return 'bedsAndAccommodation';
     return 'genericAccessories';

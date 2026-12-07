@@ -3,7 +3,8 @@
  * │  Value Engineered Offer — Verified Live Product Image & Media Engine    │
  * └─────────────────────────────────────────────────────────────────────────┘
  * Discovers and verifies real high-resolution product photos directly from
- * manufacturer websites, OpenGraph tags, Architonic CDN, and architectural media.
+ * manufacturer websites, IKEA Oman live API, OpenGraph tags, Architonic CDN,
+ * and relevance-filtered product image indices.
  */
 
 import axios from 'axios';
@@ -13,9 +14,68 @@ import { searchWebHtml } from './webSearchUtils.js';
 const VERIFY_IMAGE_CACHE = new Map(); // url -> { ok, ts }
 const VERIFY_CACHE_TTL_MS = 15 * 60 * 1000;
 
+/**
+ * Shared blocklist rejecting logos, stock clipart, news/editorial banners,
+ * event posters, medical/NSFW sites, deprecated Architonic 502 CDN, and
+ * generic brand/IKEA homepage promo banners.
+ */
+export const BAD_IMAGE_URL_RE = new RegExp([
+    '\\.svg(\\?|$)',
+    '\\/logo\\/',
+    '\\/header\\/',
+    'logo_|logo\\.',
+    'favicon',
+    'pixel',
+    'avatar',
+    'placehold\\.co',
+    'img\\.architonic\\.com',
+    'range-categorisation',
+    'ph209667',
+    '5da6eddb62fb86ab',
+    'web_1200x630',
+    '1200x630',
+    'delivering[\\s_-]?what[\\s_-]?matters',
+    'web[\\s_-]?cover',
+    'social[\\s_-]?share',
+    'default[\\s_-]?og',
+    'og[\\s_-]?image',
+    'home[\\s_-]?banner',
+    'site[\\s_-]?banner',
+    'brand[\\s_-]?cover',
+    'heropage_homepage',
+    'industry-tiles',
+    'top-strip-banner',
+    'free-gifts',
+    'images\\/custom\\/homepage',
+    'names\\.co',
+    'cdn\\.strapline\\.io',
+    'bizclikmedia',
+    'vecteezy\\.com',
+    'shutterstock\\.com',
+    'istockphoto\\.com',
+    'gettyimages\\.com',
+    'dreamstime\\.com',
+    '123rf\\.com',
+    'freepik\\.com',
+    'depositphotos\\.com',
+    'alamy\\.com',
+    'pngtree\\.com',
+    'clipart',
+    'allevents\\.in',
+    'eventbrite\\.',
+    'meetup\\.com',
+    'breastcare',
+    'before-and-after',
+    'praying-hands',
+].join('|'), 'i');
+
+export function isBadOrOffDomainImageUrl(url) {
+    if (!url || typeof url !== 'string' || !url.startsWith('http')) return true;
+    return BAD_IMAGE_URL_RE.test(url);
+}
+
 function hasImageMagicBytes(buf) {
     if (!buf || buf.length < 12) return false;
-    // JPEG (FF D8 FF), PNG (89 50 4E 47), GIF (47 49 46 38), WEBP (RIFF....WEBP), AVIF/HEIF (....ftyp)
     const isJpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
     const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
     const isGif = buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38;
@@ -27,11 +87,10 @@ function hasImageMagicBytes(buf) {
 
 /**
  * Validates if an image URL returns HTTP 200 with real raster image bytes (> 1.5KB)
- * and rejects HTML soft-404s, SVGs, logos, and dead links (cached 15 min).
+ * and rejects HTML soft-404s, SVGs, logos, stock clipart, generic banners, and dead links.
  */
 export async function verifyImageUrl(url, referer = '') {
-    if (!url || typeof url !== 'string' || !url.startsWith('http')) return false;
-    if (/\.svg(\?|$)|\/logo\/|favicon|pixel|avatar|placehold\.co|range-categorisation|web_1200x630|1200x630|delivering[\s_-]?what[\s_-]?matters|web[\s_-]?cover|social[\s_-]?share|default[\s_-]?og|og[\s_-]?image|home[\s_-]?banner|site[\s_-]?banner/i.test(url)) return false;
+    if (isBadOrOffDomainImageUrl(url)) return false;
 
     const cached = VERIFY_IMAGE_CACHE.get(url);
     if (cached && (Date.now() - cached.ts) < VERIFY_CACHE_TTL_MS) {
@@ -59,7 +118,6 @@ export async function verifyImageUrl(url, referer = '') {
             }
         });
         const contentType = String(res.headers['content-type'] || '').toLowerCase();
-        // Reject HTML soft-404s, JSON errors, plain text, or SVG XML even when URL ends in .jpg
         if (/(text\/html|application\/json|text\/plain|application\/xml|image\/svg)/i.test(contentType)) {
             return storeCache(false);
         }
@@ -74,10 +132,124 @@ export async function verifyImageUrl(url, referer = '') {
 }
 
 /**
+ * Queries IKEA Oman's live catalog search API to retrieve a genuine, currently-sold
+ * IKEA Oman product with its official studio photo, pipUrl, and real OMR price.
+ */
+export async function searchIkeaOmanProduct(query = '') {
+    const cleanQ = String(query || '')
+        .replace(/^IKEA\s+/i, '')
+        .replace(/\|.*$/g, '')
+        .replace(/\b(?:qty|unit|size|approx|each|nos|pcs)\b[:\s]*[\d.,x×*\-\s]*(?:cm|mm|m)?/gi, ' ')
+        .replace(/[^a-zA-Z0-9À-ž\s-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 72);
+    if (!cleanQ || cleanQ.length < 2) return null;
+
+    const tryQuery = async (q) => {
+        const res = await axios.get(
+            `https://sik.search.blue.cdtapps.com/om/en/search-result-page?q=${encodeURIComponent(q)}&types=PRODUCT&size=4&c=sr&v=20240110`,
+            {
+                timeout: 5500,
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+                    'Accept': 'application/json',
+                },
+            }
+        );
+        const items = res.data?.searchResultPage?.products?.main?.items || [];
+        return items.map(it => it?.product).filter(p => p && p.name && p.mainImageUrl && !isBadOrOffDomainImageUrl(p.mainImageUrl));
+    };
+
+    try {
+        let products = await tryQuery(cleanQ);
+        if (!products.length) {
+            const shortQ = cleanQ.split(/\s+/).slice(0, 3).join(' ');
+            if (shortQ && shortQ !== cleanQ) products = await tryQuery(shortQ);
+        }
+        if (!products.length) return null;
+
+        // Score candidates against query tokens so "pendant lamp" prefers a pendant lamp over a floor lamp
+        const qToks = cleanQ.toLowerCase().split(/\s+/).filter(w => w.length >= 3);
+        let best = products[0];
+        let bestScore = -1;
+        for (const p of products) {
+            const hay = `${p.name || ''} ${p.typeName || ''} ${p.itemMeasureReferenceText || ''}`.toLowerCase();
+            let score = 0;
+            for (const t of qToks) {
+                if (hay.includes(t)) score += 3;
+            }
+            if (/images\/products\//i.test(p.mainImageUrl || '')) score += 2;
+            if (score > bestScore) {
+                bestScore = score;
+                best = p;
+            }
+        }
+        if (!best) return null;
+
+        const fullModel = [best.name, best.typeName].filter(Boolean).join(' — ');
+        const measure = best.itemMeasureReferenceText ? ` (${best.itemMeasureReferenceText})` : '';
+        return {
+            brand: 'IKEA',
+            code: best.itemNoGlobal || best.id || 'IKEA-OM',
+            model: `${fullModel}${measure}`.trim(),
+            price: parseFloat(best.salesPrice?.numeral) || 0,
+            currency: best.salesPrice?.currencyCode || 'OMR',
+            imageUrl: best.mainImageUrl,
+            websiteUrl: best.pipUrl || `https://www.ikea.com/om/en/search/?q=${encodeURIComponent(best.name)}`,
+            description: `IKEA ${best.name} ${best.typeName || ''}${measure} — Official IKEA Oman catalog item${best.salesPrice?.numeral ? ` (${best.salesPrice.numeral} ${best.salesPrice.currencyCode || 'OMR'})` : ''}.`.replace(/\s+/g, ' ').trim(),
+        };
+    } catch {
+        return null;
+    }
+}
+
+const TRUSTED_PRODUCT_IMAGE_HOSTS_RE = /(?:ikea\.com\/.*\/images\/products\/|media\.architonic\.com|archiproducts\.com|archello\.com|narbutas\.com\/wp-content\/uploads|rahaoman\.com\/wp-content\/uploads|hadid\.com\/assets\/img\/products|media\.homecentre\.com|assets\.danubehome\.com|lg\.com\/content\/dam|media\.us\.lg\.com|prod-cdn\.omc\.osim\.com|akinoncloudcdn\.com|samsung\.com|bosch-home\.|bobrick\.com|nespresso\.com|supabase\.co\/storage|m\.media-amazon\.com|f\.nooncdn\.com)/i;
+
+function scoreImageCandidate(url, cleanBrand, cleanModel) {
+    if (isBadOrOffDomainImageUrl(url)) return -999;
+    const low = url.toLowerCase();
+    let score = 0;
+
+    if (TRUSTED_PRODUCT_IMAGE_HOSTS_RE.test(low)) score += 12;
+
+    const brandSlug = cleanBrand.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (brandSlug.length >= 3 && low.includes(brandSlug)) score += 10;
+
+    const stopWords = new Set(['the', 'and', 'for', 'with', 'product', 'official', 'photo', 'chair', 'table', 'desk', 'sofa', 'lamp', 'light', 'white', 'black', 'grey', 'gray', 'wood', 'metal', 'steel', 'fabric', 'size', 'series', 'collection', 'furniture']);
+    const modelTokens = cleanModel.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3 && !stopWords.has(t));
+    let tokenHits = 0;
+    for (const tok of modelTokens) {
+        if (low.includes(tok)) {
+            score += 6;
+            tokenHits++;
+        }
+    }
+
+    // Penalize generic blog/news/forum paths
+    if (/\/(news|blog|article|press|event|events|clinic|medical|scar|health|forum|wiki)\//i.test(low)) {
+        score -= 20;
+    }
+
+    return { score, tokenHits, isTrustedHost: TRUSTED_PRODUCT_IMAGE_HOSTS_RE.test(low), hasBrandSlug: brandSlug.length >= 3 && low.includes(brandSlug) };
+}
+
+/**
  * Searches and verifies genuine high-resolution product photos.
  */
 export async function fetchLiveProductImage(brand, model, directUrl = '') {
     if (!brand && !model && !directUrl) return '';
+
+    const cleanBrand = (brand || '').replace(/[^a-zA-Z0-9 &']/g, ' ').replace(/\s+/g, ' ').trim();
+    const cleanModel = (model || '').replace(/[^a-zA-Z0-9 \-./]/g, ' ').replace(/\s+/g, ' ').trim();
+
+    // 0. Fast-path IKEA Oman live official API so IKEA products NEVER grab promo banners or news images
+    if (/^ikea$/i.test(cleanBrand) && cleanModel) {
+        const ikeaHit = await searchIkeaOmanProduct(cleanModel);
+        if (ikeaHit?.imageUrl && await verifyImageUrl(ikeaHit.imageUrl, ikeaHit.websiteUrl)) {
+            return ikeaHit.imageUrl;
+        }
+    }
 
     // 1. If direct reference URL is supplied, scrape OpenGraph / Schema / Gallery elements
     if (directUrl && directUrl.startsWith('http')) {
@@ -91,18 +263,18 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
             });
             if (pageRes.status === 200 && pageRes.data) {
                 const $ = cheerio.load(pageRes.data);
-                
+
                 const ogImg = $('meta[property="og:image:secure_url"]').attr('content') ||
                               $('meta[property="og:image:url"]').attr('content') ||
-                              $('meta[property="og:image"]').attr('content') || 
+                              $('meta[property="og:image"]').attr('content') ||
                               $('meta[name="og:image"]').attr('content') ||
                               $('meta[name="twitter:image"]').attr('content') ||
                               $('meta[property="twitter:image"]').attr('content') ||
                               $('link[rel="image_src"]').attr('href');
-                
+
                 if (ogImg) {
                     const fullOg = ogImg.startsWith('http') ? ogImg : new URL(ogImg, directUrl).href;
-                    if (!/logo|icon|avatar|favicon|placeholder|web_1200x630|1200x630|delivering|web[\s_-]?cover|social[\s_-]?share|og[\s_-]?image|home[\s_-]?banner|\.svg(\?|$)/i.test(fullOg) && await verifyImageUrl(fullOg, directUrl)) {
+                    if (!isBadOrOffDomainImageUrl(fullOg) && await verifyImageUrl(fullOg, directUrl)) {
                         return fullOg;
                     }
                 }
@@ -125,7 +297,7 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
                 for (const imgSrc of candidateImages) {
                     try {
                         const fullSrc = imgSrc.startsWith('http') ? imgSrc : new URL(imgSrc, directUrl).href;
-                        if (!/logo|icon|pixel|avatar|favicon|placeholder|range-categorisation|web_1200x630|1200x630|delivering|web[\s_-]?cover|social[\s_-]?share|og[\s_-]?image|home[\s_-]?banner|\.svg(\?|$)/i.test(fullSrc) && await verifyImageUrl(fullSrc, directUrl)) {
+                        if (!isBadOrOffDomainImageUrl(fullSrc) && await verifyImageUrl(fullSrc, directUrl)) {
                             return fullSrc;
                         }
                     } catch { /* ignore malformed URL */ }
@@ -134,34 +306,37 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
         } catch (e) {}
     }
 
-    // 2. High-speed Web Image Query via Bing Image index (Architonic / Manufacturer / Commercial Equipment CDN)
-    const cleanBrand = (brand || '').replace(/[^a-zA-Z0-9 &']/g, ' ').replace(/\s+/g, ' ').trim();
-    const cleanModel = (model || '').replace(/[^a-zA-Z0-9 \-./]/g, ' ').replace(/\s+/g, ' ').trim();
+    // 2. Relevance-scored Web Image Query via Bing Image index (Architonic / Manufacturer / Commercial Equipment CDN)
     const altBrand = (cleanBrand.toLowerCase() === 'moonako' ? 'Moodie' : (cleanBrand.toLowerCase() === 'moodie' ? 'Moonako' : ''));
     const isMarketplaceBrand = /^(amazon|noon|ikea|home\s*centre|homecenter)$/i.test(cleanBrand);
     const isCommercialEquipOrAcc = isMarketplaceBrand
-        || /^(bobrick|bubrick|mediclinics|franke|dolphin\s*solutions|dolphin|bradley|dyson|tork|koala\s*kare|nespresso|bosch|siemens|lg|samsung|miele|teka|smeg|breville|de'?longhi|bunn|bravilor(?:\s*bonamat)?|jura|la\s*marzocco|whirlpool|electrolux|midea|panasonic|philips|fellowes|scotsman)$/i.test(cleanBrand)
-        || /\b(refrigerator|fridge|freezer|coffee\s*(?:machine|maker|brewer)|espresso|nespresso|aguila|microwave|dishwasher|water\s*(?:dispenser|cooler|boiler)|kettle|ice\s*maker|shredder|soap\s*dispenser|towel\s*dispenser|hand\s*dryer|toilet\s*(?:tissue|paper|roll)|grab\s*bar|sanitary\s*napkin|robe\s*hook|baby\s*changing|power\s*strip|surge\s*protector|monitor\s*arm|cable\s*grommet|whiteboard|waste\s*bin|pedal\s*bin|utility\s*cart|service\s*cart|trolley)\b/i.test(`${cleanBrand} ${cleanModel}`);
+        || /^(bobrick|bubrick|mediclinics|franke|dolphin\s*solutions|dolphin|bradley|dyson|tork|koala\s*kare|nespresso|bosch|siemens|lg|samsung|miele|teka|smeg|breville|de'?longhi|bunn|bravilor(?:\s*bonamat)?|jura|la\s*marzocco|whirlpool|electrolux|midea|panasonic|philips|fellowes|scotsman|osim|super\s*general)$/i.test(cleanBrand)
+        || /\b(refrigerator|fridge|freezer|coffee\s*(?:machine|maker|brewer)|espresso|nespresso|aguila|microwave|dishwasher|water\s*(?:dispenser|cooler|boiler)|kettle|ice\s*maker|shredder|massage\s*chair|soap\s*dispenser|towel\s*dispenser|hand\s*dryer|toilet\s*(?:tissue|paper|roll)|grab\s*bar|sanitary\s*napkin|robe\s*hook|baby\s*changing|power\s*strip|surge\s*protector|monitor\s*arm|cable\s*grommet|whiteboard|waste\s*bin|pedal\s*bin|utility\s*cart|service\s*cart|trolley)\b/i.test(`${cleanBrand} ${cleanModel}`);
 
     const modelAlreadyHasBrand = cleanBrand && cleanModel.toLowerCase().startsWith(cleanBrand.toLowerCase() + ' ');
     const combinedEquipQuery = modelAlreadyHasBrand ? cleanModel : `${cleanBrand} ${cleanModel}`.trim();
 
-    const searchQueries = isMarketplaceBrand
+    const searchQueries = /^ikea$/i.test(cleanBrand)
         ? [
-            `${cleanModel} product`,
-            cleanModel
+            `site:ikea.com "${cleanModel.replace(/^IKEA\s+/i, '')}"`,
+            `${combinedEquipQuery} product`
         ]
-        : (isCommercialEquipOrAcc
+        : (isMarketplaceBrand
             ? [
-                combinedEquipQuery,
-                `${combinedEquipQuery} product`
+                `${cleanModel} product`,
+                cleanModel
             ]
-            : [
-                `"${cleanBrand}" "${cleanModel}" furniture product site:architonic.com OR site:archiproducts.com OR site:archello.com`,
-                `${cleanBrand} ${cleanModel} official product photo`,
-                `${cleanBrand} ${cleanModel} contract furniture`,
-                ...(altBrand ? [`${altBrand} ${cleanModel} furniture`] : [])
-            ]);
+            : (isCommercialEquipOrAcc
+                ? [
+                    combinedEquipQuery,
+                    `${combinedEquipQuery} product`
+                ]
+                : [
+                    `"${cleanBrand}" "${cleanModel}" furniture product site:architonic.com OR site:archiproducts.com OR site:archello.com`,
+                    `${cleanBrand} ${cleanModel} official product photo`,
+                    `${cleanBrand} ${cleanModel} contract furniture`,
+                    ...(altBrand ? [`${altBrand} ${cleanModel} furniture`] : [])
+                ]));
 
     for (const query of searchQueries) {
         try {
@@ -174,12 +349,27 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
                 }
             });
             if (res.status === 200 && res.data) {
-                const matches = res.data.match(/murl&quot;:&quot;(https?:(?:\\\/\\\/|\/\/)[^&]+)&quot;/g) || 
-                                res.data.match(/"murl":"(https?:(?:\\\/\\\/|\/\/)[^"]+)"/g) || [];
-                for (const match of matches.slice(0, 6)) {
-                    let cleanUrl = match.replace(/murl&quot;:&quot;/, '').replace(/&quot;$/, '').replace(/"murl":"/, '').replace(/"$/, '').replace(/\\\//g, '/');
-                    if (cleanUrl && !/logo|icon|avatar|web_1200x630|1200x630|delivering|web[\s_-]?cover|social[\s_-]?share|og[\s_-]?image|home[\s_-]?banner/i.test(cleanUrl) && await verifyImageUrl(cleanUrl)) {
-                        return cleanUrl;
+                const rawMatches = res.data.match(/murl&quot;:&quot;(https?:(?:\\\/\\\/|\/\/)[^&]+)&quot;/g) ||
+                                   res.data.match(/"murl":"(https?:(?:\\\/\\\/|\/\/)[^"]+)"/g) || [];
+                const ranked = rawMatches
+                    .slice(0, 14)
+                    .map((match) => {
+                        const url = match.replace(/murl&quot;:&quot;/, '').replace(/&quot;$/, '').replace(/"murl":"/, '').replace(/"$/, '').replace(/\\\//g, '/');
+                        const meta = scoreImageCandidate(url, cleanBrand, cleanModel);
+                        return { url, ...(typeof meta === 'object' ? meta : { score: -999, tokenHits: 0, isTrustedHost: false, hasBrandSlug: false }) };
+                    })
+                    .filter((c) => {
+                        if (c.score < 0) return false;
+                        // Require at least one relevance signal (trusted host, brand slug, or model token)
+                        // so totally unrelated off-domain pages (medical clinics, event posters, clipart) never slip through!
+                        if (!isMarketplaceBrand && !c.isTrustedHost && !c.hasBrandSlug && c.tokenHits === 0) return false;
+                        return true;
+                    })
+                    .sort((a, b) => b.score - a.score);
+
+                for (const cand of ranked.slice(0, 6)) {
+                    if (await verifyImageUrl(cand.url)) {
+                        return cand.url;
                     }
                 }
             }
@@ -196,7 +386,7 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
                     : `"${cleanBrand}" "${cleanModel}" (site:architonic.com OR site:archiproducts.com OR furniture)`);
             const ddgHits = await searchWebHtml(ddgQuery, 4);
             for (const hit of ddgHits) {
-                if (!hit?.url || !/^https?:\/\//i.test(hit.url)) continue;
+                if (!hit?.url || !/^https?:\/\//i.test(hit.url) || isBadOrOffDomainImageUrl(hit.url)) continue;
                 try {
                     const pageRes = await axios.get(hit.url, {
                         timeout: 5000,
@@ -213,7 +403,9 @@ export async function fetchLiveProductImage(brand, model, directUrl = '') {
                                       $('meta[property="twitter:image"]').attr('content');
                         if (ogImg) {
                             const fullOg = ogImg.startsWith('http') ? ogImg : new URL(ogImg, hit.url).href;
-                            if (!/logo|icon|avatar|favicon|placeholder|web_1200x630|1200x630|delivering|web[\s_-]?cover|social[\s_-]?share|og[\s_-]?image|home[\s_-]?banner|\.svg(\?|$)/i.test(fullOg) && await verifyImageUrl(fullOg, hit.url)) {
+                            const meta = scoreImageCandidate(fullOg, cleanBrand, cleanModel);
+                            const okRel = typeof meta === 'object' && meta.score >= 0 && (isMarketplaceBrand || meta.isTrustedHost || meta.hasBrandSlug || meta.tokenHits > 0);
+                            if (okRel && await verifyImageUrl(fullOg, hit.url)) {
                                 return fullOg;
                             }
                         }

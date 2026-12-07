@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Fragment } from 'react';
+import React, { useState, useEffect, useRef, useMemo, Fragment } from 'react';
 import AddBrandModal from './AddBrandModal';
 import CostingModal from './CostingModal';
 import SpecialistModal from './SpecialistModal';
@@ -8,19 +8,13 @@ import PlanAnalyzerModal from './PlanAnalyzerModal';
 import AIPresentationModal from './AIPresentationModal';
 import AIFitoutPresentationModal from './AIFitoutPresentationModal';
 import styles from '../styles/MultiBudgetModal.module.css';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import BrandDropdown from './BrandDropdown';
+import RowCatalogSearchButton, { buildCatalogSearchIndex } from './RowCatalogSearchButton';
 import MultiImageCell from './MultiImageCell';
 import ImageGalleryModal from './ImageGalleryModal';
 import DesignBuildButton from './DesignBuildButton';
 import { findDescColumn, cellImageUrls } from '../utils/boqUtils';
-import {
-    recategorizeBoqRows,
-    resolveSectionDividerMeta,
-    drawPdfCategoryDividerPage,
-    addPptxCategoryDividerSlide
-} from '../utils/boqGroupingUtils';
+import { recategorizeBoqRows } from '../utils/boqGroupingUtils';
 import {
     FURNITURE_SET_TYPES,
     createEmptySetComponent,
@@ -47,11 +41,17 @@ import {
 import { useCompanyProfile } from '../context/CompanyContext';
 import { useProject } from '../context/ProjectContext';
 import { useTheme } from '../context/ThemeContext';
-import { fixArabic, hasArabic, loadArabicFont } from '../utils/arabicPdfUtils';
 import { getApiBase } from '../utils/apiBase';
-import { getFullUrl, loadExportImageData } from '../utils/urlUtils';
-import { exportRfqByBrandFromTierRows } from '../utils/rfqExportUtils';
-import { getBrandColors } from '../utils/themeConfig';
+import { getFullUrl } from '../utils/urlUtils';
+import {
+    exportInitialOfferPdf,
+    exportInitialOfferExcel,
+    exportInitialPresentationPptx,
+    exportInitialPresentationPdf,
+    exportInitialMasPdf,
+    exportInitialRfqByBrand,
+    sanitizeFileSlug
+} from '../utils/offerInitialExports';
 import PlanPreview from './PlanPreview';
 import { isPdfPlan } from '../utils/planPicture';
 
@@ -163,6 +163,8 @@ export default function MultiBudgetModal({ isOpen, onClose, originalTables, onAp
     const [setExportMode, setSetExportMode] = useState('lump_sum');
     const [exportSetOptions, setExportSetOptions] = useState(false);
     const [matchingOptionRowId, setMatchingOptionRowId] = useState(null);
+    const [includeOriginalComparison, setIncludeOriginalComparison] = useState(true);
+    const [exportingFormat, setExportingFormat] = useState(null);
 
     // Applies the set plan to a loaded row: workstations / L-shape desks / folding-table groups become
     // active sets, a single conference / meeting table gets its "set of folding tables" option.
@@ -267,6 +269,7 @@ export default function MultiBudgetModal({ isOpen, onClose, originalTables, onAp
     useEffect(() => { tierDataRef.current = tierData; }, [tierData]);
 
     const [brands, setBrands] = useState([]);
+    const catalogSearchIndex = useMemo(() => buildCatalogSearchIndex(brands), [brands]);
     const [isAddBrandOpen, setIsAddBrandOpen] = useState(false);
     const [openBrandDropdown, setOpenBrandDropdown] = useState(null);
 
@@ -1556,6 +1559,37 @@ export default function MultiBudgetModal({ isOpen, onClose, originalTables, onAp
     const applyProductFieldChange = (target, field, value) => {
         const row = { ...target };
 
+        if (field === 'catalogPick' && value?.product) {
+            const { brand, brandName, product, mainCategory, subCategory, family, model } = value;
+            const resolvedBrandName = brandName || brand?.name || product.brand || '';
+            row.selectedBrand = resolvedBrandName;
+            row.brandLogo = brand?.logo || brands.find(b => b.name === resolvedBrandName)?.logo || '';
+            row.selectedMainCat = mainCategory || product.mainCategory || product.category || product.normalization?.category || '';
+            row.selectedSubCat = subCategory || product.subCategory || product.normalization?.subCategory || '';
+            row.selectedFamily = family || product.family || '';
+            row.selectedModel = model || product.model || product.name || '';
+            row.selectedModelUrl = product.productUrl || product.imageUrl || '';
+            row.brandImage = product.imageUrl || '';
+            row.brandDesc = product.description || product.name || row.selectedModel;
+            const tierRate = activeTier === 'budgetary'
+                ? (product.rateBudgetary || product.price)
+                : activeTier === 'high'
+                    ? (product.rateHigh || product.price)
+                    : (product.rateMid || product.price);
+            const basePrice = parseFloat(tierRate) || 0;
+            if (basePrice > 0) {
+                row.rate = basePrice.toFixed(2);
+                row.basePrice = basePrice;
+            }
+            const currentQty = parseFloat(row.qty) || 0;
+            if (currentQty > 0 && basePrice > 0) {
+                row.amount = (currentQty * basePrice).toFixed(2);
+            }
+            if (!row.unit) row.unit = product.unit || 'Nos';
+            row.aiStatus = 'success';
+            return row;
+        }
+
         if (field === 'selectedBrand') {
             row.selectedBrand = value;
             row.selectedMainCat = '';
@@ -2231,1555 +2265,107 @@ export default function MultiBudgetModal({ isOpen, onClose, originalTables, onAp
         }
     };
 
-    const getImageData = async (url, options = {}) => {
-        return loadExportImageData(url, options);
+    const buildInitialExportOptions = () => {
+        const isComp = activeTier === 'comparison';
+        const tierLabels = { budgetary: 'Budgetary', mid: 'Mid-Range', high: 'High-End', comparison: '3-Tier Comparison' };
+        const tierLabel = tierLabels[activeTier] || activeTier.toUpperCase();
+        const projSlug = sanitizeFileSlug(project?.projectName || planPreviewName || '', '');
+        const baseSlug = ['MultiBudget', sanitizeFileSlug(tierLabel, activeTier), projSlug].filter(Boolean).join('_');
+        return {
+            rows: tierData[activeTier]?.rows || [],
+            tierData,
+            isComparisonMatrix: isComp,
+            allBrands: brands,
+            tierLabel,
+            baseSlug,
+            project: {
+                ...project,
+                projectName: project?.projectName || planPreviewName || `${tierLabel} Commercial Offer`
+            },
+            company: profile,
+            costingFactors,
+            recategorizeMode,
+            setExportMode,
+            exportSetOptions,
+            isConsolidated,
+            includeComparison: includeOriginalComparison
+        };
     };
 
-    const handleExportRFQ = async () => {
-        const tier = tierData[activeTier];
-        if (!tier || !tier.rows.length) return alert('No data to export');
+    const runInitialExport = async (key, fn, label) => {
+        if (exportingFormat) return;
+        setExportingFormat(key);
         try {
-            await exportRfqByBrandFromTierRows(tier.rows, {
-                allBrands: brands,
-                project: { projectName: `${activeTier.toUpperCase()} Tier Offer` },
-                companyName,
-                logoUrl: logoOriginal || logoBlue || logoWhite || '',
-                accentColor,
-                secondaryColor,
-                filenamePrefix: `RFQ_${activeTier.toUpperCase()}_By_Brand`
-            });
+            await fn();
         } catch (err) {
-            console.error('[MultiBudget RFQ Export] Failed:', err);
-            alert(`Failed to generate Brand RFQ pack: ${err?.message || 'Unknown error'}`);
+            console.error(`[MultiBudget ${label}] Export failed:`, err);
+            alert(`Failed to export ${label}: ${err?.message || 'Unknown error'}`);
+        } finally {
+            setExportingFormat(null);
         }
     };
 
-    const calcFitSize = (imgW, imgH, maxW, maxH) => {
-        const ratio = Math.min(maxW / imgW, maxH / imgH);
-        return { w: imgW * ratio, h: imgH * ratio };
-    };
-    const handleExportPDF = async () => {
-        const tier = tierData[activeTier];
-        if (!tier || !tier.rows.length) return alert('No data to export');
-
-        const isBoqMode = tier.mode === 'boq';
-        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-        const pageWidth = doc.internal.pageSize.getWidth();
-        const pageHeight = doc.internal.pageSize.getHeight();
-
-        const arabicLoaded = await loadArabicFont(doc);
-        const processText = (txt) => (arabicLoaded && hasArabic(txt)) ? fixArabic(txt) : String(txt || '');
-
-        const brandPalette = getBrandColors(accentColor, secondaryColor);
-        const colors = {
-            primary: brandPalette.primaryRgb,
-            accent: brandPalette.accentRgb,
-            text: brandPalette.textRgb,
-            lightText: brandPalette.lightTextRgb,
-            white: [255, 255, 255],
-            lightBg: brandPalette.lightBgRgb,
-            border: brandPalette.borderRgb
-        };
-
-        doc.setFillColor(...colors.primary);
-        doc.rect(0, 0, pageWidth, 45, 'F');
-        doc.setFillColor(...colors.accent);
-        doc.rect(0, 45, pageWidth, 2, 'F');
-
-        doc.setTextColor(...colors.white);
-        doc.setFontSize(22);
-        doc.setFont('helvetica', 'bold');
-        if (arabicLoaded) doc.setFont('Almarai', 'bold');
-        doc.text(processText(`${activeTier.toUpperCase()} TIER OFFER`), 15, 20);
-
-        doc.setFontSize(10);
-        doc.setFont('helvetica', 'normal');
-        if (arabicLoaded) doc.setFont('Almarai', 'normal');
-
-        const projName = planPreviewName || 'Standard Project';
-        doc.text(processText(`Project: ${projName}`), 15, 28);
-        doc.text(processText(`Reference: BOQ-${Math.floor(1000 + Math.random() * 9000)}`), 15, 33);
-        doc.text(processText(`Date: ${new Date().toLocaleDateString()}`), 15, 38);
-
-        const logoToUse = logoWhite || logoOriginal || logoBlue;
-        if (logoToUse) {
-            try {
-                const docLogo = await getImageData(logoToUse, { format: 'image/png', maxWidth: 800 });
-                if (docLogo) {
-                    const logoFit = calcFitSize(docLogo.width, docLogo.height, 55, 28);
-                    doc.addImage(docLogo.dataUrl, 'PNG', pageWidth - 15 - logoFit.w, 8, logoFit.w, logoFit.h);
-                }
-            } catch (e) { }
-        }
-
-        const header = isBoqMode
-            ? ['Sr.', 'Location', 'Scope', 'Ref Image', 'Original Desc', 'Brand Image', 'Brand Desc', 'Qty', 'Unit', 'Rate', 'Amount']
-            : ['Sr.', 'Location', 'Scope', 'Image', 'Description', 'Qty', 'Unit', 'Rate', 'Amount'];
-
-        const processedHeader = header.map(h => processText(h));
-
-        const exportRows = recategorizeBoqRows(tier.rows, recategorizeMode);
-        const imageDataMap = {};
-        for (let i = 0; i < exportRows.length; i++) {
-            const row = exportRows[i];
-            if (row.imageRef) {
-                try {
-                    const url = getFullUrl(row.imageRef);
-                    const result = await getImageData(url, { maxWidth: 600, format: 'image/jpeg' });
-                    if (result) imageDataMap[`ref_${i}`] = result;
-                } catch (e) { }
-            }
-            if (row.brandImage) {
-                try {
-                    const result = await getImageData(row.brandImage, { maxWidth: 800, format: 'image/jpeg' });
-                    if (result) imageDataMap[`brand_${i}`] = result;
-                } catch (e) { }
-            }
-            if (row.brandLogo) {
-                try {
-                    const result = await getImageData(row.brandLogo, { format: 'image/png', maxWidth: 400 });
-                    if (result) imageDataMap[`logo_${i}`] = result;
-                } catch (e) { }
-            }
-        }
-
-        const body = [];
-        const bodyMeta = [];
-        let lastSection = '';
-        exportRows.forEach((row, i) => {
-            if (row.sectionLabel && row.sectionLabel !== lastSection) {
-                lastSection = row.sectionLabel;
-                body.push([{
-                    content: processText(row.sectionLabel),
-                    colSpan: header.length,
-                    styles: {
-                        fillColor: [254, 243, 199],
-                        textColor: [15, 62, 103],
-                        fontStyle: 'bold',
-                        fontSize: 7.5,
-                        halign: 'left',
-                        cellPadding: 2
-                    }
-                }]);
-                bodyMeta.push({ isSubheader: true, rowIdx: -1 });
-            }
-
-            const fmtCellMoney = (v) => {
-                const n = parseFloat(String(v ?? '').replace(/,/g, ''));
-                return Number.isFinite(n)
-                    ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-                    : String(v || '');
-            };
-            const rawAmt = row.amount || (parseFloat(row.qty || 0) * parseFloat(row.rate || 0));
-            const amount = fmtCellMoney(rawAmt);
-            const rateDisplay = row.rate ? fmtCellMoney(row.rate) : '';
-            if (isBoqMode) {
-                body.push([
-                    row.sn,
-                    processText(row.location || '-'),
-                    processText(row.scope || '-'),
-                    '',
-                    processText(row.description),
-                    '',
-                    processText(row.brandDesc),
-                    row.qty || '',
-                    row.unit || '',
-                    rateDisplay,
-                    amount
-                ]);
-            } else {
-                body.push([
-                    row.sn,
-                    processText(row.location || '-'),
-                    processText(row.scope || '-'),
-                    '',
-                    processText(row.brandDesc),
-                    row.qty || '',
-                    row.unit || '',
-                    rateDisplay,
-                    amount
-                ]);
-            }
-            bodyMeta.push({ isSubheader: false, rowIdx: i });
+    const handleExportRFQ = () => runInitialExport('rfq', () => {
+        const opts = buildInitialExportOptions();
+        return exportInitialRfqByBrand({
+            ...opts,
+            filenamePrefix: `RFQ_${sanitizeFileSlug(opts.tierLabel, activeTier)}_By_Brand`
         });
+    }, 'RFQ by Brand');
 
-        autoTable(doc, {
-            startY: 55,
-            head: [processedHeader],
-            body: body,
-            theme: 'striped',
-            headStyles: {
-                fillColor: colors.primary,
-                textColor: colors.white,
-                fontStyle: 'bold',
-                halign: 'center',
-                minCellHeight: 8,
-                fontSize: 7.5
-            },
-            alternateRowStyles: {
-                fillColor: [250, 251, 253]
-            },
-            tableWidth: 'auto',
-            styles: {
-                fontSize: 6.5,
-                cellPadding: 1.2,
-                overflow: 'linebreak',
-                valign: 'middle',
-                font: arabicLoaded ? 'Almarai' : 'helvetica',
-                lineWidth: 0.1,
-                lineColor: colors.border
-            },
-            columnStyles: isBoqMode ? {
-                0: { cellWidth: 6 },
-                1: { cellWidth: 14 },
-                2: { cellWidth: 12 },
-                3: { cellWidth: 20 },
-                4: { cellWidth: 26 },
-                5: { cellWidth: 20 },
-                6: { cellWidth: 26 },
-                7: { cellWidth: 8, halign: 'center' },
-                8: { cellWidth: 8, halign: 'center' },
-                9: { cellWidth: 14, halign: 'right' },
-                10: { cellWidth: 16, halign: 'right' }
-            } : {
-                0: { cellWidth: 8 },
-                1: { cellWidth: 22 },
-                2: { cellWidth: 18 },
-                3: { cellWidth: 35 },
-                4: { cellWidth: 50 },
-                5: { cellWidth: 12, halign: 'center' },
-                6: { cellWidth: 12, halign: 'center' },
-                7: { cellWidth: 16, halign: 'right' },
-                8: { cellWidth: 18, halign: 'right' }
-            },
-            didDrawCell: (data) => {
-                if (data.section === 'body') {
-                    const meta = bodyMeta[data.row.index];
-                    if (!meta || meta.isSubheader) return;
-                    const rowIdx = meta.rowIdx;
-                    const refImgCol = isBoqMode ? 3 : -1;
-                    const brandImgCol = isBoqMode ? 5 : 3;
-
-                    if (data.column.index === refImgCol && imageDataMap[`ref_${rowIdx}`]) {
-                        const img = imageDataMap[`ref_${rowIdx}`];
-                        const fit = calcFitSize(img.width, img.height, data.cell.width - 2, data.cell.height - 2);
-                        const x = data.cell.x + (data.cell.width - fit.w) / 2;
-                        const y = data.cell.y + (data.cell.height - fit.h) / 2;
-                        doc.addImage(img.dataUrl, 'JPEG', x, y, fit.w, fit.h, undefined, 'MEDIUM');
-                    }
-
-                    if (data.column.index === brandImgCol) {
-                        const hasLogo = imageDataMap[`logo_${rowIdx}`];
-                        const hasBrandImg = imageDataMap[`brand_${rowIdx}`];
-
-                        const logoHeight = 5;
-                        const padding = 1;
-                        const gap = 0.5;
-
-                        if (hasLogo) {
-                            const logoImg = imageDataMap[`logo_${rowIdx}`];
-                            const logoFit = calcFitSize(logoImg.width, logoImg.height, data.cell.width - 2, logoHeight);
-                            const logoX = data.cell.x + (data.cell.width - logoFit.w) / 2;
-                            const logoY = data.cell.y + padding;
-                            doc.addImage(logoImg.dataUrl, 'PNG', logoX, logoY, logoFit.w, logoFit.h);
-                        }
-
-                        if (hasBrandImg) {
-                            const img = imageDataMap[`brand_${rowIdx}`];
-                            const imgStartY = hasLogo ? (data.cell.y + logoHeight + gap + padding) : (data.cell.y + padding);
-                            const availableHeight = hasLogo
-                                ? (data.cell.height - logoHeight - gap - padding * 2)
-                                : (data.cell.height - padding * 2);
-                            const fit = calcFitSize(img.width, img.height, data.cell.width - 2, availableHeight);
-                            const x = data.cell.x + (data.cell.width - fit.w) / 2;
-                            const y = imgStartY + (availableHeight - fit.h) / 2;
-                            doc.addImage(img.dataUrl, 'JPEG', x, y, fit.w, fit.h, undefined, 'MEDIUM');
-                        }
-                    }
-                }
-            },
-            didParseCell: (data) => {
-                if (data.section === 'body') {
-                    const meta = bodyMeta[data.row.index];
-                    if (!meta || meta.isSubheader) {
-                        data.cell.styles.minCellHeight = 8;
-                        return;
-                    }
-                    const refImgCol = isBoqMode ? 3 : -1;
-                    const brandImgCol = isBoqMode ? 5 : 3;
-                    if (data.column.index === brandImgCol) {
-                        data.cell.styles.minCellHeight = 32;
-                    } else if (data.column.index === refImgCol) {
-                        data.cell.styles.minCellHeight = 22;
-                    }
-                }
-            },
-            didDrawPage: () => {
-                // Footer + "Page X of Y" stamped cleanly across all pages after table completes
-            }
+    const handleExportPDF = () => runInitialExport('offer_pdf', () => {
+        const opts = buildInitialExportOptions();
+        return exportInitialOfferPdf({
+            ...opts,
+            title: opts.isComparisonMatrix
+                ? 'Multi-Budget 3-Tier Comparison Matrix'
+                : `${opts.tierLabel} Tier Commercial Offer`,
+            filename: `${opts.baseSlug}_Offer.pdf`
         });
+    }, 'Offer PDF');
 
-        const subtotal = tier.rows.reduce((sum, row) => sum + (parseFloat(row.qty || 0) * parseFloat(row.rate || 0)), 0);
-        const vatAmount = subtotal * ((costingFactors.vat || 0) / 100);
-        const grandTotal = subtotal + vatAmount;
-
-        let finalY = doc.lastAutoTable.finalY + 15;
-        const summaryWidth = 85;
-        const summaryX = pageWidth - summaryWidth - 15;
-
-        if (finalY + 80 > pageHeight) {
-            doc.addPage();
-            finalY = 20;
-        }
-
-        doc.setFillColor(240, 240, 240);
-        doc.rect(summaryX + 1, finalY + 1, summaryWidth, 35, 'F');
-        doc.setFillColor(...colors.white);
-        doc.setDrawColor(...colors.border);
-        doc.rect(summaryX, finalY, summaryWidth, 35, 'FD');
-
-        doc.setFontSize(10);
-        doc.setTextColor(...colors.text);
-        doc.setFont('helvetica', 'normal');
-        if (arabicLoaded) doc.setFont('Almarai', 'normal');
-
-        const formatCurr = (val) => {
-            return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val);
-        };
-
-        doc.text(processText('Subtotal'), summaryX + 5, finalY + 8);
-        doc.text(`${formatCurr(subtotal)} ${costingFactors.toCurrency}`, pageWidth - 20, finalY + 8, { align: 'right' });
-
-        doc.setFontSize(9);
-        doc.setTextColor(...colors.lightText);
-        doc.text(processText(`VAT (${costingFactors.vat}%)`), summaryX + 5, finalY + 15);
-        doc.text(`${formatCurr(vatAmount)} ${costingFactors.toCurrency}`, pageWidth - 20, finalY + 15, { align: 'right' });
-
-        doc.setDrawColor(...colors.border);
-        doc.line(summaryX + 5, finalY + 19, pageWidth - 20, finalY + 19);
-
-        doc.setTextColor(...colors.primary);
-        doc.setFontSize(13);
-        doc.setFont('helvetica', 'bold');
-        if (arabicLoaded) doc.setFont('Almarai', 'bold');
-        doc.text(processText('GRAND TOTAL'), summaryX + 5, finalY + 28);
-        doc.text(`${formatCurr(grandTotal)} ${costingFactors.toCurrency}`, pageWidth - 20, finalY + 28, { align: 'right' });
-
-        const sigY = finalY + 50;
-        doc.setDrawColor(...colors.border);
-        doc.setLineWidth(0.2);
-
-        doc.line(15, sigY, 85, sigY);
-        doc.setFontSize(8);
-        doc.setTextColor(...colors.lightText);
-        doc.setFont('helvetica', 'normal');
-        if (arabicLoaded) doc.setFont('Almarai', 'normal');
-        doc.text(processText('Authorized Signature'), 15, sigY + 5);
-        doc.text(processText(companyName), 15, sigY + 9);
-
-        doc.line(pageWidth - 85, sigY, pageWidth - 15, sigY);
-        doc.text(processText('Client Acceptance'), pageWidth - 85, sigY + 5);
-        doc.text(processText('Sign & Date'), pageWidth - 85, sigY + 9);
-
-        doc.setFontSize(8);
-        doc.setTextColor(...colors.lightText);
-        doc.text(processText('Notes:'), 15, sigY + 25);
-        doc.text(processText('1. This offer is valid for 15 days from the date of issue.'), 15, sigY + 30);
-        doc.text(processText('2. Prices are subject to final site measurement and confirmation.'), 15, sigY + 34);
-
-        const totalPages = doc.internal.getNumberOfPages();
-        const footerText = [companyName, website].filter(Boolean).join('  |  ') || 'BOQ FLOW';
-        for (let p = 1; p <= totalPages; p++) {
-            doc.setPage(p);
-            doc.setDrawColor(...colors.accent);
-            doc.setLineWidth(0.4);
-            doc.line(15, pageHeight - 13, pageWidth - 15, pageHeight - 13);
-            doc.setFontSize(7.5);
-            doc.setTextColor(...colors.lightText);
-            doc.setFont(arabicLoaded && hasArabic(footerText) ? 'Almarai' : 'helvetica', 'normal');
-            doc.text(processText(footerText), 15, pageHeight - 7.5);
-            doc.setFont('helvetica', 'normal');
-            doc.text(`Page ${p} of ${totalPages}`, pageWidth - 15, pageHeight - 7.5, { align: 'right' });
-        }
-
-        doc.save(`MultiBudget_${activeTier}_Offer.pdf`);
-    };
-
-    const handleExportExcel = async () => {
-        const tier = tierData[activeTier];
-        if (!tier || !tier.rows.length) return alert('No data to export');
-
-        const ExcelJS = (await import('exceljs')).default;
-        const workbook = new ExcelJS.Workbook();
-        workbook.creator = 'BOQFlow';
-        workbook.created = new Date();
-
-        const brandPalette = getBrandColors(accentColor, secondaryColor);
-        const primaryArgb = brandPalette.primary || '0F3E67';
-        const accentArgb = brandPalette.accent || 'F5A623';
-
-        const ws = workbook.addWorksheet(`${activeTier} Tier`, {
-            properties: { tabColor: { argb: accentArgb } },
-            pageSetup: {
-                orientation: 'landscape',
-                paperSize: 9,
-                fitToPage: true,
-                fitToWidth: 1,
-                fitToHeight: 0
-            }
+    const handleExportExcel = () => runInitialExport('offer_excel', () => {
+        const opts = buildInitialExportOptions();
+        return exportInitialOfferExcel({
+            ...opts,
+            title: opts.isComparisonMatrix
+                ? 'Multi-Budget 3-Tier Comparison Matrix'
+                : `${opts.tierLabel} Tier Commercial Offer`,
+            sheetName: `${opts.tierLabel} Offer`,
+            filename: `${opts.baseSlug}_Offer.xlsx`
         });
-        const isBoqMode = tier.mode === 'boq';
+    }, 'Offer Excel');
 
-        ws.addRow(['']);
-        ws.addRow(['', '', '', '', '', '', '', '', '']);
-        ws.addRow(['', '', '', '', '', '', '', '', '']);
-        ws.mergeCells('A2:E2');
-        const titleCell = ws.getCell('A2');
-        titleCell.value = `${activeTier.toUpperCase()} TIER COMMERCIAL OFFER`;
-        titleCell.font = { name: 'Calibri', bold: true, size: 15, color: { argb: primaryArgb } };
-
-        ws.getCell('A3').value = `${companyName || 'BOQFLOW'}  |  Generated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`;
-        ws.getCell('A3').font = { name: 'Calibri', italic: true, size: 10, color: { argb: '64748B' } };
-
-        const excelLogo = logoOriginal || logoBlue || logoWhite;
-        if (excelLogo) {
-            try {
-                const logoData = await getImageData(excelLogo, { format: 'image/png', maxWidth: 600 });
-                if (logoData) {
-                    const logoId = workbook.addImage({
-                        base64: logoData.dataUrl.split(',')[1],
-                        extension: 'png'
-                    });
-
-                    const lastColIndex = isBoqMode ? 11 : 9;
-                    const logoFit = calcFitSize(logoData.width, logoData.height, 140, 50);
-                    ws.addImage(logoId, {
-                        tl: { col: lastColIndex - 2, row: 0.1 },
-                        ext: { width: logoFit.w, height: logoFit.h }
-                    });
-                }
-            } catch (e) { console.error("Excel Logo Error:", e); }
-        }
-
-        ws.addRow(['']);
-
-        const header = isBoqMode
-            ? ['Sr.', 'Location', 'Scope', 'Ref Image', 'Original Desc', 'Brand Image', 'Brand Desc', 'Qty', 'Unit', 'Rate', 'Amount']
-            : ['Sr.', 'Location', 'Scope', 'Image', 'Description', 'Qty', 'Unit', 'Rate', 'Amount'];
-
-        ws.columns = isBoqMode
-            ? [
-                { width: 6 },
-                { width: 15 },
-                { width: 12 },
-                { width: 15 },
-                { width: 35 },
-                { width: 18 },
-                { width: 35 },
-                { width: 8 },
-                { width: 8 },
-                { width: 12 },
-                { width: 14 }
-            ]
-            : [
-                { width: 6 },
-                { width: 15 },
-                { width: 15 },
-                { width: 18 },
-                { width: 55 },
-                { width: 10 },
-                { width: 10 },
-                { width: 14 },
-                { width: 16 }
-            ];
-
-        const hasAr = header.some(h => hasArabic(h)) || tier.rows.some(r => hasArabic(r.description) || hasArabic(r.brandDesc));
-
-        const headerRow = ws.addRow(header);
-        headerRow.height = 26;
-        headerRow.eachCell(cell => {
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: primaryArgb } };
-            cell.font = { name: 'Calibri', color: { argb: 'FFFFFF' }, bold: true, size: 10.5 };
-            cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-            cell.border = {
-                top: { style: 'thin', color: { argb: primaryArgb } },
-                bottom: { style: 'medium', color: { argb: accentArgb } },
-                left: { style: 'thin', color: { argb: '334155' } },
-                right: { style: 'thin', color: { argb: '334155' } }
-            };
+    const handleExportPPTX = () => runInitialExport('pptx', () => {
+        const opts = buildInitialExportOptions();
+        return exportInitialPresentationPptx({
+            ...opts,
+            title: opts.isComparisonMatrix
+                ? 'Multi-Budget 3-Tier Proposal'
+                : `${opts.tierLabel} Tier Design & Technical Proposal`,
+            filename: `${opts.baseSlug}_Presentation.pptx`
         });
-        ws.views = [{ state: 'frozen', ySplit: headerRow.number, rightToLeft: hasAr }];
+    }, 'Presentation PPTX');
 
-        const qtyColNum = isBoqMode ? 8 : 6;
-        const rateColNum = isBoqMode ? 10 : 8;
-        const amountColNum = isBoqMode ? 11 : 9;
-        const amountLetter = isBoqMode ? 'K' : 'I';
-
-        const exportExcelRows = recategorizeBoqRows(tier.rows, recategorizeMode);
-        const firstDataRow = headerRow.number + 1;
-        let lastExcelSection = '';
-
-        for (let i = 0; i < exportExcelRows.length; i++) {
-            const row = exportExcelRows[i];
-
-            if (row.sectionLabel && row.sectionLabel !== lastExcelSection) {
-                lastExcelSection = row.sectionLabel;
-                const secRow = ws.addRow([row.sectionLabel]);
-                secRow.height = 24;
-                ws.mergeCells(secRow.number, 1, secRow.number, header.length);
-                const secCell = secRow.getCell(1);
-                secCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FEF3C7' } };
-                secCell.font = { bold: true, size: 11, color: { argb: '0F3E67' } };
-                secCell.alignment = { vertical: 'middle', horizontal: 'left' };
-                secCell.border = {
-                    top: { style: 'thin', color: { argb: 'F59E0B' } },
-                    bottom: { style: 'thin', color: { argb: 'F59E0B' } }
-                };
-            }
-
-            const brandName = (row.selectedBrand || '').replace(/Explore collections by/i, '').trim();
-
-            const qtyStr = String(row.qty || '').trim();
-            const cleanQty = qtyStr.replace(/[^0-9.-]/g, '');
-            const parsedQty = parseFloat(cleanQty);
-            const qtyVal = isNaN(parsedQty) ? '' : parsedQty;
-
-            const rateStr = String(row.rate || '').trim();
-            const cleanRate = rateStr.replace(/[^0-9.-]/g, '');
-            const parsedRate = parseFloat(cleanRate);
-            const rateVal = isNaN(parsedRate) ? '' : parsedRate;
-
-            const dataRow = isBoqMode
-                ? [
-                    row.sn,
-                    row.location || '-',
-                    row.scope || '-',
-                    '',
-                    row.description || '',
-                    '',
-                    row.brandDesc || '',
-                    qtyVal,
-                    row.unit || '',
-                    rateVal,
-                    '' // amount placeholder
-                ]
-                : [
-                    row.sn,
-                    row.location || '-',
-                    row.scope || '-',
-                    '',
-                    row.brandDesc || '',
-                    qtyVal,
-                    row.unit || '',
-                    rateVal,
-                    '' // amount placeholder
-                ];
-
-            const excelRow = ws.addRow(dataRow);
-            const rowNumber = excelRow.number;
-            const longestText = Math.max(String(row.description || '').length, String(row.brandDesc || '').length);
-            const estLines = Math.max(2, Math.ceil(longestText / (isBoqMode ? 36 : 52)));
-            const rowH = Math.max(76, Math.min(200, estLines * 14.5 + 10));
-            excelRow.height = rowH;
-
-            const qtyColLetter = isBoqMode ? 'H' : 'F';
-            const rateColLetter = isBoqMode ? 'J' : 'H';
-            excelRow.getCell(amountColNum).value = {
-                formula: `${qtyColLetter}${rowNumber}*${rateColLetter}${rowNumber}`,
-                result: (typeof qtyVal === 'number' && typeof rateVal === 'number') ? qtyVal * rateVal : 0
-            };
-
-            const zebraBg = i % 2 === 1 ? 'F8FAFC' : 'FFFFFF';
-            excelRow.eachCell((cell, colNumber) => {
-                cell.font = { name: 'Calibri', size: 10, color: { argb: '1E293B' } };
-                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: zebraBg } };
-                cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-                cell.border = {
-                    top: { style: 'thin', color: { argb: 'E2E8F0' } },
-                    bottom: { style: 'thin', color: { argb: 'E2E8F0' } },
-                    left: { style: 'thin', color: { argb: 'E2E8F0' } },
-                    right: { style: 'thin', color: { argb: 'E2E8F0' } }
-                };
-                if (colNumber === qtyColNum) {
-                    cell.alignment = { vertical: 'middle', horizontal: 'center' };
-                    cell.numFmt = '#,##0';
-                } else if (colNumber === rateColNum || colNumber === amountColNum) {
-                    cell.alignment = { vertical: 'middle', horizontal: 'right' };
-                    cell.numFmt = '#,##0.00';
-                } else if ([2, 3, 5, 7].includes(colNumber)) {
-                    cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
-                }
-            });
-
-            if (isBoqMode && row.imageRef) {
-                try {
-                    const refUrl = getFullUrl(row.imageRef);
-                    const imgData = await getImageData(refUrl, { maxWidth: 800, format: 'image/jpeg', quality: 0.95 });
-                    if (imgData) {
-                        const imageId = workbook.addImage({
-                            base64: imgData.dataUrl.split(',')[1],
-                            extension: 'jpeg'
-                        });
-                        const fit = calcFitSize(imgData.width, imgData.height, 100, 70);
-                        const colWidthPx = 15 * 7.5;
-                        const colOffset = Math.max(0, (colWidthPx - fit.w) / 2) / colWidthPx;
-                        const fitHPoints = fit.h * 0.75;
-                        const rowOffset = Math.max(0, (75 - fitHPoints) / 2) / 75;
-                        ws.addImage(imageId, {
-                            tl: { col: 3 + colOffset, row: rowNumber - 1 + rowOffset },
-                            ext: { width: fit.w, height: fit.h }
-                        });
-                    }
-                } catch (e) { console.log('Ref image error:', e); }
-            }
-
-            const brandImgCol = isBoqMode ? 5 : 3;
-
-            if (row.brandLogo) {
-                try {
-                    const logoData = await getImageData(row.brandLogo, { maxWidth: 400, format: 'image/png' });
-                    if (logoData) {
-                        const logoId = workbook.addImage({
-                            base64: logoData.dataUrl.split(',')[1],
-                            extension: 'png'
-                        });
-                        const logoFit = calcFitSize(logoData.width, logoData.height, 60, 20);
-                        const colWidthPx = 18 * 7.5;
-                        const colOffset = Math.max(0, (colWidthPx - logoFit.w) / 2) / colWidthPx;
-                        ws.addImage(logoId, {
-                            tl: { col: brandImgCol + colOffset, row: rowNumber - 1 + 0.05 },
-                            ext: { width: logoFit.w, height: logoFit.h }
-                        });
-                    }
-                } catch (e) { console.log('Logo error:', e); }
-            }
-
-            if (row.brandImage) {
-                try {
-                    const brandImgData = await getImageData(row.brandImage, { maxWidth: 800, format: 'image/jpeg', quality: 0.95 });
-                    if (brandImgData) {
-                        const brandId = workbook.addImage({
-                            base64: brandImgData.dataUrl.split(',')[1],
-                            extension: 'jpeg'
-                        });
-                        const imgFit = calcFitSize(brandImgData.width, brandImgData.height, 120, 50);
-                        const colWidthPx = 18 * 7.5;
-                        const colOffset = Math.max(0, (colWidthPx - imgFit.w) / 2) / colWidthPx;
-                        ws.addImage(brandId, {
-                            tl: { col: brandImgCol + colOffset, row: rowNumber - 1 + 0.3 },
-                            ext: { width: imgFit.w, height: imgFit.h }
-                        });
-                    }
-                } catch (e) { console.log('Brand image error:', e); }
-            }
-        }
-
-        const subtotal = exportExcelRows.reduce((sum, row) => {
-            const qtyStr = String(row.qty || '').trim();
-            const cleanQty = qtyStr.replace(/[^0-9.-]/g, '');
-            const parsedQty = parseFloat(cleanQty);
-            const qtyVal = isNaN(parsedQty) ? 0 : parsedQty;
-
-            const rateStr = String(row.rate || '').trim();
-            const cleanRate = rateStr.replace(/[^0-9.-]/g, '');
-            const parsedRate = parseFloat(cleanRate);
-            const rateVal = isNaN(parsedRate) ? 0 : parsedRate;
-
-            return sum + (qtyVal * rateVal);
-        }, 0);
-        const vatAmount = subtotal * ((costingFactors.vat || 0) / 100);
-        const grandTotal = subtotal + vatAmount;
-
-        const lastDataRow = ws.lastRow ? ws.lastRow.number : firstDataRow;
-        ws.addRow([]);
-        const valColNum = amountColNum;
-        const labelColNum = rateColNum;
-
-        const stRow = ws.addRow([]);
-        stRow.getCell(labelColNum).value = 'Subtotal';
-        stRow.getCell(valColNum).value = {
-            formula: `SUM(${amountLetter}${firstDataRow}:${amountLetter}${lastDataRow})`,
-            result: subtotal
-        };
-        stRow.getCell(valColNum).numFmt = '#,##0.00 " ' + costingFactors.toCurrency + '"';
-        stRow.getCell(labelColNum).font = { bold: true };
-        stRow.getCell(labelColNum).alignment = { horizontal: 'right' };
-        stRow.getCell(valColNum).alignment = { horizontal: 'right' };
-
-        const vRow = ws.addRow([]);
-        vRow.getCell(labelColNum).value = `VAT (${costingFactors.vat}%)`;
-        vRow.getCell(valColNum).value = {
-            formula: `${amountLetter}${stRow.number}*${costingFactors.vat}/100`,
-            result: vatAmount
-        };
-        vRow.getCell(valColNum).numFmt = '#,##0.00 " ' + costingFactors.toCurrency + '"';
-        vRow.getCell(labelColNum).font = { bold: true };
-        vRow.getCell(labelColNum).alignment = { horizontal: 'right' };
-        vRow.getCell(valColNum).alignment = { horizontal: 'right' };
-
-        const gtRow = ws.addRow([]);
-        gtRow.getCell(labelColNum).value = 'GRAND TOTAL';
-        gtRow.getCell(valColNum).value = {
-            formula: `${amountLetter}${stRow.number}+${amountLetter}${vRow.number}`,
-            result: grandTotal
-        };
-        gtRow.getCell(valColNum).numFmt = '#,##0.00 " ' + costingFactors.toCurrency + '"';
-        gtRow.height = 30;
-
-        [gtRow.getCell(labelColNum), gtRow.getCell(valColNum)].forEach(cell => {
-            cell.font = { name: 'Calibri', bold: true, size: 13, color: { argb: 'FFFFFF' } };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: primaryArgb } };
-            cell.alignment = { vertical: 'middle', horizontal: 'right' };
-            cell.border = {
-                top: { style: 'medium', color: { argb: accentArgb } },
-                bottom: { style: 'medium', color: { argb: accentArgb } },
-                left: { style: 'medium', color: { argb: accentArgb } },
-                right: { style: 'medium', color: { argb: accentArgb } }
-            };
+    const handleExportPresentationPDF = () => runInitialExport('pres_pdf', () => {
+        const opts = buildInitialExportOptions();
+        return exportInitialPresentationPdf({
+            ...opts,
+            title: opts.isComparisonMatrix
+                ? 'Multi-Budget 3-Tier Proposal'
+                : `${opts.tierLabel} Tier Design & Technical Proposal`,
+            filename: `${opts.baseSlug}_Presentation.pdf`
         });
+    }, 'Presentation PDF');
 
-        const buffer = await workbook.xlsx.writeBuffer();
-        const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-        const { saveAs } = await import('file-saver');
-        saveAs(blob, `MultiBudget_${activeTier}_Offer.xlsx`);
-    };
-
-    const handleExportPPTX = async () => {
-        const tier = tierData[activeTier];
-        if (!tier || !tier.rows.length) return alert('No data to export');
-
-        const PptxGenJS = (await import('pptxgenjs')).default;
-        const pres = new PptxGenJS();
-        const isBoqMode = tier.mode === 'boq';
-
-        const brandPalette = getBrandColors(accentColor, secondaryColor);
-        const colors = {
-            primary: brandPalette.primary || '0F3E67',
-            accent: brandPalette.accent || 'F5A623',
-            text: brandPalette.text || '2D3748',
-            lightText: brandPalette.lightText || '718096',
-            lightBg: brandPalette.lightBg || 'F7FAFC',
-            white: 'FFFFFF',
-            border: brandPalette.border || 'E2E8F0'
-        };
-
-        pres.defineSlideMaster({
-            title: 'PREMIUM_MASTER',
-            background: { color: colors.white },
-            objects: []
+    const handleExportMAS = () => runInitialExport('mas', () => {
+        const opts = buildInitialExportOptions();
+        return exportInitialMasPdf({
+            ...opts,
+            title: `${opts.tierLabel} Material Approval Sheet (MAS)`,
+            filename: `${opts.baseSlug}_MAS.pdf`
         });
-
-        const drawSlideDecorations = (slideObj) => {
-            slideObj.addShape('rect', { x: 0, y: 0, w: '100%', h: 0.75, fill: { color: colors.primary } });
-            slideObj.addShape('rect', { x: 0, y: 0.75, w: '100%', h: 0.06, fill: { color: colors.accent } });
-            slideObj.addShape('rect', { x: 0, y: 5.2, w: '100%', h: 0.3, fill: { color: colors.lightBg } });
-        };
-
-        const titleSlide = pres.addSlide({ masterName: 'PREMIUM_MASTER' });
-        drawSlideDecorations(titleSlide);
-        titleSlide.addText('PROJECT PROPOSAL', {
-            x: 0.3, y: 0.2, w: 4, h: 0.4, fontSize: 14, bold: true, color: colors.white
-        });
-
-        titleSlide.addShape('rect', {
-            x: 0, y: 1.5, w: '100%', h: 2.5, fill: { color: colors.lightBg }
-        });
-
-        titleSlide.addText(`Multi-Budget Offer`, {
-            x: 1, y: 1.8, w: 8, h: 0.6, fontSize: 36, bold: true, color: colors.primary, align: 'center'
-        });
-        titleSlide.addText(`${activeTier.toUpperCase()} TIER`, {
-            x: 1, y: 2.4, w: 8, h: 0.5, fontSize: 24, color: colors.accent, align: 'center', bold: true
-        });
-
-        const projName = planPreviewName || 'Standard Project';
-        titleSlide.addText(`Project: ${projName}`, {
-            x: 1, y: 3.2, w: 8, h: 0.3, fontSize: 14, color: colors.text, align: 'center'
-        });
-        titleSlide.addText(`Date: ${new Date().toLocaleDateString()} | Reference: BOQ-${Math.floor(1000 + Math.random() * 9000)}`, {
-            x: 1, y: 3.5, w: 8, h: 0.3, fontSize: 11, color: colors.lightText, align: 'center'
-        });
-
-        const titleSlideLogo = logoWhite || logoOriginal || logoBlue;
-        if (titleSlideLogo) {
-            try {
-                const logoImg = await getImageData(titleSlideLogo, { format: 'image/png', maxWidth: 400 });
-                if (logoImg) {
-                    const fit = calcFitSize(logoImg.width, logoImg.height, 1.3 * 96, 0.45 * 96);
-                    const fitW = fit.w / 96;
-                    const fitH = fit.h / 96;
-                    titleSlide.addImage({
-                        data: logoImg.dataUrl,
-                        x: 8.4 + (1.3 - fitW) / 2, y: 0.15 + (0.45 - fitH) / 2, w: fitW, h: fitH
-                    });
-                }
-            } catch (e) { }
-        }
-
-        let coverLogoImg = null;
-        if (titleSlideLogo) {
-            try {
-                coverLogoImg = await getImageData(titleSlideLogo, { format: 'image/png', maxWidth: 400 });
-            } catch (e) { }
-        }
-
-        const pptxRows = recategorizeBoqRows(
-            tier.rows.filter(r => r.brandImage || r.brandDesc),
-            recategorizeMode
-        );
-        let itemNum = 1;
-        let lastPptxSection = '';
-        for (let rIdx = 0; rIdx < pptxRows.length; rIdx++) {
-            const row = pptxRows[rIdx];
-            if (row.sectionLabel && row.sectionLabel !== lastPptxSection) {
-                lastPptxSection = row.sectionLabel;
-                const secRows = pptxRows.filter(x => x.sectionLabel === lastPptxSection);
-                const divMeta = resolveSectionDividerMeta(secRows, lastPptxSection);
-                addPptxCategoryDividerSlide(pres, {
-                    masterName: 'PREMIUM_MASTER',
-                    categoryTitle: divMeta.categoryTitle,
-                    subheaderTitle: divMeta.subheaderTitle,
-                    itemCount: divMeta.itemCount,
-                    colors,
-                    drawSlideDecorations,
-                    logoData: coverLogoImg,
-                    calcFitSize,
-                    projectName: projName
-                });
-            }
-
-            const slide = pres.addSlide({ masterName: 'PREMIUM_MASTER' });
-            drawSlideDecorations(slide);
-            const brandName = (row.selectedBrand || '').replace(/Explore collections by/i, '').trim();
-
-            const descForHeader = (row.brandDesc || '');
-            const firstLineHeader = descForHeader.split(/[\n*•]/)[0].trim();
-            const headerTitle = firstLineHeader.length > 45 ? firstLineHeader.substring(0, 42) + '...' : firstLineHeader;
-
-            slide.addText(`Item ${itemNum}: ${headerTitle}`, {
-                x: 0.3, y: 0.1, w: 7.5, h: 0.38, fontSize: 12, bold: true, color: colors.white, valign: 'middle'
-            });
-            if (row.submissionTitle) {
-                slide.addText(row.submissionTitle, {
-                    x: 0.3, y: 0.46, w: 7.5, h: 0.22, fontSize: 8.5, bold: true, color: colors.accent
-                });
-            }
-
-            const slideLogo = logoWhite || logoOriginal || logoBlue;
-            if (slideLogo) {
-                try {
-                    const logoImg = await getImageData(slideLogo, { format: 'image/png', maxWidth: 400 });
-                    if (logoImg) {
-                        const fit = calcFitSize(logoImg.width, logoImg.height, 1.3 * 96, 0.45 * 96);
-                        const fitW = fit.w / 96;
-                        const fitH = fit.h / 96;
-                        slide.addImage({
-                            data: logoImg.dataUrl,
-                            x: 8.4 + (1.3 - fitW) / 2, y: 0.15 + (0.45 - fitH) / 2, w: fitW, h: fitH
-                        });
-                    }
-                } catch (e) { }
-            }
-
-            const leftX = 0.3;
-            let leftY = 1.0;
-            const leftWidth = 4.5;
-
-            if (isBoqMode && row.imageRef) {
-                const refUrl = getFullUrl(row.imageRef);
-                try {
-                    const refImg = await getImageData(refUrl);
-                    if (refImg) {
-                        slide.addText('Reference Image', { x: leftX, y: leftY, w: 1.5, h: 0.2, fontSize: 8, color: colors.lightText });
-                        slide.addShape('rect', {
-                            x: leftX, y: leftY + 0.2, w: 1.4, h: 1.0,
-                            fill: { color: colors.lightBg }, line: { color: colors.border, pt: 0.5 }
-                        });
-                        slide.addImage({ data: refImg.dataUrl, x: leftX + 0.05, y: leftY + 0.25, w: 1.3, h: 0.9, sizing: { type: 'contain', w: 1.3, h: 0.9 } });
-                        leftY += 1.35;
-                    }
-                } catch (e) { }
-            }
-
-            if (brandName) {
-                slide.addShape('roundRect', {
-                    x: leftX, y: leftY, w: 2.5, h: 0.4,
-                    fill: { color: colors.lightBg }, line: { color: colors.primary, pt: 1 }
-                });
-                slide.addText(brandName.substring(0, 22), {
-                    x: leftX + 0.15, y: leftY + 0.08, w: 2.3, h: 0.25, fontSize: 10, bold: true, color: colors.primary, align: 'center'
-                });
-                leftY += 0.5;
-            }
-
-            if (row.brandLogo) {
-                try {
-                    const brandLogoImg = await getImageData(row.brandLogo);
-                    if (brandLogoImg) {
-                        slide.addImage({
-                            data: brandLogoImg.dataUrl,
-                            x: leftX + (leftWidth - 1.0) / 2, y: leftY - 0.1,
-                            w: 1.0, h: 0.35, sizing: { type: 'contain', w: 1.0, h: 0.35 }
-                        });
-                        leftY += 0.3;
-                    }
-                } catch (e) { }
-            }
-
-            const imgContainerH = 3.0;
-            slide.addShape('rect', {
-                x: leftX, y: leftY, w: leftWidth, h: imgContainerH,
-                fill: { color: colors.white }, line: { color: colors.border, pt: 1 }
-            });
-
-            if (row.brandImage) {
-                try {
-                    const brandImg = await getImageData(row.brandImage);
-                    if (brandImg) {
-                        const maxW = (leftWidth - 0.2) * 96;
-                        const maxH = (imgContainerH - 0.2) * 96;
-                        const fit = calcFitSize(brandImg.width, brandImg.height, maxW, maxH);
-                        const imgW = fit.w / 96;
-                        const imgH = fit.h / 96;
-                        const imgX = leftX + (leftWidth - imgW) / 2;
-                        const imgY = leftY + (imgContainerH - imgH) / 2;
-                        slide.addImage({ data: brandImg.dataUrl, x: imgX, y: imgY, w: imgW, h: imgH });
-                    }
-                } catch (e) { }
-            }
-
-            const rightX = 5.0;
-            let rightY = 1.0;
-            const rightWidth = 4.7;
-
-            slide.addText('Product Details', {
-                x: rightX, y: rightY, w: rightWidth, h: 0.35, fontSize: 16, bold: true, color: colors.primary
-            });
-            rightY += 0.45;
-
-            slide.addShape('line', {
-                x: rightX, y: rightY, w: rightWidth, h: 0,
-                line: { color: colors.accent, pt: 2 }
-            });
-            rightY += 0.15;
-
-            slide.addText('Description:', {
-                x: rightX, y: rightY, w: rightWidth, h: 0.25, fontSize: 10, bold: true, color: colors.primary
-            });
-            rightY += 0.25;
-
-            const fullDescription = (row.brandDesc || 'N/A').trim();
-            const maxDescY = 4.7;
-            const availableH = maxDescY - rightY;
-            const estDescLines = Math.ceil(fullDescription.length / 55) + (fullDescription.match(/[\n*•]/g) || []).length;
-            const descBoxHeight = Math.min(availableH, Math.max(0.4, estDescLines * 0.14));
-
-            slide.addText(fullDescription, {
-                x: rightX, y: rightY, w: rightWidth, h: descBoxHeight,
-                fontSize: 9, color: colors.text, valign: 'top',
-                wrap: true, shrinkText: true
-            });
-            rightY += descBoxHeight + 0.08;
-
-            // Brand and Qty side-by-side above the footer
-            const footerY = 4.65;
-            slide.addText('Brand:', {
-                x: rightX, y: footerY, w: 0.75, h: 0.35, fontSize: 9, bold: true, color: colors.primary, valign: 'middle'
-            });
-            slide.addText(brandName || 'N/A', {
-                x: rightX + 0.75, y: footerY, w: 1.65, h: 0.35, fontSize: 9, color: colors.text, valign: 'middle'
-            });
-
-            slide.addText('Qty:', {
-                x: rightX + 2.5, y: footerY, w: 0.5, h: 0.35, fontSize: 9, bold: true, color: colors.primary, valign: 'middle'
-            });
-            slide.addText(String(row.qty || 'As per BOQ'), {
-                x: rightX + 3.0, y: footerY, w: 1.7, h: 0.35, fontSize: 9, color: colors.text, valign: 'middle'
-            });
-
-            slide.addText('Warranty', {
-                x: 0.3, y: 4.65, w: 1.0, h: 0.2, fontSize: 9, bold: true, color: colors.primary
-            });
-            slide.addText('As per manufacturer - 5 years', {
-                x: 0.3, y: 4.85, w: 2.0, h: 0.18, fontSize: 8, color: colors.lightText
-            });
-
-            slide.addText(`${itemNum} / ${tier.rows.filter(r => r.brandImage || r.brandDesc).length}`, {
-                x: 9, y: 5.25, w: 0.8, h: 0.2, fontSize: 8, color: colors.lightText, align: 'right'
-            });
-
-            itemNum++;
-        }
-
-        const subtotal = tier.rows.reduce((sum, row) => sum + (parseFloat(row.qty || 0) * parseFloat(row.rate || 0)), 0);
-        const vatAmount = subtotal * ((costingFactors.vat || 0) / 100);
-        const grandTotal = subtotal + vatAmount;
-        const formatCurr = (val) => new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val);
-
-        const summarySlide = pres.addSlide({ masterName: 'PREMIUM_MASTER' });
-        drawSlideDecorations(summarySlide);
-        summarySlide.addText('OFFER SUMMARY', {
-            x: 0.3, y: 0.2, w: 4, h: 0.4, fontSize: 14, bold: true, color: colors.white
-        });
-
-        summarySlide.addText('Financial Overview', {
-            x: 0.5, y: 1.2, w: 5, h: 0.5, fontSize: 24, bold: true, color: colors.primary
-        });
-
-        summarySlide.addShape('rect', {
-            x: 0.5, y: 1.8, w: 9, h: 2.5, fill: { color: colors.lightBg }, line: { color: colors.border, pt: 1 }
-        });
-
-        const summaryItems = [
-            { label: 'Subtotal:', value: `${formatCurr(subtotal)} ${costingFactors.toCurrency}`, bold: false },
-            { label: `VAT (${costingFactors.vat}%):`, value: `${formatCurr(vatAmount)} ${costingFactors.toCurrency}`, bold: false },
-            { label: 'GRAND TOTAL:', value: `${formatCurr(grandTotal)} ${costingFactors.toCurrency}`, bold: true, color: colors.primary, size: 20 }
-        ];
-
-        let summY = 2.2;
-        summaryItems.forEach(item => {
-            summarySlide.addText(item.label, {
-                x: 1.0, y: summY, w: 3, h: 0.4, fontSize: item.size || 14, bold: item.bold, color: colors.text
-            });
-            summarySlide.addText(item.value, {
-                x: 4.5, y: summY, w: 4.5, h: 0.4, fontSize: item.size || 14, bold: item.bold, color: item.color || colors.text, align: 'right'
-            });
-            summY += item.bold ? 0.7 : 0.5;
-        });
-
-        summarySlide.addText('Terms & Conditions:', {
-            x: 0.5, y: 4.4, w: 4, h: 0.2, fontSize: 9, bold: true, color: colors.text
-        });
-        summarySlide.addText('• This offer is valid for 15 days.\n• Prices include delivery and installation unless otherwise stated.', {
-            x: 0.5, y: 4.6, w: 5, h: 0.4, fontSize: 8, color: colors.lightText
-        });
-
-        if (website) {
-            summarySlide.addText(`Visit us at: ${website}`, {
-                x: 6, y: 4.6, w: 3.5, h: 0.3, fontSize: 10, color: colors.primary, align: 'right', bold: true
-            });
-        }
-
-        pres.writeFile({ fileName: `MultiBudget_${activeTier}_Presentation.pptx` });
-    };
-
-    const handleExportPresentationPDF = async () => {
-        const tier = tierData[activeTier];
-        if (!tier || !tier.rows.length) return alert('No data to export');
-
-        const doc = new jsPDF({ orientation: 'landscape' });
-        const pageWidth = doc.internal.pageSize.getWidth();
-        const pageHeight = doc.internal.pageSize.getHeight();
-
-        const arabicLoaded = await loadArabicFont(doc);
-        const processText = (txt) => (arabicLoaded && hasArabic(txt)) ? fixArabic(txt) : String(txt || '');
-        const isBoqMode = tier.mode === 'boq';
-        const totalItems = tier.rows.filter(r => r.brandImage || r.brandDesc).length;
-
-        const colors = {
-            primary: [30, 95, 168],
-            accent: [245, 166, 35],
-            text: [45, 55, 72],
-            lightText: [113, 128, 150],
-            lightBg: [247, 250, 252],
-            white: [255, 255, 255],
-            border: [226, 232, 240]
-        };
-
-        const presPdfRows = recategorizeBoqRows(
-            tier.rows.filter(r => r.brandImage || r.brandDesc),
-            recategorizeMode
-        );
-        const presPdfLogoUrl = logoWhite || logoOriginal || logoBlue;
-        let presPdfLogoData = null;
-        if (presPdfLogoUrl) {
-            try { presPdfLogoData = await getImageData(presPdfLogoUrl, { format: 'image/png', maxWidth: 400 }); } catch { }
-        }
-
-        let itemNum = 1;
-        let pdfPageStarted = false;
-        let lastPresSection = '';
-
-        for (const row of presPdfRows) {
-            if (row.sectionLabel && row.sectionLabel !== lastPresSection) {
-                lastPresSection = row.sectionLabel;
-                const secRows = presPdfRows.filter(x => x.sectionLabel === lastPresSection);
-                const divMeta = resolveSectionDividerMeta(secRows, lastPresSection);
-                if (pdfPageStarted) doc.addPage();
-                pdfPageStarted = true;
-                drawPdfCategoryDividerPage(doc, {
-                    categoryTitle: divMeta.categoryTitle,
-                    subheaderTitle: divMeta.subheaderTitle,
-                    itemCount: divMeta.itemCount,
-                    submissionType: 'PRODUCT PRESENTATION',
-                    project: { projectName: planPreviewName || '' },
-                    companyName: profile?.companyName || '',
-                    colors,
-                    headerLogoData: presPdfLogoData,
-                    calcFitSize,
-                    processText
-                });
-            }
-
-            if (pdfPageStarted) doc.addPage();
-            pdfPageStarted = true;
-            const brandName = (row.selectedBrand || '').replace(/Explore collections by/i, '').trim();
-
-            doc.setFillColor(...colors.primary);
-            doc.rect(0, 0, pageWidth, 55, 'F');
-            doc.setFillColor(...colors.accent);
-            doc.rect(0, 55, pageWidth, 2.5, 'F');
-
-            doc.setTextColor(...colors.white);
-            doc.setFontSize(11);
-            doc.setFont(arabicLoaded ? 'Almarai' : 'helvetica', 'bold');
-            const fullTitle = `Item ${itemNum}: ${row.brandDesc || ''}`;
-            const titleLines = doc.splitTextToSize(processText(fullTitle), pageWidth - 90);
-            let currentTitleY = 22;
-            titleLines.slice(0, 2).forEach(tl => {
-                doc.text(tl, 10, currentTitleY);
-                currentTitleY += 8;
-            });
-            if (row.submissionTitle) {
-                doc.setTextColor(...colors.accent);
-                doc.setFontSize(9);
-                doc.text(processText(row.submissionTitle), 10, 48);
-            }
-
-            const presentationLogo = logoWhite || logoOriginal || logoBlue;
-            if (presentationLogo) {
-                try {
-                    const docLogo = await getImageData(presentationLogo, { format: 'image/png', maxWidth: 400 });
-                    if (docLogo) {
-                        const fit = calcFitSize(docLogo.width, docLogo.height, 80, 28);
-                        doc.addImage(docLogo.dataUrl, 'PNG', pageWidth - fit.w - 10, 8, fit.w, fit.h);
-                    }
-                } catch (e) { }
-            }
-
-            const leftX = 10;
-            let leftY = 62;
-            const leftWidth = 120;
-
-            if (isBoqMode && row.imageRef) {
-                const refUrl = getFullUrl(row.imageRef);
-                try {
-                    const refImg = await getImageData(refUrl, { maxWidth: 600, format: 'image/jpeg', quality: 0.9 });
-                    if (refImg) {
-                        doc.setTextColor(...colors.lightText);
-                        doc.setFontSize(7);
-                        doc.setFont('helvetica', 'normal');
-                        doc.text('Reference Image', leftX, leftY);
-                        leftY += 2;
-
-                        doc.setFillColor(...colors.lightBg);
-                        doc.setDrawColor(...colors.border);
-                        doc.rect(leftX, leftY, 35, 25, 'FD');
-                        const fit = calcFitSize(refImg.width, refImg.height, 31, 21);
-                        const refX = leftX + (35 - fit.w) / 2;
-                        const refY = leftY + (25 - fit.h) / 2;
-                        doc.addImage(refImg.dataUrl, 'JPEG', refX, refY, fit.w, fit.h);
-                        leftY += 30;
-                    }
-                } catch (e) { }
-            }
-
-            if (brandName) {
-                doc.setFillColor(...colors.lightBg);
-                doc.setDrawColor(...colors.primary);
-                doc.setLineWidth(0.5);
-                doc.rect(leftX, leftY, 60, 12, 'FD');
-
-                doc.setTextColor(...colors.primary);
-                doc.setFontSize(9);
-                doc.setFont('helvetica', 'bold');
-                doc.text(brandName.substring(0, 30), leftX + 30, leftY + 7.5, { align: 'center' });
-                leftY += 15;
-            }
-
-            const imgContainerW = leftWidth;
-            if (row.brandLogo) {
-                try {
-                    const brandLogoImg = await getImageData(row.brandLogo, { maxWidth: 400, format: 'image/png' });
-                    if (brandLogoImg) {
-                        const fit = calcFitSize(brandLogoImg.width, brandLogoImg.height, 30, 12);
-                        const logoX = leftX + (imgContainerW - fit.w) / 2;
-                        doc.addImage(brandLogoImg.dataUrl, 'PNG', logoX, leftY - 12, fit.w, fit.h);
-                    }
-                } catch (e) { }
-            }
-
-            const imgContainerH = isBoqMode ? 100 : 130;
-            doc.setFillColor(...colors.white);
-            doc.setDrawColor(...colors.border);
-            doc.setLineWidth(0.5);
-            doc.rect(leftX, leftY, imgContainerW, imgContainerH, 'FD');
-
-            if (row.brandImage) {
-                try {
-                    const brandImg = await getImageData(row.brandImage, { maxWidth: 1000, format: 'image/jpeg', quality: 0.95 });
-                    if (brandImg) {
-                        const fit = calcFitSize(brandImg.width, brandImg.height, imgContainerW - 8, imgContainerH - 8);
-                        const imgX = leftX + (imgContainerW - fit.w) / 2;
-                        const imgY = leftY + (imgContainerH - fit.h) / 2;
-                        doc.addImage(brandImg.dataUrl, 'JPEG', imgX, imgY, fit.w, fit.h);
-                    }
-                } catch (e) { }
-            }
-
-            const rightX = 145;
-            let rightY = 28;
-            const rightWidth = 135;
-
-            doc.setTextColor(...colors.primary);
-            doc.setFontSize(14);
-            doc.setFont('helvetica', 'bold');
-            doc.text('Product Details', rightX, rightY);
-            rightY += 4;
-
-            doc.setFillColor(...colors.accent);
-            doc.rect(rightX, rightY, 50, 1.5, 'F');
-            rightY += 8;
-
-            doc.setTextColor(...colors.text);
-            doc.setFontSize(10);
-            doc.setFont('helvetica', 'bold');
-            doc.text('Description:', rightX, rightY);
-            rightY += 5;
-
-            doc.setFont('helvetica', 'normal');
-            doc.setFontSize(9);
-            const descLines = doc.splitTextToSize(processText(row.brandDesc || 'N/A'), rightWidth - 5);
-            const displayLines = descLines.slice(0, 12);
-
-            displayLines.forEach((line) => {
-                doc.text(line, rightX, rightY);
-                rightY += 7;
-            });
-            rightY += 6;
-
-            doc.setFontSize(10);
-            doc.setFont('helvetica', 'bold');
-            doc.text('Brand:', rightX, rightY);
-            doc.setFont('helvetica', 'normal');
-            doc.setTextColor(...colors.primary);
-            doc.text(brandName || 'N/A', rightX + 22, rightY);
-            rightY += 10;
-
-            doc.setTextColor(...colors.text);
-            doc.setFont('helvetica', 'bold');
-            doc.text('Quantity:', rightX, rightY);
-            doc.setFont('helvetica', 'normal');
-            doc.text(String(row.qty || 'As per BOQ'), rightX + 22, rightY);
-            rightY += 14;
-
-            doc.setTextColor(...colors.primary);
-            doc.setFont('helvetica', 'bold');
-            doc.text('Specifications:', rightX, rightY);
-            rightY += 6;
-
-            doc.setTextColor(...colors.text);
-            doc.setFont('helvetica', 'normal');
-            doc.setFontSize(9);
-            const presentationSpecs = [
-                '• Warranty: As per manufacturer',
-                '• Installation: Professional installation included',
-                '• Returns: Subject to terms and conditions'
-            ];
-            presentationSpecs.forEach((spec) => {
-                doc.text(spec, rightX + 3, rightY);
-                rightY += 5.5;
-            });
-            rightY += 4;
-
-            doc.setFillColor(...colors.lightBg);
-            doc.rect(0, pageHeight - 12, pageWidth, 12, 'F');
-
-            doc.setTextColor(...colors.text);
-            doc.setFontSize(8);
-            doc.setFont('helvetica', 'bold');
-            doc.text('Warranty', 10, pageHeight - 6);
-            doc.setFont('helvetica', 'normal');
-            doc.setTextColor(...colors.lightText);
-            doc.text('As per manufacturer - 5 years', 10, pageHeight - 2);
-
-            doc.setTextColor(...colors.lightText);
-            doc.setFontSize(8);
-            doc.text(`${itemNum} / ${totalItems}`, pageWidth - 20, pageHeight - 4);
-            const footVal = profile.website || profile.companyName || 'BOQ FLOW';
-            const footIsAr = hasArabic(footVal);
-            doc.setFont(footIsAr && arabicLoaded ? 'Almarai' : 'helvetica', 'normal');
-            doc.text(footIsAr ? fixArabic(footVal) : footVal, pageWidth / 2, pageHeight - 4, { align: 'center' });
-
-            itemNum++;
-        }
-
-        doc.save(`MultiBudget_${activeTier}_Presentation.pdf`);
-    };
-
-    const handleExportMAS = async () => {
-        const tier = tierData[activeTier];
-        if (!tier || !tier.rows.length) return alert('No data to export');
-
-        const doc = new jsPDF();
-        const arabicLoaded = await loadArabicFont(doc);
-        const processText = (txt) => (arabicLoaded && hasArabic(txt)) ? fixArabic(txt) : String(txt || '');
-
-        const pageWidth = doc.internal.pageSize.getWidth();
-        const pageHeight = doc.internal.pageSize.getHeight();
-        const isBoqMode = tier.mode === 'boq';
-        const totalItems = tier.rows.filter(r => r.brandImage || r.brandDesc).length;
-
-        const brandPalette = getBrandColors(accentColor, secondaryColor);
-        const colors = {
-            primary: brandPalette.primaryRgb,
-            accent: brandPalette.accentRgb,
-            text: brandPalette.textRgb,
-            lightText: brandPalette.lightTextRgb,
-            lightBg: brandPalette.lightBgRgb,
-            white: [255, 255, 255],
-            border: brandPalette.borderRgb,
-            success: [16, 185, 129]
-        };
-
-        const masRows = recategorizeBoqRows(
-            tier.rows.filter(r => r.brandImage || r.brandDesc),
-            recategorizeMode
-        );
-        const masHeaderLogoUrl = logoOriginal || logoBlue || logoWhite;
-        let masHeaderLogoData = null;
-        if (masHeaderLogoUrl) {
-            try { masHeaderLogoData = await getImageData(masHeaderLogoUrl, { format: 'image/png', maxWidth: 400 }); } catch { }
-        }
-
-        let itemNum = 1;
-        let masPageStarted = false;
-        let lastMasSection = '';
-
-        for (const row of masRows) {
-            if (row.sectionLabel && row.sectionLabel !== lastMasSection) {
-                lastMasSection = row.sectionLabel;
-                const secRows = masRows.filter(x => x.sectionLabel === lastMasSection);
-                const divMeta = resolveSectionDividerMeta(secRows, lastMasSection);
-                if (masPageStarted) doc.addPage();
-                masPageStarted = true;
-                drawPdfCategoryDividerPage(doc, {
-                    categoryTitle: divMeta.categoryTitle,
-                    subheaderTitle: divMeta.subheaderTitle,
-                    itemCount: divMeta.itemCount,
-                    submissionType: 'MATERIAL APPROVAL SHEET (MAS)',
-                    project: { projectName: planPreviewName || '' },
-                    companyName: profile?.companyName || '',
-                    colors,
-                    headerLogoData: masHeaderLogoData,
-                    calcFitSize,
-                    processText
-                });
-            }
-
-            if (masPageStarted) doc.addPage();
-            masPageStarted = true;
-            const brandName = (row.selectedBrand || '').replace(/Explore collections by/i, '').trim();
-
-            doc.setFillColor(...colors.primary);
-            doc.rect(0, 0, pageWidth, 45, 'F');
-            doc.setFillColor(...colors.accent);
-            doc.rect(0, 45, pageWidth, 2, 'F');
-
-            doc.setTextColor(...colors.white);
-            doc.setFontSize(14);
-            doc.setFont('helvetica', 'bold');
-            doc.text('MATERIAL APPROVAL SHEET', pageWidth / 2, 28, { align: 'center' });
-
-            const masLogo = logoOriginal || logoBlue || logoWhite;
-            if (masLogo) {
-                try {
-                    const docLogo = await getImageData(masLogo, { format: 'image/png', maxWidth: 400 });
-                    if (docLogo) {
-                        const fit = calcFitSize(docLogo.width, docLogo.height, 80, 28);
-                        doc.addImage(docLogo.dataUrl, 'PNG', pageWidth - fit.w - 10, 8, fit.w, fit.h);
-                    }
-                } catch (e) { }
-            }
-
-            doc.setFillColor(...colors.lightBg);
-            doc.rect(0, 47, pageWidth, 14, 'F');
-            doc.setDrawColor(...colors.border);
-            doc.line(0, 61, pageWidth, 61);
-
-            doc.setTextColor(...colors.text);
-            doc.setFontSize(8);
-            doc.setFont('helvetica', 'normal');
-            doc.text(`Document No: MAS-${String(itemNum).padStart(3, '0')}`, 10, 52);
-            doc.text(`Date: ${new Date().toLocaleDateString()}`, 10, 57);
-            doc.text(`Item: ${itemNum} of ${totalItems}`, pageWidth / 2, 52, { align: 'center' });
-            doc.setFont('helvetica', 'bold');
-            doc.text(`Brand: ${brandName || 'N/A'}`, pageWidth - 10, 54, { align: 'right' });
-
-            let refImgOffset = 0;
-            if (isBoqMode && row.imageRef) {
-                const apiBase = getApiBase();
-                const refUrl = row.imageRef.startsWith('http') ? row.imageRef : `${apiBase}${row.imageRef}`;
-                try {
-                    const refImg = await getImageData(refUrl);
-                    if (refImg) {
-                        doc.setTextColor(...colors.lightText);
-                        doc.setFontSize(7);
-                        doc.setFont('helvetica', 'normal');
-                        doc.text('Reference:', pageWidth - 35, 64);
-
-                        doc.setFillColor(...colors.lightBg);
-                        doc.setDrawColor(...colors.border);
-                        doc.roundedRect(pageWidth - 35, 66, 30, 22, 1, 1, 'FD');
-                        const fit = calcFitSize(refImg.width, refImg.height, 28, 20);
-                        const refX = pageWidth - 35 + (30 - fit.w) / 2;
-                        const refY = 66 + (22 - fit.h) / 2;
-                        doc.addImage(refImg.dataUrl, 'JPEG', refX, refY, fit.w, fit.h);
-                    }
-                } catch (e) { }
-            }
-
-            let imgY = 66;
-            const imgContainerW = 90;
-            const imgContainerH = 65;
-            const imgContainerX = (pageWidth - imgContainerW) / 2 - (isBoqMode ? 15 : 0);
-
-            let loadedBrandLogo = null;
-            if (row.brandLogo) {
-                try {
-                    loadedBrandLogo = await getImageData(row.brandLogo, { format: 'image/png', maxWidth: 400 });
-                } catch (e) { }
-            }
-
-            if (loadedBrandLogo || brandName) {
-                const badgeW = 68;
-                const badgeX = imgContainerX + (imgContainerW - badgeW) / 2;
-                doc.setFillColor(...colors.white);
-                doc.setDrawColor(...colors.primary);
-                doc.setLineWidth(0.35);
-                doc.roundedRect(badgeX, imgY, badgeW, 11, 2, 2, 'FD');
-
-                if (loadedBrandLogo) {
-                    const fit = calcFitSize(loadedBrandLogo.width, loadedBrandLogo.height, 44, 8);
-                    const logoX = badgeX + (badgeW - fit.w) / 2;
-                    const logoY = imgY + (11 - fit.h) / 2;
-                    doc.addImage(loadedBrandLogo.dataUrl, 'PNG', logoX, logoY, fit.w, fit.h);
-                } else {
-                    doc.setTextColor(...colors.primary);
-                    doc.setFontSize(8.5);
-                    doc.setFont('helvetica', 'bold');
-                    doc.text(brandName.substring(0, 35), badgeX + badgeW / 2, imgY + 7, { align: 'center' });
-                }
-                imgY += 13;
-            }
-
-            doc.setFillColor(...colors.white);
-            doc.setDrawColor(...colors.border);
-            doc.setLineWidth(0.5);
-            doc.roundedRect(imgContainerX, imgY, imgContainerW, imgContainerH, 3, 3, 'FD');
-
-            if (row.brandImage) {
-                try {
-                    const brandImg = await getImageData(row.brandImage);
-                    if (brandImg) {
-                        const fit = calcFitSize(brandImg.width, brandImg.height, imgContainerW - 8, imgContainerH - 8);
-                        const imgX = imgContainerX + (imgContainerW - fit.w) / 2;
-                        const imgYPos = imgY + (imgContainerH - fit.h) / 2;
-                        doc.addImage(brandImg.dataUrl, 'JPEG', imgX, imgYPos, fit.w, fit.h);
-                    }
-                } catch (e) { }
-            }
-            imgY += imgContainerH + 8;
-
-            autoTable(doc, {
-                startY: imgY,
-                margin: { left: 15, right: 15 },
-                head: [[processText('Specification'), processText('Details')]],
-                body: [
-                    [processText('Product Description'), processText(row.brandDesc)],
-                    [processText('Brand / Manufacturer'), processText(brandName)],
-                    [processText('Quantity Required'), processText(row.qty)],
-                    [processText('Unit Rate'), row.rate ? `${row.rate}` : 'TBD'],
-                    [processText('Origin'), processText('As per manufacturer specification')],
-                    [processText('Warranty Period'), processText('As per manufacturer standard warranty')],
-                    [processText('Lead Time'), processText('Subject to confirmation')],
-                    [processText('Installation'), processText('Professional installation included')]
-                ],
-                theme: 'plain',
-                styles: {
-                    fontSize: 9,
-                    cellPadding: 4,
-                    lineColor: colors.border,
-                    lineWidth: 0.2,
-                    font: arabicLoaded ? 'Almarai' : 'helvetica'
-                },
-                headStyles: {
-                    fillColor: colors.primary,
-                    textColor: colors.white,
-                    fontStyle: 'bold',
-                    fontSize: 10,
-                    font: arabicLoaded ? 'Almarai' : 'helvetica',
-                    cellPadding: 1.5,
-                    minCellHeight: 7
-                },
-                bodyStyles: {
-                    textColor: colors.text
-                },
-                columnStyles: {
-                    0: { fontStyle: 'bold', cellWidth: 55, fillColor: colors.lightBg },
-                    1: { cellWidth: 'auto' }
-                },
-                alternateRowStyles: {
-                    fillColor: [255, 255, 255]
-                }
-            });
-
-            let approvalY = doc.lastAutoTable.finalY + 10;
-            if (approvalY + 32 > pageHeight - 12) {
-                doc.addPage();
-                approvalY = 24;
-            }
-
-            doc.setFillColor(...colors.lightBg);
-            doc.rect(15, approvalY, pageWidth - 30, 30, 'F');
-            doc.setDrawColor(...colors.border);
-            doc.rect(15, approvalY, pageWidth - 30, 30, 'S');
-
-            doc.setTextColor(...colors.primary);
-            doc.setFontSize(9);
-            doc.setFont('helvetica', 'bold');
-            doc.text('APPROVAL SIGNATURES', 20, approvalY + 6);
-
-            const boxWidth = (pageWidth - 50) / 3;
-            const signatureLabels = ['Prepared By', 'Reviewed By', 'Approved By'];
-            signatureLabels.forEach((label, i) => {
-                const boxX = 20 + i * (boxWidth + 5);
-                doc.setDrawColor(...colors.border);
-                doc.rect(boxX, approvalY + 10, boxWidth, 16, 'S');
-                doc.setTextColor(...colors.lightText);
-                doc.setFontSize(7);
-                doc.setFont('helvetica', 'normal');
-                doc.text(label, boxX + 2, approvalY + 14);
-                doc.text('Signature: ________________', boxX + 2, approvalY + 22);
-            });
-
-            doc.setFillColor(...colors.lightBg);
-            doc.rect(0, pageHeight - 10, pageWidth, 10, 'F');
-
-            doc.setTextColor(...colors.lightText);
-            doc.setFontSize(7);
-            doc.setFont('helvetica', 'normal');
-            doc.text('Material Approval purposes only.', 10, pageHeight - 4);
-            const masFoot = profile.website || profile.companyName || '';
-            const masIsAr = hasArabic(masFoot);
-            doc.setFont(masIsAr && arabicLoaded ? 'Almarai' : 'helvetica', 'normal');
-            doc.text(`${masIsAr ? fixArabic(masFoot) : masFoot} | Page ${itemNum} of ${totalItems}`, pageWidth - 10, pageHeight - 4, { align: 'right' });
-
-            itemNum++;
-        }
-
-        doc.save(`MultiBudget_${activeTier}_MAS.pdf`);
-    };
+    }, 'MAS PDF');
 
     const renderTable = (tier) => {
         if (!tier) return null;
@@ -3982,13 +2568,16 @@ export default function MultiBudgetModal({ isOpen, onClose, originalTables, onAp
         Object.entries(modelGroups).forEach(([modelName, items]) => {
             items.forEach((entry, i) => {
                 const catSnippet = entry.subCategory || entry.mainCategory || 'Misc';
+                const displayTitle = (entry.name && String(entry.name).toLowerCase().trim() !== String(modelName).toLowerCase().trim())
+                    ? `${modelName} — ${entry.name}`
+                    : modelName;
                 const snippet = entry.description ? entry.description.substring(0, 25) + '...' : `Variant ${i + 1}`;
                 const rawUrl = entry.productUrl || entry.imageUrl || '';
                 const uniqueVal = rawUrl ? `${rawUrl}::${modelName}::${i}` : `model_${modelName}_${i}`;
                 modelOptions.push({
                     value: uniqueVal,
                     rawUrl,
-                    label: items.length > 1 ? `[${catSnippet}] ${modelName} (${snippet})` : `[${catSnippet}] ${modelName}`,
+                    label: items.length > 1 ? `[${catSnippet}] ${displayTitle} (${snippet})` : `[${catSnippet}] ${displayTitle}`,
                     rawModel: modelName
                 });
             });
@@ -4098,12 +2687,21 @@ export default function MultiBudgetModal({ isOpen, onClose, originalTables, onAp
                             {sub.aiStatus === 'processing' ? (
                                 <div className={styles.aiLoadingCell}><div className={styles.tinySpinner} /><span style={{ fontSize: '0.72rem' }}>Matching…</span></div>
                             ) : (
-                                <BrandDropdown
-                                    brands={brands.map(b => ({ ...b, logo: getFullUrl(b.logo || b.imageUrl) }))}
-                                    selectedBrands={sub.selectedBrand}
-                                    onSelect={(brand) => handleSetSubItemChange(parentIndex, subIndex, 'selectedBrand', brand.name)}
-                                    placeholder="Select Brand..."
-                                />
+                                <div className={styles.brandDropdownRow}>
+                                    <div className={styles.brandDropdownFlex}>
+                                        <BrandDropdown
+                                            brands={brands.map(b => ({ ...b, logo: getFullUrl(b.logo || b.imageUrl) }))}
+                                            selectedBrands={sub.selectedBrand}
+                                            onSelect={(brand) => handleSetSubItemChange(parentIndex, subIndex, 'selectedBrand', brand.name)}
+                                            placeholder="Select Brand / FitOut..."
+                                        />
+                                    </div>
+                                    <RowCatalogSearchButton
+                                        catalogIndex={catalogSearchIndex}
+                                        initialQuery={sub.description || sub.selectedModel || ''}
+                                        onSelectProduct={(pick) => handleSetSubItemChange(parentIndex, subIndex, 'catalogPick', pick)}
+                                    />
+                                </div>
                             )}
                         </div>
                         {sub.selectedBrand && (
@@ -4504,15 +3102,24 @@ export default function MultiBudgetModal({ isOpen, onClose, originalTables, onAp
                                                 <span style={{ fontSize: '0.72rem' }}>AI Matching…</span>
                                             </div>
                                         ) : (
-                                            <BrandDropdown
-                                                brands={brands.map(b => ({
-                                                    ...b,
-                                                    logo: getFullUrl(b.logo || b.imageUrl)
-                                                }))}
-                                                selectedBrands={row.selectedBrand}
-                                                onSelect={(brand) => handleCellChange(index, 'selectedBrand', brand.name)}
-                                                placeholder="Select Brand..."
-                                            />
+                                            <div className={styles.brandDropdownRow}>
+                                                <div className={styles.brandDropdownFlex}>
+                                                    <BrandDropdown
+                                                        brands={brands.map(b => ({
+                                                            ...b,
+                                                            logo: getFullUrl(b.logo || b.imageUrl)
+                                                        }))}
+                                                        selectedBrands={row.selectedBrand}
+                                                        onSelect={(brand) => handleCellChange(index, 'selectedBrand', brand.name)}
+                                                        placeholder="Select Brand / FitOut..."
+                                                    />
+                                                </div>
+                                                <RowCatalogSearchButton
+                                                    catalogIndex={catalogSearchIndex}
+                                                    initialQuery={row.description || row.selectedModel || ''}
+                                                    onSelectProduct={(pick) => handleCellChange(index, 'catalogPick', pick)}
+                                                />
+                                            </div>
                                         )}
                                     </div>
                                     {row.selectedBrand && (
@@ -4932,26 +3539,79 @@ export default function MultiBudgetModal({ isOpen, onClose, originalTables, onAp
                             </button>
                         </div>
 
-                        <div style={{ width: '100%', borderTop: '1px solid rgba(255,255,255,0.1)' }} />
+                        <div className={styles.footerDivider} />
 
                         <div className={styles.exportGroup}>
+                            <label
+                                className={styles.compareToggleLabel}
+                                title="Include side-by-side Original BOQ Description & Reference Image comparison against Selected Brand Description & Photo in exports"
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={includeOriginalComparison}
+                                    onChange={(e) => setIncludeOriginalComparison(e.target.checked)}
+                                    disabled={Boolean(exportingFormat)}
+                                />
+                                <span>Original vs Brand</span>
+                            </label>
                             <DesignBuildButton
                                 compact
-                                getTables={() => offerTablesFor(tierData[activeTier]?.rows || [])}
-                                title={`${{ budgetary: 'Budgetary', mid: 'Mid-Range', high: 'High-End' }[activeTier] || 'Multi-Budget'} offer`}
+                                getTables={() => offerTablesFor(
+                                    tierData[activeTier]?.rows
+                                    || tierData.mid?.rows
+                                    || tierData.budgetary?.rows
+                                    || tierData.high?.rows
+                                    || []
+                                )}
+                                title={`${{ budgetary: 'Budgetary', mid: 'Mid-Range', high: 'High-End', comparison: 'Multi-Budget' }[activeTier] || 'Multi-Budget'} offer`}
                             />
-                            <button className={styles.exportBtn} onClick={handleExportPDF}>Offer PDF</button>
-                            <button className={styles.exportBtn} onClick={handleExportExcel}>Offer Excel</button>
-                            <button className={styles.exportBtn} onClick={handleExportPPTX}>Presentation</button>
-                            <button className={styles.exportBtn} onClick={handleExportPresentationPDF}>PDF</button>
-                            <button className={styles.exportBtn} onClick={handleExportMAS}>MAS</button>
                             <button
                                 className={styles.exportBtn}
-                                onClick={handleExportRFQ}
-                                style={{ background: 'linear-gradient(135deg, #92400e 0%, #d97706 100%)', color: '#fff', borderColor: '#f59e0b' }}
-                                title="Split active tier BOQ by Brand into ready-to-send Supplier RFQ Excel sheets (ZIP pack)"
+                                onClick={handleExportPDF}
+                                disabled={Boolean(exportingFormat)}
+                                title={activeTier === 'comparison' ? 'Export 3-Tier Comparison Matrix PDF' : 'Export Offer PDF (with Original vs Brand comparison)'}
                             >
-                                RFQ by Brand
+                                {exportingFormat === 'offer_pdf' ? 'Exporting PDF…' : 'Offer PDF'}
+                            </button>
+                            <button
+                                className={styles.exportBtn}
+                                onClick={handleExportExcel}
+                                disabled={Boolean(exportingFormat)}
+                                title={activeTier === 'comparison' ? 'Export 3-Tier Comparison Workbook (.xlsx)' : 'Export Offer Excel (with Original vs Brand comparison)'}
+                            >
+                                {exportingFormat === 'offer_excel' ? 'Exporting Excel…' : 'Offer Excel'}
+                            </button>
+                            <button
+                                className={styles.exportBtn}
+                                onClick={handleExportPPTX}
+                                disabled={Boolean(exportingFormat)}
+                                title="Export 16:9 PowerPoint Presentation (side-by-side Original vs Selected Brand slides)"
+                            >
+                                {exportingFormat === 'pptx' ? 'Exporting PPTX…' : 'Presentation'}
+                            </button>
+                            <button
+                                className={styles.exportBtn}
+                                onClick={handleExportPresentationPDF}
+                                disabled={Boolean(exportingFormat)}
+                                title="Export Presentation PDF (landscape Original vs Selected Brand comparison cards)"
+                            >
+                                {exportingFormat === 'pres_pdf' ? 'Exporting PDF…' : 'PDF'}
+                            </button>
+                            <button
+                                className={styles.exportBtn}
+                                onClick={handleExportMAS}
+                                disabled={Boolean(exportingFormat)}
+                                title="Export Material Approval Sheet (MAS) with Specified vs Proposed compliance table"
+                            >
+                                {exportingFormat === 'mas' ? 'Exporting MAS…' : 'MAS'}
+                            </button>
+                            <button
+                                className={`${styles.exportBtn} ${styles.exportRfqBtn}`}
+                                onClick={handleExportRFQ}
+                                disabled={Boolean(exportingFormat)}
+                                title="Split BOQ by Brand into ready-to-send Supplier RFQ Excel sheets (ZIP pack)"
+                            >
+                                {exportingFormat === 'rfq' ? 'Exporting RFQ…' : 'RFQ by Brand'}
                             </button>
                         </div>
                     </div>

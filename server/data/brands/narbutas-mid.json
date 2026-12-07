@@ -431,18 +431,18 @@
       "price": 0,
       "family": "Narbutas",
       "source": "Migrated",
-      "category": "Acoustic Solutions",
+      "category": "Desk & Table",
       "currency": "USD",
       "imageUrl": "https://media.architonic.com/m-on/10001981/product/20264050/narbutas_desk-760-acoustic-screens_aeff9f14.jpeg?format=webp&quality=75",
       "verified": false,
       "productUrl": "https://www.architonic.com/en/p/narbutas-desk-760-acoustic-screens-20264050/",
       "websiteUrl": "https://www.architonic.com/en/p/narbutas-desk-760-acoustic-screens-20264050/",
       "description": "Sound absorbing table systems. The DESK 760 acoustic panel system improves visual and sound comfort of the workplace without separating team members from one another thus allows them to",
-      "subCategory": "Acoustic Panels & Screens",
-      "mainCategory": "Acoustic Solutions",
+      "subCategory": "Single Desks",
+      "mainCategory": "Desk & Table",
       "normalization": {
-        "category": "Acoustic Solutions",
-        "subCategory": "Acoustic Panels & Screens"
+        "category": "Desk & Table",
+        "subCategory": "Single Desks"
       },
       "officialProductUrl": "https://www.architonic.com/en/p/narbutas-desk-760-acoustic-screens-20264050/"
     },
@@ -513,22 +513,25 @@
       "brand": "NARBUTAS",
       "model": "Arqus Meeting Table #20732677",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "ARQUS conference",
+      "source": "og:narbutas.com",
       "category": "Desk & Table",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20732677/narbutas_arqus-meeting-table_7de65d9c.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-arqus-meeting-table-20732677/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-arqus-meeting-table-20732677/",
-      "description": "Desks. ARQUS is a collection of executive furniture with a modern luxury feel. Every part of this furniture emphasises a flawless image and a distinctive",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/arqus-conference.webp",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/desks-tables/conference-meeting/arqus-meeting-table",
+      "websiteUrl": "https://www.narbutas.com/products/desks-tables/conference-meeting/arqus-meeting-table",
+      "description": "ARQUS conference — ARQUS is a collection of executive furniture with a modern luxury feel. This collection consists of desks, meeting tables, wardrobes and cabinets.",
+      "lastUpdated": "2026-12-07T08:26:08.871Z",
       "subCategory": "Conference & Meeting Tables",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
         "subCategory": "Conference & Meeting Tables"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-arqus-meeting-table-20732677/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2023/05/executive-furniture-ARQUS-meeting-table-Narbutas.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/desks-tables/conference-meeting/arqus-meeting-table",
+      "officialRefreshedAt": "2026-12-07T08:26:08.871Z"
     },
     {
       "brand": "NARBUTAS",
@@ -543,11 +546,11 @@
       "productUrl": "https://www.narbutas.com/products/desks-tables/conference-meeting/air-conference",
       "websiteUrl": "https://www.narbutas.com/products/desks-tables/conference-meeting/air-conference",
       "description": "AIR conference and meeting tables — Minimalist meeting tables with thin metal legs convey a sense of lightness and at the same time ensure their durability and stability.",
-      "subCategory": "Conference & Meeting Tables",
+      "subCategory": "Single Desks",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
-        "subCategory": "Conference & Meeting Tables"
+        "subCategory": "Single Desks"
       },
       "officialProductUrl": "https://www.narbutas.com/products/desks-tables/conference-meeting/air-conference"
     },
@@ -564,11 +567,11 @@
       "productUrl": "https://www.narbutas.com/products/desks-tables/desks/nova-u/",
       "websiteUrl": "https://www.narbutas.com/products/desks-tables/desks/nova-u/",
       "description": "Desks. NOVA is a broad-ranging office furniture system, which comprises not only desks but also storage, meeting and reception furniture solutions which are",
-      "subCategory": "Workstations & Benching",
+      "subCategory": "Single Desks",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
-        "subCategory": "Workstations & Benching"
+        "subCategory": "Single Desks"
       },
       "officialProductUrl": "https://www.narbutas.com/products/desks-tables/desks/nova-u/"
     },
@@ -765,22 +768,25 @@
       "brand": "NARBUTAS",
       "model": "Combus Shelving System #20727035",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "COMBUS shelving system",
+      "source": "og:narbutas.com",
       "category": "Storage",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20727035/narbutas_combus-shelving-system_b877ef07.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-combus-shelving-system-20727035/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-combus-shelving-system-20727035/",
-      "description": "Shelving. COMBUS is a modular shelving system that not only serves the function of a traditional shelf, but is also a good solution for shaping and dividing spaces.",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/combus-shelving-system.webp",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/storage/cabinets-and-shelving/combus",
+      "websiteUrl": "https://www.narbutas.com/products/storage/cabinets-and-shelving/combus",
+      "description": "COMBUS shelving system — COMBUS is a modular shelving system that not only serves the function of a traditional shelf, but is also a good solution for shaping and dividing spaces.",
+      "lastUpdated": "2026-12-07T08:27:55.682Z",
       "subCategory": "Shelving & Bookcases",
       "mainCategory": "Storage",
       "normalization": {
         "category": "Storage",
         "subCategory": "Shelving & Bookcases"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-combus-shelving-system-20727035/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2022/11/Narbutas-COMBUS-more-than-just-a-shelf-1-1920x876.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/storage/cabinets-and-shelving/combus",
+      "officialRefreshedAt": "2026-12-07T08:27:55.682Z"
     },
     {
       "brand": "NARBUTAS",
@@ -870,22 +876,25 @@
       "brand": "NARBUTAS",
       "model": "Motion Executive Furniture #20264094",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "MOTION Executive sit-stand desks",
+      "source": "og:narbutas.com",
       "category": "Desk & Table",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20264094/narbutas_motion-executive-furniture_5ea584ec.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-motion-executive-furniture-20264094/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-motion-executive-furniture-20264094/",
-      "description": "Desks. MOTION is an electric height adjustable desking system designed for a dynamic working style. A regular change of posture improves your well-being and",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/motion-executive-sit-stand-desks.webp",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/executive-furniture/executive-furniture-1/motion-executive",
+      "websiteUrl": "https://www.narbutas.com/products/executive-furniture/executive-furniture-1/motion-executive",
+      "description": "MOTION Executive sit-stand desks — A system of electric height adjustable desks, designed for a workplace of a dynamic leader. Modern elegance and thoughtful functionality guaranteed.",
+      "lastUpdated": "2026-12-07T08:25:32.435Z",
       "subCategory": "Executive & Manager Desks",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
         "subCategory": "Executive & Manager Desks"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-motion-executive-furniture-20264094/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2020/05/MOTION-EXECUTIVE-DESK-WEB-1920x900.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/executive-furniture/executive-furniture-1/motion-executive",
+      "officialRefreshedAt": "2026-12-07T08:25:32.435Z"
     },
     {
       "brand": "NARBUTAS",
@@ -912,43 +921,49 @@
       "brand": "NARBUTAS",
       "model": "Sandie Executive Chair #20793303",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "SANDIE executive chair",
+      "source": "og:narbutas.com",
       "category": "Office Seating",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20793303/narbutas_sandie-executive-chair_53ca08bd.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-sandie-executive-chair-20793303/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-sandie-executive-chair-20793303/",
-      "description": "Office chairs. As the hybrid working model becomes more popular, offices are increasingly looking for furniture that is not only functional, but also helps to create a",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/sandie-executive-chair.jpg",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/chairs/executive-chairs/sandie-executive-chair",
+      "websiteUrl": "https://www.narbutas.com/products/chairs/executive-chairs/sandie-executive-chair",
+      "description": "SANDIE executive chair — The SANDIE furniture has been designed with particular attention to comfort, ensuring that each product is not only aesthetically pleasing, but also allows the user to relax and feel comfortable.",
+      "lastUpdated": "2026-12-07T08:26:31.829Z",
       "subCategory": "Executive Chairs",
       "mainCategory": "Office Seating",
       "normalization": {
         "category": "Office Seating",
         "subCategory": "Executive Chairs"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-sandie-executive-chair-20793303/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2024/10/executive-chairs-SANDIE_NARBUTAS.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/chairs/executive-chairs/sandie-executive-chair",
+      "officialRefreshedAt": "2026-12-07T08:26:31.829Z"
     },
     {
       "brand": "NARBUTAS",
       "model": "D-Chair Executive Chair #20793292",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "OFY executive chairs",
+      "source": "og:narbutas.com",
       "category": "Office Seating",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20793292/narbutas_d-chair--executive-chair_34f42460.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-d-chair-executive-chair-20793292/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-d-chair-executive-chair-20793292/",
-      "description": "Office chairs. Together with our long-time partners, the Italian studio Baldanzi & Novelli designers, we have developed a number of successful furniture collections for",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/ofy-executive-chairs.jpg",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/chairs/executive-chairs/ofy-executive-chair",
+      "websiteUrl": "https://www.narbutas.com/products/chairs/executive-chairs/ofy-executive-chair",
+      "description": "OFY executive chairs — The OFY chairs are ideal for team workplaces in open-plan offices, as well as in smaller, boutique-style offices and executive workspaces.",
+      "lastUpdated": "2026-12-07T08:26:54.077Z",
       "subCategory": "Executive Chairs",
       "mainCategory": "Office Seating",
       "normalization": {
         "category": "Office Seating",
         "subCategory": "Executive Chairs"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-d-chair-executive-chair-20793292/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2024/02/Executive_chairs_OFY_by_NARBUTAS.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/chairs/executive-chairs/ofy-executive-chair",
+      "officialRefreshedAt": "2026-12-07T08:26:54.077Z"
     },
     {
       "brand": "NARBUTAS",
@@ -996,22 +1011,25 @@
       "brand": "NARBUTAS",
       "model": "Cannie Stools #20732679",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "CANNIE stools",
+      "source": "og:narbutas.com",
       "category": "Office Seating",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20732679/narbutas_cannie-stools_47f329bd.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-cannie-stools-20732679/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-cannie-stools-20732679/",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/cannie-stools.webp",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/chairs/high-chairs-and-stools/cannie",
+      "websiteUrl": "https://www.narbutas.com/products/chairs/high-chairs-and-stools/cannie",
       "description": "Bar stools. Available in three heights\n• High quality and comfort\n• Sustainable design\n• Wide range of applications\n• Multitude of colour combinations\nDownload the",
+      "lastUpdated": "2026-12-07T08:45:36.232Z",
       "subCategory": "Bar & High Stools",
       "mainCategory": "Office Seating",
       "normalization": {
         "category": "Office Seating",
         "subCategory": "Bar & High Stools"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-cannie-stools-20732679/"
+      "sourceImageUrl": "https://media.architonic.com/m-on/10001981/product/20732679/narbutas_cannie-stools_47f329bd.jpeg?format=webp&quality=75",
+      "officialProductUrl": "https://www.narbutas.com/products/chairs/high-chairs-and-stools/cannie",
+      "officialRefreshedAt": "2026-12-07T08:45:36.232Z"
     },
     {
       "brand": "NARBUTAS",
@@ -1299,11 +1317,11 @@
       "productUrl": "https://www.architonic.com/en/p/narbutas-sandie-lounge-chair-with-ottoman-20341496/",
       "websiteUrl": "https://www.architonic.com/en/p/narbutas-sandie-lounge-chair-with-ottoman-20341496/",
       "description": "Armchairs. As the hybrid working model becomes more popular, offices are increasingly looking for furniture that is not only functional, but also helps to create a",
-      "subCategory": "Ottomans & Poufs",
+      "subCategory": "Lounge Chairs & Armchairs",
       "mainCategory": "Soft Seating",
       "normalization": {
         "category": "Soft Seating",
-        "subCategory": "Ottomans & Poufs"
+        "subCategory": "Lounge Chairs & Armchairs"
       },
       "officialProductUrl": "https://www.architonic.com/en/p/narbutas-sandie-lounge-chair-with-ottoman-20341496/"
     },
@@ -1404,11 +1422,11 @@
       "productUrl": "https://www.architonic.com/en/p/narbutas-jazz-chill-out-modular-system-20264069/",
       "websiteUrl": "https://www.architonic.com/en/p/narbutas-jazz-chill-out-modular-system-20264069/",
       "description": "Poufs. JAZZ Chill Out is a modular lounge furniture system that can be easily adapted to individual needs and is ideal for lounge or reception areas. Danish",
-      "subCategory": "Lounge Chairs & Armchairs",
+      "subCategory": "Ottomans & Poufs",
       "mainCategory": "Soft Seating",
       "normalization": {
         "category": "Soft Seating",
-        "subCategory": "Lounge Chairs & Armchairs"
+        "subCategory": "Ottomans & Poufs"
       },
       "officialProductUrl": "https://www.architonic.com/en/p/narbutas-jazz-chill-out-modular-system-20264069/"
     },
@@ -1587,22 +1605,25 @@
       "brand": "NARBUTAS",
       "model": "Air Meeting Tables #20264034",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "EVA task chairs",
+      "source": "og:narbutas.com",
       "category": "Desk & Table",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20264034/narbutas_air-meeting-tables_fc62a9e9.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-air-meeting-tables-20264034/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-air-meeting-tables-20264034/",
-      "description": "Desks. An exceptional feature of AIR desks is thin metal legs that convey a sense of lightness and at the same time ensure their durability and stability.",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/eva-task-chairs.webp",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/chairs/task-chairs/eva-chair",
+      "websiteUrl": "https://www.narbutas.com/products/chairs/task-chairs/eva-chair",
+      "description": "EVA task chairs — EVA chairs can be equipped with a modern black or stylish white plastic body and with a polished aluminum or black plastic star. Backrest mesh - not only black or white, but also some shades of gray are possible.",
+      "lastUpdated": "2026-12-07T08:45:17.498Z",
       "subCategory": "Conference & Meeting Tables",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
         "subCategory": "Conference & Meeting Tables"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-air-meeting-tables-20264034/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2021/07/task-chairs-EVA-features-1.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/chairs/task-chairs/eva-chair",
+      "officialRefreshedAt": "2026-12-07T08:45:17.498Z"
     },
     {
       "brand": "NARBUTAS",
@@ -1650,22 +1671,25 @@
       "brand": "NARBUTAS",
       "model": "Forum Meeting Tables #20264064",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "Narbutas FORUM Conference & Meeting Tables",
+      "source": "og:huntoffice.ie",
       "category": "Desk & Table",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20264064/narbutas_forum-meeting-tables_d84eae55.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-forum-meeting-tables-20264064/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-forum-meeting-tables-20264064/",
-      "description": "Contract tables. FORUM meeting and cofee tables feature classic design and add a sense of style and elegance to the space. Round tabletops and bases ensure efficient use",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/narbutas-forum-conference-meeting-tables.jpg",
+      "verified": true,
+      "productUrl": "https://www.huntoffice.ie/narbutas-forum-conference-and-meeting-tables",
+      "websiteUrl": "https://www.huntoffice.ie/narbutas-forum-conference-and-meeting-tables",
+      "description": "Narbutas FORUM Conference & Meeting Tables buy online at Huntoffice.ie Discounted prices.",
+      "lastUpdated": "2026-12-07T08:25:50.080Z",
       "subCategory": "Conference & Meeting Tables",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
         "subCategory": "Conference & Meeting Tables"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-forum-meeting-tables-20264064/"
+      "sourceImageUrl": "https://www.huntoffice.ie/images/custom/homepage/top-strip-banner-free-gifts-triple-050126.jpg",
+      "officialProductUrl": "https://www.huntoffice.ie/narbutas-forum-conference-and-meeting-tables",
+      "officialRefreshedAt": "2026-12-07T08:25:50.080Z"
     },
     {
       "brand": "NARBUTAS",
@@ -1713,43 +1737,49 @@
       "brand": "NARBUTAS",
       "model": "Nova Wood Meeting Tables #20264122",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "NOVA Wood desks",
+      "source": "og:narbutas.com",
       "category": "Desk & Table",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20264122/narbutas_nova-wood-meeting-tables_e6043987.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-nova-wood-meeting-tables-20264122/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-nova-wood-meeting-tables-20264122/",
-      "description": "Contract tables. NOVA Wood is a desking system comprised of different types of desks: work desks, bench desks, meeting tables, multipurpose tables, high tables, and coffee",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/nova-wood-desks.webp",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/desks-tables/desks/nova-wood",
+      "websiteUrl": "https://www.narbutas.com/products/desks-tables/desks/nova-wood",
+      "description": "NOVA Wood desks will add a delicate sense of luxury to your office and bring you closer to nature and home atmosphere.",
+      "lastUpdated": "2026-12-07T08:30:05.377Z",
       "subCategory": "Conference & Meeting Tables",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
         "subCategory": "Conference & Meeting Tables"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-nova-wood-meeting-tables-20264122/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2018/11/Single-desks-NOVA-WOOD-Narbutas-1920x864.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/desks-tables/desks/nova-wood",
+      "officialRefreshedAt": "2026-12-07T08:30:05.376Z"
     },
     {
       "brand": "NARBUTAS",
       "model": "Plana Meeting Tables #20264128",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "PLANA conference and meeting tables",
+      "source": "og:narbutas.com",
       "category": "Desk & Table",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20264128/narbutas_plana-meeting-tables_8170f103.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-plana-meeting-tables-20264128/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-plana-meeting-tables-20264128/",
-      "description": "Contract tables. PLANA is created for those who appreciate modern luxury and high quality. A wide range allows to satisfy various demands offering different furniture",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/plana-conference-and-meeting-tables.webp",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/desks-tables/conference-meeting/plana-conference",
+      "websiteUrl": "https://www.narbutas.com/products/desks-tables/conference-meeting/plana-conference",
+      "description": "PLANA conference and meeting tables — Exclusive meeting tables featuring a modern and laconic design are a perfect choice for higher-class conference rooms and meeting areas.",
+      "lastUpdated": "2026-12-07T08:26:10.481Z",
       "subCategory": "Conference & Meeting Tables",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
         "subCategory": "Conference & Meeting Tables"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-plana-meeting-tables-20264128/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2018/11/Conference-tables-PLANA-Narbutas-1920x864.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/desks-tables/conference-meeting/plana-conference",
+      "officialRefreshedAt": "2026-12-07T08:26:09.649Z"
     },
     {
       "brand": "NARBUTAS",
@@ -1797,22 +1827,25 @@
       "brand": "NARBUTAS",
       "model": "Zedo Meeting Table #20727056",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "ZEDO desk",
+      "source": "og:narbutas.com",
       "category": "Desk & Table",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20727056/narbutas_zedo-meeting-table_afc78022.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-zedo-meeting-table-20727056/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-zedo-meeting-table-20727056/",
-      "description": "Desks. ZEDO meeting tables are part of an inspiring and flexible desk collection featuring original design.\nDownload the latest NARBUTAS product files from",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/zedo-desk.webp",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/desks-tables/desks/zedo",
+      "websiteUrl": "https://www.narbutas.com/products/desks-tables/desks/zedo",
+      "description": "ZEDO desk — An inspiring and flexible desk system featuring distinctive design with carefully selected and colourful accessories.",
+      "lastUpdated": "2026-12-07T08:26:56.188Z",
       "subCategory": "Conference & Meeting Tables",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
         "subCategory": "Conference & Meeting Tables"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-zedo-meeting-table-20727056/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2022/05/ZEDO-desks-1920x864_German-design-award.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/desks-tables/desks/zedo",
+      "officialRefreshedAt": "2026-12-07T08:26:56.188Z"
     },
     {
       "brand": "NARBUTAS",
@@ -2093,64 +2126,73 @@
       "brand": "NARBUTAS",
       "model": "B-Active Sit-Stand Desks #20264044",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "Q-ACTIVE sit-stand desk",
+      "source": "og:narbutas.com",
       "category": "Desk & Table",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20264044/narbutas_b-active-sit-stand-desks_0f8ea24d.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-b-active-sit-stand-desks-20264044/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-b-active-sit-stand-desks-20264044/",
-      "description": "Desks. B-ACTIVE is a practical electric height-adjustable desk that stands for ergonomics and quality, which is now even more accessible to customers. It is an",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/q-active-sit-stand-desk.webp",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/desks-tables/sit-stand-desks/q-active",
+      "websiteUrl": "https://www.narbutas.com/products/desks-tables/sit-stand-desks/q-active",
+      "description": "Q-ACTIVE sit-stand desk — We invite you to discover Q-ACTIVE. It is a modern sit-stand desk that makes it quick and easy to set up an ergonomic workplace, taking only 9 minutes.",
+      "lastUpdated": "2026-12-07T08:25:19.313Z",
       "subCategory": "Height Adjustable Desks",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
         "subCategory": "Height Adjustable Desks"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-b-active-sit-stand-desks-20264044/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2023/11/sit-stand-desks-Q-ACTIVE-Narbutas-1.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/desks-tables/sit-stand-desks/q-active",
+      "officialRefreshedAt": "2026-12-07T08:25:19.313Z"
     },
     {
       "brand": "NARBUTAS",
       "model": "Easy Sit-Stand Desks #20264054",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "EASY",
+      "source": "og:narbutas.com",
       "category": "Desk & Table",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20264054/narbutas_easy-sit-stand-desks_cee0455c.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-easy-sit-stand-desks-20264054/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-easy-sit-stand-desks-20264054/",
-      "description": "Desks. Select from a wide range of desks that are ideal for creating a dynamic work environment in which, depending on the nature of work performed, the office",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/easy.jpg",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/desks-tables/sit-stand-desks/easy",
+      "websiteUrl": "https://www.narbutas.com/products/desks-tables/sit-stand-desks/easy",
+      "description": "EASY desks are designed for ergonomic and dynamic workstations that allow you to easily change your position from sitting to standing.",
+      "lastUpdated": "2026-12-07T08:25:04.463Z",
       "subCategory": "Height Adjustable Desks",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
         "subCategory": "Height Adjustable Desks"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-easy-sit-stand-desks-20264054/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2022/02/NARBUTAS-sit-stand-desks-EASY-desks.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/desks-tables/sit-stand-desks/easy",
+      "officialRefreshedAt": "2026-12-07T08:25:04.462Z"
     },
     {
       "brand": "NARBUTAS",
       "model": "Motion Sit-Stand Desks #20264095",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "MOTION sit-stand desks",
+      "source": "og:narbutas.com",
       "category": "Desk & Table",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20264095/narbutas_motion-sit-stand-desks_79421ff0.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-motion-sit-stand-desks-20264095/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-motion-sit-stand-desks-20264095/",
-      "description": "Desks. MOTION is an electric height adjustable desking system designed for a dynamic working style. A regular change of posture improves your well-being and",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/motion-sit-stand-desks.jpg",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/desks-tables/sit-stand-desks/motion-single",
+      "websiteUrl": "https://www.narbutas.com/products/desks-tables/sit-stand-desks/motion-single",
+      "description": "MOTION sit-stand desks — The electric height-adjustable desks for a dynamic working style. Use single sit-stand desks to arrange flexible workstations.",
+      "lastUpdated": "2026-12-07T08:25:28.078Z",
       "subCategory": "Height Adjustable Desks",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
         "subCategory": "Height Adjustable Desks"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-motion-sit-stand-desks-20264095/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2018/11/MOTION_single_Narbutas.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/desks-tables/sit-stand-desks/motion-single",
+      "officialRefreshedAt": "2026-12-07T08:25:28.078Z"
     },
     {
       "brand": "NARBUTAS",
@@ -2161,6 +2203,7 @@
       "category": "Storage",
       "currency": "USD",
       "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/choice-lockers.jpg",
+      "itemType": "cabinet",
       "verified": true,
       "productUrl": "https://www.narbutas.com/products/storage/lockers/choice-lockers",
       "websiteUrl": "https://www.narbutas.com/products/storage/lockers/choice-lockers",
@@ -2168,15 +2211,14 @@
       "lastUpdated": "2026-11-28T22:26:47.588Z",
       "subCategory": "Cabinets & Cupboards",
       "mainCategory": "Storage",
+      "itemTagSource": "manual",
       "normalization": {
         "category": "Storage",
         "subCategory": "Cabinets & Cupboards"
       },
       "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2023/09/lockers-CHOICE-LOCKER-featutes-.jpg",
       "officialProductUrl": "https://www.narbutas.com/products/storage/lockers/choice-lockers",
-      "officialRefreshedAt": "2026-12-06T13:43:36.946Z",
-      "itemType": "cabinet",
-      "itemTagSource": "manual"
+      "officialRefreshedAt": "2026-12-06T13:43:36.946Z"
     },
     {
       "brand": "NARBUTAS",
@@ -2245,22 +2287,25 @@
       "brand": "NARBUTAS",
       "model": "Sandie Task Chair #20793306",
       "price": 0,
-      "family": "Narbutas",
-      "source": "Migrated",
+      "family": "SANDIE executive chair",
+      "source": "og:narbutas.com",
       "category": "Office Seating",
       "currency": "USD",
-      "imageUrl": "https://media.architonic.com/m-on/10001981/product/20793306/narbutas_sandie-task-chair_948945a4.jpeg?format=webp&quality=75",
-      "verified": false,
-      "productUrl": "https://www.architonic.com/en/p/narbutas-sandie-task-chair-20793306/",
-      "websiteUrl": "https://www.architonic.com/en/p/narbutas-sandie-task-chair-20793306/",
-      "description": "Office chairs. As the hybrid working model becomes more popular, offices are increasingly looking for furniture that is not only functional, but also helps to create a",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/sandie-executive-chair.jpg",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/chairs/executive-chairs/sandie-executive-chair",
+      "websiteUrl": "https://www.narbutas.com/products/chairs/executive-chairs/sandie-executive-chair",
+      "description": "SANDIE executive chair — The SANDIE furniture has been designed with particular attention to comfort, ensuring that each product is not only aesthetically pleasing, but also allows the user to relax and feel comfortable.",
+      "lastUpdated": "2026-12-07T08:26:31.656Z",
       "subCategory": "Task Chairs",
       "mainCategory": "Office Seating",
       "normalization": {
         "category": "Office Seating",
         "subCategory": "Task Chairs"
       },
-      "officialProductUrl": "https://www.architonic.com/en/p/narbutas-sandie-task-chair-20793306/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2024/10/executive-chairs-SANDIE_NARBUTAS.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/chairs/executive-chairs/sandie-executive-chair",
+      "officialRefreshedAt": "2026-12-07T08:26:31.656Z"
     },
     {
       "brand": "NARBUTAS",
@@ -2395,22 +2440,25 @@
       "brand": "NARBUTAS",
       "model": "T-Meeting",
       "price": 0,
-      "family": "NARBUTAS",
-      "source": "Migrated",
+      "family": "ARQUS conference",
+      "source": "og:narbutas.com",
       "category": "Desk & Table",
       "currency": "USD",
-      "imageUrl": "https://www.narbutas.com/wp-content/uploads/2023/03/T-Meeting_meeting_table_Narbutas_1.jpg",
-      "verified": false,
-      "productUrl": "https://www.narbutas.com/products/meeting-tables/t-meeting/",
-      "websiteUrl": "https://www.narbutas.com/products/meeting-tables/t-meeting/",
-      "description": "T-Meeting is a modular table system designed for collaborative workspaces, meeting rooms, and conference areas. It features a clean, minimalist design with various tabletop shapes and sizes available. The system allows for easy reconfiguration and expansion to accommodate different meeting sizes and needs. Options include integrated power and data management solutions.",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/arqus-conference.webp",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/desks-tables/conference-meeting/arqus-meeting-table",
+      "websiteUrl": "https://www.narbutas.com/products/desks-tables/conference-meeting/arqus-meeting-table",
+      "description": "ARQUS conference — ARQUS is a collection of executive furniture with a modern luxury feel. This collection consists of desks, meeting tables, wardrobes and cabinets.",
+      "lastUpdated": "2026-12-07T08:27:17.399Z",
       "subCategory": "Conference & Meeting Tables",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
         "subCategory": "Conference & Meeting Tables"
       },
-      "officialProductUrl": "https://www.narbutas.com/products/meeting-tables/t-meeting/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2023/05/executive-furniture-ARQUS-meeting-table-Narbutas.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/desks-tables/conference-meeting/arqus-meeting-table",
+      "officialRefreshedAt": "2026-12-07T08:27:17.398Z"
     },
     {
       "brand": "NARBUTAS",
@@ -2651,7 +2699,7 @@
       "source": "AI-Specialist-Discovery",
       "category": "Office Seating",
       "currency": "USD",
-      "imageUrl": "https://img.architonic.com/img_pro1-3/154/654/1/1-1-2-154654-1-1-2-0-arcit07-1-1-2.jpg",
+      "imageUrl": "",
       "verified": false,
       "productUrl": "https://www.architonic.com/en/product/narbutas-sky-90r/154654",
       "websiteUrl": "https://www.architonic.com/en/product/narbutas-sky-90r/154654",
@@ -2756,7 +2804,7 @@
       "source": "AI-Specialist-Discovery",
       "category": "Office Seating",
       "currency": "USD",
-      "imageUrl": "https://img.architonic.com/img_pro1-3/2019/06/narbutas-vento-8820-b-01.jpg",
+      "imageUrl": "",
       "verified": false,
       "productUrl": "https://www.architonic.com/en/product/narbutas-vento-8820/20002762",
       "websiteUrl": "https://www.architonic.com/en/product/narbutas-vento-8820/20002762",
@@ -2777,7 +2825,7 @@
       "source": "AI-Specialist-Discovery",
       "category": "Office Seating",
       "currency": "USD",
-      "imageUrl": "https://img.architonic.com/imgArc/project-1/4/5200947/narbutas-denda-472643.jpg",
+      "imageUrl": "",
       "verified": false,
       "productUrl": "https://www.architonic.com/en/product/narbutas-denda/20002265",
       "websiteUrl": "https://www.architonic.com/en/product/narbutas-denda/20002265",
@@ -2798,7 +2846,7 @@
       "source": "AI-Specialist-Discovery",
       "category": "Soft Seating",
       "currency": "USD",
-      "imageUrl": "https://img.architonic.com/img_pro1-3/2019/06/narbutas-salida-m-005.jpg",
+      "imageUrl": "",
       "verified": false,
       "productUrl": "https://www.architonic.com/en/product/narbutas-salida-m/20105947",
       "websiteUrl": "https://www.architonic.com/en/product/narbutas-salida-m/20105947",
@@ -2819,7 +2867,7 @@
       "source": "AI-Specialist-Discovery",
       "category": "Desk & Table",
       "currency": "USD",
-      "imageUrl": "https://img.architonic.com/img_pro1-3/154/654/soho-head-desk-narbutas-01-b.jpg",
+      "imageUrl": "",
       "verified": false,
       "productUrl": "https://www.architonic.com/en/product/narbutas-soho-head-desk/20002462",
       "websiteUrl": "https://www.architonic.com/en/product/narbutas-soho-head-desk/20002462",
@@ -2840,7 +2888,7 @@
       "source": "AI-Specialist-Discovery",
       "category": "Office Seating",
       "currency": "USD",
-      "imageUrl": "https://img.architonic.com/img_pro1-3/15450931/narbutas-omega-2-executive-chairs.jpg",
+      "imageUrl": "",
       "verified": false,
       "productUrl": "https://www.architonic.com/en/product/narbutas-omega-2/15450931",
       "websiteUrl": "https://www.architonic.com/en/product/narbutas-omega-2/15450931",
@@ -2861,7 +2909,7 @@
       "source": "AI-Specialist-Discovery",
       "category": "Office Seating",
       "currency": "USD",
-      "imageUrl": "https://img.architonic.com/img_pro1-3/134/659/1/echo-c-executive-chair-narbutas-1346591.jpg",
+      "imageUrl": "",
       "verified": false,
       "productUrl": "https://www.architonic.com/en/product/narbutas-echo-c/1346591",
       "websiteUrl": "https://www.architonic.com/en/product/narbutas-echo-c/1346591",
@@ -3013,16 +3061,16 @@
       "productUrl": "https://www.narbutas.com/products/chairs/visitor-and-conference-chairs/polytone-l/",
       "websiteUrl": "https://www.narbutas.com/products/chairs/visitor-and-conference-chairs/polytone-l/",
       "description": "POLYTONE-L visitor, conference and dining chairs — The chairs boast a subtle minimalist design. With a range of different base options, they will ideally meet the needs of large office spaces.",
-      "lastUpdated": "2026-11-28T22:26:48.167Z",
+      "lastUpdated": "2026-12-07T08:50:07.544Z",
       "subCategory": "Meeting & Visitor Chairs",
       "mainCategory": "Office Seating",
       "normalization": {
         "category": "Office Seating",
         "subCategory": "Meeting & Visitor Chairs"
       },
-      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2022/01/visitor-chairs-POLYTONE-L-features-8.jpg",
+      "sourceImageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/polytone-l-visitor-conference-and-dining-chairs.jpg",
       "officialProductUrl": "https://www.narbutas.com/products/chairs/visitor-and-conference-chairs/polytone-l/",
-      "officialRefreshedAt": "2026-11-28T22:26:48.167Z"
+      "officialRefreshedAt": "2026-12-07T08:50:07.544Z"
     },
     {
       "brand": "NARBUTAS",
@@ -3280,22 +3328,25 @@
       "brand": "NARBUTAS",
       "model": "TWIST&SIT Soft",
       "price": 0,
-      "family": "TWIST&SIT",
-      "source": "AI-Specialist-Discovery",
-      "category": "Office Seating",
+      "family": "TWIST&SIT Soft lounge chairs",
+      "source": "og:narbutas.com",
+      "category": "Soft Seating",
       "currency": "USD",
-      "imageUrl": "",
-      "verified": false,
-      "productUrl": "https://www.narbutas.com/products/lounge-furniture/twist-sit-soft-lounge-chairs/",
-      "websiteUrl": "https://www.narbutas.com/products/lounge-furniture/twist-sit-soft-lounge-chairs/",
-      "description": "The TWIST&SIT Soft collection by NARBUTAS, designed by Christina Strand and Niels Hvass, offers lounge chairs and sofas with a visually striking Scandinavian design. This soft seating family is ideal for modern offices, reception areas, relaxation zones, and informal meeting spaces, providing a homely feel and encouraging both individual focus and collaboration. Available in various sizes (one, two, or three-seater) and with low-back or high-back versions, the collection features well-rounded shapes, distinctive stitching, and increased polyurethane padding for enhanced comfort.",
-      "subCategory": "Meeting & Visitor Chairs",
-      "mainCategory": "Office Seating",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/twist-sit-soft-lounge-chairs.webp",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/lounge-soft-furniture/lounge-chairs/twist-and-sit-soft-2",
+      "websiteUrl": "https://www.narbutas.com/products/lounge-soft-furniture/lounge-chairs/twist-and-sit-soft-2",
+      "description": "TWIST&SIT Soft lounge chairs — These lounge chairs will help you add a homely feel to your office spaces and create a relaxing atmosphere.",
+      "lastUpdated": "2026-12-07T08:26:43.880Z",
+      "subCategory": "Lounge Chairs & Armchairs",
+      "mainCategory": "Soft Seating",
       "normalization": {
-        "category": "Office Seating",
-        "subCategory": "Meeting & Visitor Chairs"
+        "category": "Soft Seating",
+        "subCategory": "Lounge Chairs & Armchairs"
       },
-      "officialProductUrl": "https://www.narbutas.com/products/lounge-furniture/twist-sit-soft-lounge-chairs/"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2021/04/lounge-furniture-TWISTSIT-soft-features-32.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/lounge-soft-furniture/lounge-chairs/twist-and-sit-soft-2",
+      "officialRefreshedAt": "2026-12-07T08:26:43.880Z"
     },
     {
       "brand": "NARBUTAS",
@@ -3410,18 +3461,21 @@
       "source": "og:narbutas.com",
       "category": "Office Seating",
       "currency": "USD",
-      "imageUrl": "https://www.narbutas.com/wp-content/uploads/2022/01/visitor-chairs-POLYTONE-L-features-8.jpg",
+      "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/polytone-l-visitor-conference-and-dining-chairs.jpg",
       "verified": true,
       "productUrl": "https://www.narbutas.com/products/chairs/visitor-conference-and-dining-chairs/polytone-l",
       "websiteUrl": "https://www.narbutas.com/products/chairs/visitor-conference-and-dining-chairs/polytone-l",
       "description": "POLYTONE-L visitor, conference and dining chairs — The chairs boast a subtle minimalist design. With a range of different base options, they will ideally meet the needs of large office spaces.",
+      "lastUpdated": "2026-12-07T08:29:31.880Z",
       "subCategory": "Meeting & Visitor Chairs",
       "mainCategory": "Office Seating",
       "normalization": {
         "category": "Office Seating",
         "subCategory": "Meeting & Visitor Chairs"
       },
-      "officialProductUrl": "https://www.narbutas.com/products/chairs/visitor-conference-and-dining-chairs/polytone-l"
+      "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2022/01/visitor-chairs-POLYTONE-L-features-8.jpg",
+      "officialProductUrl": "https://www.narbutas.com/products/chairs/visitor-conference-and-dining-chairs/polytone-l",
+      "officialRefreshedAt": "2026-12-07T08:29:31.880Z"
     },
     {
       "brand": "NARBUTAS",
@@ -3450,7 +3504,7 @@
       "price": 450,
       "family": "MODUS acoustic desk screens",
       "source": "og:narbutas.com",
-      "category": "Acoustic Solutions",
+      "category": "Desk & Table",
       "currency": "USD",
       "imageUrl": "https://kfrjsvqhvwaezdvsrgzw.supabase.co/storage/v1/object/public/product-images/narbutas/modus-acoustic-desk-screens.jpg",
       "verified": true,
@@ -3458,11 +3512,11 @@
       "websiteUrl": "https://www.narbutas.com/products/acoustic-solutions/acoustic-desk-screens/modus-screen",
       "description": "MODUS acoustic desk screens — Height-adjustable or fixed-height acoustic desk screens will offer both privacy and sound absorption sheltering users from general office noise.",
       "lastUpdated": "2026-11-26T19:14:06.720Z",
-      "subCategory": "Acoustic Panels & Screens",
-      "mainCategory": "Acoustic Solutions",
+      "subCategory": "Single Desks",
+      "mainCategory": "Desk & Table",
       "normalization": {
-        "category": "Acoustic Solutions",
-        "subCategory": "Acoustic Panels & Screens"
+        "category": "Desk & Table",
+        "subCategory": "Single Desks"
       },
       "sourceImageUrl": "https://www.narbutas.com/wp-content/uploads/2018/12/MODUS_screen_NARBUTAS_H_1.jpg",
       "officialProductUrl": "https://www.narbutas.com/products/acoustic-solutions/acoustic-desk-screens/modus-screen",
@@ -3606,19 +3660,19 @@
       "category": "Storage",
       "currency": "USD",
       "imageUrl": "https://www.narbutas.com/wp-content/uploads/2018/11/Storage-cabinets-NOVA-Narbutas-1-1920x864.jpg",
+      "itemType": "credenza",
       "verified": true,
       "productUrl": "https://www.narbutas.com/products/storage/cabinets-and-shelving/nova/",
       "websiteUrl": "https://www.narbutas.com/products/storage/cabinets-and-shelving/nova/",
       "description": "NOVA storage units (cabinets and shelving) used beside the desk as a side return or credenza.",
       "subCategory": "Credenzas & Sideboards",
       "mainCategory": "Storage",
+      "itemTagSource": "manual",
       "normalization": {
         "category": "Storage",
         "subCategory": "Credenzas & Sideboards"
       },
       "officialProductUrl": "https://www.narbutas.com/products/storage/cabinets-and-shelving/nova/",
-      "itemType": "credenza",
-      "itemTagSource": "manual",
       "officialRefreshedAt": "2026-12-06T13:43:36.946Z"
     },
     {
@@ -3669,18 +3723,18 @@
       "price": 0,
       "family": "Fono",
       "source": "official-site",
-      "category": "Acoustic Solutions",
+      "category": "Desk & Table",
       "currency": "USD",
       "imageUrl": "https://www.narbutas.com/wp-content/uploads/2025/11/FONO_featured-image.jpg",
       "verified": true,
       "productUrl": "https://www.narbutas.com/products/acoustic-solutions/acoustic-desk-screens/fono/",
       "websiteUrl": "https://www.narbutas.com/products/acoustic-solutions/acoustic-desk-screens/fono/",
       "description": "FONO acoustic desk screens (sound-absorption class A) for desks and benches.",
-      "subCategory": "Acoustic Panels & Screens",
-      "mainCategory": "Acoustic Solutions",
+      "subCategory": "Single Desks",
+      "mainCategory": "Desk & Table",
       "normalization": {
-        "category": "Acoustic Solutions",
-        "subCategory": "Acoustic Panels & Screens"
+        "category": "Desk & Table",
+        "subCategory": "Single Desks"
       },
       "officialProductUrl": "https://www.narbutas.com/products/acoustic-solutions/acoustic-desk-screens/fono/"
     },
@@ -3697,11 +3751,11 @@
       "productUrl": "https://www.narbutas.com/products/desks-tables/desks/nova-o-single-desks/",
       "websiteUrl": "https://www.narbutas.com/products/desks-tables/desks/nova-o-single-desks/",
       "description": "Basic (non-executive) L-shaped corner desk from the NOVA O desk series: 1400x800 left + 1200x800 right desktops, H=740 mm, MFC desktop with ABS edging, metal frame. Modesty panel and under-desk pedestal optional.",
-      "subCategory": "Workstations & Benching",
+      "subCategory": "Single Desks",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
-        "subCategory": "Workstations & Benching"
+        "subCategory": "Single Desks"
       },
       "officialProductUrl": "https://www.narbutas.com/products/desks-tables/desks/nova-o-single-desks/"
     },
@@ -3711,18 +3765,18 @@
       "price": 0,
       "family": "Narbutas",
       "source": "official-site",
-      "category": "Storage",
+      "category": "Desk & Table",
       "currency": "USD",
       "imageUrl": "https://media.architonic.com/m-on/10001981/product/20264114/narbutas_nova-pedestals_76577801.jpeg?width=1200&height=630&format=webp",
       "verified": true,
       "productUrl": "https://www.narbutas.com/products/storage/pedestals/nova-pedestals/",
       "websiteUrl": "https://www.narbutas.com/products/storage/pedestals/nova-pedestals/",
       "description": "NOVA mobile pedestal under the L-shape desk return. Official NOVA pedestal range; drawer configuration per Narbutas price list.",
-      "subCategory": "Pedestals & Drawers",
-      "mainCategory": "Storage",
+      "subCategory": "Single Desks",
+      "mainCategory": "Desk & Table",
       "normalization": {
-        "category": "Storage",
-        "subCategory": "Pedestals & Drawers"
+        "category": "Desk & Table",
+        "subCategory": "Single Desks"
       },
       "officialProductUrl": "https://www.narbutas.com/products/storage/pedestals/nova-pedestals/"
     },
@@ -3739,11 +3793,11 @@
       "productUrl": "https://www.narbutas.com/products/desks-tables/desks/nova-o-single-desks/",
       "websiteUrl": "https://www.narbutas.com/products/desks-tables/desks/nova-o-single-desks/",
       "description": "Side return (supplementary) desktop 1200x800 mm, H=740 mm, for NOVA O L-shape corner desk. Matches right-hand return.",
-      "subCategory": "Workstations & Benching",
+      "subCategory": "Single Desks",
       "mainCategory": "Desk & Table",
       "normalization": {
         "category": "Desk & Table",
-        "subCategory": "Workstations & Benching"
+        "subCategory": "Single Desks"
       },
       "officialProductUrl": "https://www.narbutas.com/products/desks-tables/desks/nova-o-single-desks/"
     },
@@ -4081,6 +4135,52 @@
         }
       ],
       "officialProductUrl": "https://www.narbutas.com/products/executive-furniture/executive-furniture-1/plana-executive/"
+    },
+    {
+      "brand": "NARBUTAS",
+      "model": "JAZZ Chill Out pouf system",
+      "price": 0,
+      "family": "JAZZ Chill Out pouf system",
+      "source": "VE-WebFirst-AutoAdded",
+      "category": "Soft Seating",
+      "currency": "USD",
+      "imageUrl": "https://www.narbutas.com/wp-content/uploads/2021/04/jazz-chill-out-poufs-test.jpg",
+      "verified": true,
+      "productUrl": "https://www.narbutas.com/products/lounge-soft-furniture/poufs/jazz-chill-out",
+      "websiteUrl": "https://www.narbutas.com/products/lounge-soft-furniture/poufs/jazz-chill-out",
+      "description": "The JAZZ chair collection by NARBUTAS is frequently used in pantry and dining areas due to its versatile design, stackability, and availability in white finishes.",
+      "lastUpdated": "2026-12-07T08:45:33.216Z",
+      "subCategory": "Ottomans & Poufs",
+      "mainCategory": "Soft Seating",
+      "normalization": {
+        "category": "Soft Seating",
+        "subCategory": "Ottomans & Poufs"
+      },
+      "officialProductUrl": "https://www.narbutas.com/products/lounge-soft-furniture/poufs/jazz-chill-out",
+      "officialRefreshedAt": "2026-12-07T08:45:33.216Z"
+    },
+    {
+      "brand": "NARBUTAS",
+      "model": "MOVE&ampLEAD executive furniture",
+      "family": "MOVE&ampLEAD executive furniture",
+      "mainCategory": "Desk & Table",
+      "subCategory": "Executive & Manager Desks",
+      "category": "Desk & Table",
+      "normalization": {
+        "category": "Desk & Table",
+        "subCategory": "Executive & Manager Desks"
+      },
+      "description": "The user requested a 'Study table' which fits into the single desk category. NARBUTAS offers the MOVE desk series which functions well for individual study and working spaces.",
+      "price": 0,
+      "currency": "USD",
+      "imageUrl": "https://www.narbutas.com/wp-content/uploads/2021/06/executive-furniture-MOVELEAD-Narbutas.jpg",
+      "websiteUrl": "https://www.narbutas.com/products/executive-furniture/executive-furniture-1/move-and-lead",
+      "productUrl": "https://www.narbutas.com/products/executive-furniture/executive-furniture-1/move-and-lead",
+      "officialProductUrl": "https://www.narbutas.com/products/executive-furniture/executive-furniture-1/move-and-lead",
+      "verified": true,
+      "officialRefreshedAt": "2026-12-07T08:50:22.275Z",
+      "source": "VE-WebFirst-AutoAdded",
+      "lastUpdated": "2026-12-07T08:50:22.276Z"
     }
   ],
   "source": "LITHUANIA",

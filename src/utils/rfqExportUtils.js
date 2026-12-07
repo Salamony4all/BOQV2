@@ -9,7 +9,7 @@
  * plus a 00_RFQ_Master_Summary.xlsx tracker bundled into a single .zip pack.
  */
 
-import { extractImageUrl, getFullUrl, loadExportImageData } from './urlUtils';
+import { extractImageUrl, getFullUrl, loadExportImageData } from './urlUtils.js';
 
 const UNASSIGNED_BRAND = 'Unassigned / For Sourcing';
 
@@ -310,14 +310,25 @@ export function groupMultiBudgetRowsByBrand(rows = [], allBrands = []) {
             row.setItems.forEach((sub, sIdx) => {
                 // Accessories bundled inside the anchor SKU (includedInSystem) are not quoted separately
                 if (!sub || sub.aiResult?.product?.includedInSystem) return;
-                const subDesc = String(sub.brandDesc || sub.description || sub.label || '').trim();
+                const rawBrandDesc = String(sub.brandDesc || '').trim();
+                const rawOrigDesc = String(sub.description || sub.label || '').trim();
+                const finishText = Array.isArray(sub.finishes) && sub.finishes.length > 0
+                    ? sub.finishes.map(f => [f.role, f.code, f.name].filter(Boolean).join(' ')).join(' | ')
+                    : '';
+                const subDescParts = [];
+                if (rawBrandDesc) subDescParts.push(rawBrandDesc);
+                if (rawOrigDesc && rawOrigDesc.toLowerCase() !== rawBrandDesc.toLowerCase()) {
+                    subDescParts.push(rawBrandDesc ? `BOQ Spec: ${rawOrigDesc}` : rawOrigDesc);
+                }
+                if (finishText) subDescParts.push(`Finishes: ${finishText}`);
+                const subDesc = subDescParts.join('\n').trim();
                 const subModel = String(sub.selectedModel || '').trim();
                 const brand = resolveCanonicalBrand(sub.selectedBrand || row.selectedBrand, subDesc, subModel, brandLookup);
                 // Preserve shared fractional quantities (e.g. 0.5 shared screen × 30 positions = 15, not 30)
                 const rawSubQty = parseNumericQty(sub.qty);
                 const perSetQty = rawSubQty > 0 ? rawSubQty : 1;
                 const subQty = Math.max(1, Math.ceil(perSetQty * parentQty - 1e-9));
-                const setNote = row.description ? ` [Part of Set: ${String(row.description).slice(0, 55)}]` : '';
+                const setNote = row.description ? ` [Part of Set: ${String(row.description).split('\n')[0].slice(0, 55)}]` : '';
 
                 pushItem(brand, {
                     boqRef: `${parentSn}.${sIdx + 1}`,
@@ -333,7 +344,18 @@ export function groupMultiBudgetRowsByBrand(rows = [], allBrands = []) {
             continue;
         }
 
-        const desc = String(row.brandDesc || row.description || '').trim();
+        const rawBrandDesc = String(row.brandDesc || '').trim();
+        const rawOrigDesc = String(row.description || '').trim();
+        const finishText = Array.isArray(row.finishes) && row.finishes.length > 0
+            ? row.finishes.map(f => [f.role, f.code, f.name].filter(Boolean).join(' ')).join(' | ')
+            : (row.finishSummary ? String(row.finishSummary).trim() : '');
+        const descParts = [];
+        if (rawBrandDesc) descParts.push(rawBrandDesc);
+        if (rawOrigDesc && rawOrigDesc.toLowerCase() !== rawBrandDesc.toLowerCase()) {
+            descParts.push(rawBrandDesc ? `BOQ Spec: ${rawOrigDesc}` : rawOrigDesc);
+        }
+        if (finishText) descParts.push(`Finishes: ${finishText}`);
+        const desc = descParts.join('\n').trim();
         const model = String(row.selectedModel || '').trim();
         const brand = resolveCanonicalBrand(row.selectedBrand, desc, model, brandLookup);
         if (!desc && !model && brand === UNASSIGNED_BRAND) continue;

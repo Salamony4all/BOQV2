@@ -9,7 +9,7 @@
 
 import { load as cheerioLoad } from 'cheerio';
 import { fetchProductFacts } from './jsonldVerifier.js';
-import { fetchLiveProductImage, verifyImageUrl } from './veImageEnricher.js';
+import { fetchLiveProductImage, verifyImageUrl, isBadOrOffDomainImageUrl } from './veImageEnricher.js';
 import { locsFromSitemap } from './brandEnricher.js';
 import { getCanonicalBrandWebsite } from './brandLogos.js';
 import { callGoogle, claudeSettings, GROUNDING_MODEL } from './llmUtils.js';
@@ -599,9 +599,11 @@ export async function enrichProductFromLiveWeb({
         ...(Array.isArray(candidateUrls) ? candidateUrls : [])
     ].filter(u => u && isDeepProductUrl(u) && !isMarketplaceUrl(u) && !isLikelyNonProductPath(u)))).slice(0, 4);
 
+    const JUNK_TITLE_RE = /^(beautiful homes|home|homepage|welcome|products?|about us|contact us|delivering what matters)$|buy\s+or\s+rent.*domain|effective\s+names\s+domain|domain.*for\s+sale|parked\s+domain|names\.co|sedo\s+domain|hugedomains|afternic|access\s+denied|403\s+forbidden|404\s+not\s+found/i;
+
     for (const urlCand of urlsToTry) {
         const directFacts = await fetchProductFacts(urlCand, { timeoutMs: FACT_TIMEOUT_MS });
-        if (directFacts.ok && directFacts.product) {
+        if (directFacts.ok && directFacts.product && !JUNK_TITLE_RE.test(String(directFacts.product.model || ''))) {
             directFetchOk = true;
             enriched = {
                 ...(enriched || {}),
@@ -681,7 +683,7 @@ export async function enrichProductFromLiveWeb({
 
     const finalUrl = enriched?.officialProductUrl || directProductUrl || origin || '';
     let finalImage = enriched?.imageUrl || '';
-    const badOrLogo = !finalImage || /logo|favicon|web_1200x630|1200x630|delivering[\s_-]?what[\s_-]?matters|web[\s_-]?cover|social[\s_-]?share|og[\s_-]?image|home[\s_-]?banner|\.svg(\?|$)/i.test(finalImage);
+    const badOrLogo = !finalImage || isBadOrOffDomainImageUrl(finalImage);
     const verifiedImgOk = !badOrLogo && await withTimeout(verifyImageUrl(finalImage, finalUrl), 3000, false);
     if (!verifiedImgOk) {
         finalImage = await withTimeout(
@@ -691,9 +693,14 @@ export async function enrichProductFromLiveWeb({
         ) || '';
     }
 
+    const rawEnrichedModel = String(enriched?.model || '').trim();
+    const safeModel = (rawEnrichedModel && !JUNK_TITLE_RE.test(rawEnrichedModel))
+        ? rawEnrichedModel
+        : model;
+
     return {
         titleHint,
-        model: enriched?.model || model,
+        model: safeModel,
         description: enriched?.description || '',
         imageUrl: finalImage || '',
         modelGlbUrl: enriched?.modelGlbUrl || '',

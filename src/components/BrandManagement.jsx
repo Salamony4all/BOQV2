@@ -61,7 +61,7 @@ export default function BrandManagement({ onBrandAdded, onBrandUpdated, onClose,
             const res = await fetch(`${apiBase}/api/brands`);
             const data = await res.json();
             if (Array.isArray(data)) {
-                setAllBrands(data.sort((a, b) => a.name.localeCompare(b.name)));
+                setAllBrands(data.filter(b => b && !b.isSystemCatalog).sort((a, b) => a.name.localeCompare(b.name)));
             }
         } catch (err) {
             console.error('Failed to fetch brands:', err);

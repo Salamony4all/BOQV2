@@ -15,9 +15,9 @@ export default function AutoFillSelectModal({ isOpen, onClose, allBrands, active
         high:      { label: 'High-End',  color: '#ec4899' }
     };
 
-    // All furniture brands (exclude specialized fitout brands)
+    // All furniture brands (exclude specialized fitout & custom fabrication system catalogs)
     const furnitureBrands = useMemo(() => {
-        return allBrands.filter(b => !b.name.toLowerCase().includes('fitout'));
+        return allBrands.filter(b => b && !b.isSystemCatalog && !b.name?.toLowerCase().includes('fitout'));
     }, [allBrands]);
 
     useEffect(() => {

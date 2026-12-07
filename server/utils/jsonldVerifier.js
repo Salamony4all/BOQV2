@@ -3,6 +3,7 @@
 // Returns a clean product or null (never throws for page problems).
 // Vercel-safe: global fetch (native in Node 18+ and Vercel), no browser dep.
 import { load as cheerioLoad } from 'cheerio';
+import { isBadOrOffDomainImageUrl } from './veImageEnricher.js';
 
 const TIMEOUT = 15000;
 
@@ -97,8 +98,8 @@ function resolveImgUrl(src, baseUrl) {
 function isBadProductImage(url) {
   if (!url) return true;
   const low = url.toLowerCase();
-  return /logo|favicon|icon|avatar|pixel|spinner|placeholder|badge|\.svg(\?|$)/i.test(low)
-    || /web_1200x630|1200x630|delivering[\s_-]?what[\s_-]?matters|web[\s_-]?cover|social[\s_-]?share|default[\s_-]?og|og[\s_-]?image|home[\s_-]?banner|site[\s_-]?banner|brand[\s_-]?cover/i.test(low);
+  return isBadOrOffDomainImageUrl(url)
+    || /logo|favicon|icon|avatar|pixel|spinner|placeholder|badge|\.svg(\?|$)/i.test(low);
 }
 
 function pickBestFromSrcset(srcset = '') {
@@ -197,7 +198,9 @@ function extractBestImage($, pageUrl, jsonLdImg = '') {
       if (resolved && !isBadProductImage(resolved)) return resolved;
     }
   }
-  return ogImg || ldResolved || '';
+  return (ogImg && !isBadProductImage(ogImg))
+    ? ogImg
+    : ((ldResolved && !isBadProductImage(ldResolved)) ? ldResolved : '');
 }
 
 function isFooterOrBoilerplateDesc(text = '') {
