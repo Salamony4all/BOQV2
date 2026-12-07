@@ -11,7 +11,6 @@ import {
     DESIGN_BUILD_ORIGIN,
 } from '../features/designBuild/designBuildStore';
 import DesignBuildExportPanel from './DesignBuildExportPanel';
-import ProjectSettingsPanel from './ProjectSettingsPanel';
 import { useCompanyProfile } from '../context/CompanyContext';
 import { useProject } from '../context/ProjectContext';
 import { getApiBase } from '../utils/apiBase';
@@ -386,8 +385,7 @@ function DockSession({ s }) {
     const [sheetOpen, setSheetOpen] = useState(() => !isCompact());
     // The company profile and project details brand the package; the project drawer opens from it.
     const company = useCompanyProfile();
-    const { project } = useProject();
-    const [projectOpen, setProjectOpen] = useState(false);
+    const { project, openProjectSettings } = useProject();
     const brandingRef = useRef(null);
     useEffect(() => {
         brandingRef.current = {
@@ -1092,7 +1090,7 @@ function DockSession({ s }) {
                         )}
 
                         {exportOpen && ready && (
-                            <DesignBuildExportPanel s={s} onClose={() => setExportOpen(false)} onEditProject={() => setProjectOpen(true)} />
+                            <DesignBuildExportPanel s={s} onClose={() => setExportOpen(false)} onEditProject={() => openProjectSettings('core')} />
                         )}
 
                         {enrichOpen && enrichDraft && (
@@ -1513,12 +1511,6 @@ function DockSession({ s }) {
                     >
                         Open
                     </button>
-                </div>
-            )}
-            {exportOpen && !s.minimized && (
-                // The project drawer, above the modal: what it holds goes on every file of the package.
-                <div className={styles.settingsLayer}>
-                    <ProjectSettingsPanel isOpen={projectOpen} onClose={() => setProjectOpen(false)} />
                 </div>
             )}
         </>

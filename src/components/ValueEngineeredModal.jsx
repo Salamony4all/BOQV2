@@ -11,6 +11,7 @@ import styles from '../styles/ValueEngineeredModal.module.css';
 import mbs from '../styles/MultiBudgetModal.module.css';
 import afStyles from '../styles/AutoFillSelectModal.module.css';
 import { useCompanyProfile } from '../context/CompanyContext';
+import { useProject } from '../context/ProjectContext';
 import { useTheme } from '../context/ThemeContext';
 import { getApiBase } from '../utils/apiBase';
 import { getFullUrl } from '../utils/urlUtils';
@@ -146,6 +147,7 @@ export default function ValueEngineeredModal({
     seededItems, ref
 }) {
     const { aiSettings } = useCompanyProfile();
+    const { project, projectMeta, openProjectSettings } = useProject();
     const { theme } = useTheme();
 
     const [rows, setRows] = useState([]);
@@ -3043,7 +3045,22 @@ export default function ValueEngineeredModal({
                         <div className={mbs.title}>
                              Value Engineered Offer
                         </div>
-                        <button className={mbs.closeBtn} onClick={onClose}>×</button>
+                        <div className={mbs.headerActions}>
+                            <button
+                                type="button"
+                                className={`${mbs.projectPillBtn} ${projectMeta.hasBasics ? mbs.projectPillReady : ''}`}
+                                onClick={() => openProjectSettings('core')}
+                                title={projectMeta.displayLabel
+                                    ? `Project: ${project.projectName || 'Untitled'}${project.clientName ? ` · ${project.clientName}` : ''} — Click to edit`
+                                    : 'Set Project Name, Client, Revision, VAT & Submittal details'}
+                            >
+                                <span className={`${mbs.projectPillDot} ${projectMeta.hasBasics ? mbs.projectPillDotReady : ''}`} aria-hidden="true" />
+                                <span className={mbs.projectPillLabel}>
+                                    {projectMeta.displayLabel || 'Project Details'}
+                                </span>
+                            </button>
+                            <button className={mbs.closeBtn} onClick={onClose}>×</button>
+                        </div>
                     </div>
 
                     <div className={mbs.content}>

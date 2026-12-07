@@ -455,7 +455,7 @@ async function buildSingleBrandRfqBuffer(ExcelJS, group, {
     // ── ROW 4-6: Project & RFQ Metadata Block (No confidential client pricing!) ──
     const metaRows = [
         ['Target Brand / Factory:', group.brand, 'RFQ Reference:', rfqCode, 'Issue Date:', todayStr],
-        ['Project Name:', project.projectName || 'Commercial FF&E Tender', 'Project Location:', project.projectLocation || '—', 'Line Items:', `${group.items.length} items (${totalQty} units)`],
+        ['Project Name:', project.projectName || 'Commercial FF&E Tender', 'Project Location:', project.projectLocation || project.locationZone || '—', 'Line Items:', `${group.items.length} items (${totalQty} units)`],
         ['Issued By:', companyName || project.companyName || 'Estimation Team', 'Requested Currency:', 'EUR / USD / AED (Specify below)', 'Required Incoterms:', 'EXW / CIF (Specify below)']
     ];
 

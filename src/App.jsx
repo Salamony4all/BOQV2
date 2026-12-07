@@ -8,6 +8,7 @@ import PlanScopeModal from './components/PlanScopeModal';
 import DesignBuildDock from './components/DesignBuildDock';
 import { designBuild, isPdfFile, productsFromTables } from './features/designBuild/designBuildStore';
 import CompanySettings from './components/CompanySettings';
+import ProjectSettingsPanel from './components/ProjectSettingsPanel';
 import { useCompanyProfile, CompanyProvider } from './context/CompanyContext';
 import { useProject } from './context/ProjectContext';
 import { ScrapingProvider } from './context/ScrapingContext';
@@ -290,7 +291,7 @@ function AppContent({ onOpenSettings }) {
     secondaryColor,
     updateAiSettings
   } = useCompanyProfile();
-  const { updateProject } = useProject();
+  const { project, projectMeta, updateProject, openProjectSettings } = useProject();
   const { theme } = useTheme();
 
   // Update document title dynamically
@@ -1303,6 +1304,31 @@ function AppContent({ onOpenSettings }) {
     setShowLanding(false);
   };
 
+  const projectNavButton = (
+    <button
+      type="button"
+      onClick={() => openProjectSettings('core')}
+      className={`${styles.projectNavPill} ${projectMeta.hasBasics ? styles.projectNavPillReady : styles.projectNavPillNeedsSetup}`}
+      title={projectMeta.displayLabel
+        ? `Project: ${project.projectName || 'Untitled'}${project.clientName ? ` · Client: ${project.clientName}` : ''} — Click to edit Project Settings`
+        : 'Set Project Name, Client, Revision, VAT & Submittal details for all generated documents'}
+    >
+      <span className={`${styles.projectNavDot} ${projectMeta.hasBasics ? styles.projectNavDotReady : ''}`} aria-hidden="true" />
+      <svg className={styles.projectNavIcon} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+      </svg>
+      <span className={styles.projectNavText}>
+        {projectMeta.displayLabel || 'Project Details'}
+      </span>
+      {projectMeta.displayLabel && project.revision?.trim() && (
+        <span className={styles.projectNavMeta}>{project.revision.trim()}</span>
+      )}
+      {!projectMeta.displayLabel && (
+        <span className={styles.projectNavHint}>Set up</span>
+      )}
+    </button>
+  );
+
   const radarNavButton = (
     <button
       type="button"
@@ -1376,6 +1402,8 @@ function AppContent({ onOpenSettings }) {
                 <span className={styles.logoTextSmall}>{companyName || 'BOQ FLOW'}</span>
               )}
             </div>
+            <span className={styles.projectNavDivider} aria-hidden="true" />
+            {projectNavButton}
             <div className={styles.headerRightActions}>
               {radarNavButton}
               <AuthControls className={styles.extensionDownloadBtn} />
@@ -1474,6 +1502,14 @@ function AppContent({ onOpenSettings }) {
                   />
                   <span>3. Upload Drawings</span>
                 </label>
+                <button
+                  type="button"
+                  className={scannerStyles.btnInspect}
+                  onClick={() => openProjectSettings('core')}
+                  title="Review or edit synced Project Details"
+                >
+                  Edit Project Details
+                </button>
                 <button
                   type="button"
                   className={scannerStyles.btnInspect}
@@ -1800,6 +1836,8 @@ function AppContent({ onOpenSettings }) {
                 </>
               )}
             </div>
+            <span className={styles.projectNavDivider} aria-hidden="true" />
+            {projectNavButton}
           </div>
 
           <div className={styles.landingNavRight}>
@@ -1982,6 +2020,8 @@ function AppWithSetup() {
       <AppContent onOpenSettings={() => setShowSetupModal(true)} />
       {/* Mounted once, outside the page views, so the 3D model survives page changes. */}
       <DesignBuildDock />
+      {/* Global portal-mounted Project Settings Drawer — accessible from navbar, modals, and BOQ views */}
+      <ProjectSettingsPanel />
       {showSetupModal && (
         // Above the Design & Build modal too: its export suite opens the branding from there.
         <div style={{ position: 'relative', zIndex: 100010 }}>

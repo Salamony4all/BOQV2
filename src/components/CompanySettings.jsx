@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useCompanyProfile } from '../context/CompanyContext';
+import { useProject } from '../context/ProjectContext';
 import { useTheme } from '../context/ThemeContext';
 import { AI_ENGINES, MODEL_OPTIONS, DEFAULT_AI_SETTINGS } from '../utils/aiConstants';
 import styles from '../styles/CompanySettings.module.css';
@@ -21,6 +22,7 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
         processLogoFile,
         clearProfile
     } = useCompanyProfile();
+    const { project, projectMeta, openProjectSettings } = useProject();
     const { theme } = useTheme();
 
     // Local State
@@ -625,7 +627,34 @@ export default function CompanySettings({ isModal = false, onClose = null }) {
                 {/* Form Sections */}
                 <div className={styles.form}>
                     <div className={styles.sections}>
-                        
+
+                        {/* QUICK ACCESS: PROJECT DETAILS DRAWER */}
+                        <div className={styles.projectQuickBanner}>
+                            <div className={styles.projectQuickLeft}>
+                                <span className={`${styles.projectQuickDot} ${projectMeta.hasBasics ? styles.projectQuickDotReady : ''}`} />
+                                <div>
+                                    <div className={styles.projectQuickTitle}>
+                                        Project Details &amp; Document Header
+                                        <span className={styles.projectQuickBadge}>
+                                            {projectMeta.pct}% complete
+                                        </span>
+                                    </div>
+                                    <div className={styles.projectQuickSub}>
+                                        {projectMeta.displayLabel
+                                            ? [project.projectName, project.clientName, project.revision].filter(Boolean).join(' · ')
+                                            : 'Set Project Name, Client, Logo, Revision, VAT & Submittal codes'}
+                                    </div>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className={styles.projectQuickBtn}
+                                onClick={() => openProjectSettings('core')}
+                            >
+                                Open Project Settings →
+                            </button>
+                        </div>
+
                         {/* SECTION 1: BRANDING */}
                         <div className={`${styles.section} ${expandedSection === 'branding' ? styles.expanded : ''}`}>
                             <div className={styles.sectionHeader} onClick={() => toggleSection('branding')}>

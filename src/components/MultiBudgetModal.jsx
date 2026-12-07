@@ -45,6 +45,7 @@ import {
 } from '../utils/furnitureSetUtils';
 
 import { useCompanyProfile } from '../context/CompanyContext';
+import { useProject } from '../context/ProjectContext';
 import { useTheme } from '../context/ThemeContext';
 import { fixArabic, hasArabic, loadArabicFont } from '../utils/arabicPdfUtils';
 import { getApiBase } from '../utils/apiBase';
@@ -120,6 +121,7 @@ const releaseSemaphore = () => {
 
 export default function MultiBudgetModal({ isOpen, onClose, originalTables, onApplyFlow, seededItems = null, onUploadBoq, onUploadPlan, planPreviewUrl = null, planPreviewType = null, planPreviewName = null, onOpenValueEngineer }) {
     const profile = useCompanyProfile();
+    const { project, projectMeta, openProjectSettings } = useProject();
     const { theme } = useTheme();
     const { companyName, logoWhite, logoOriginal, logoBlue, website, updateProfile, processLogoFile, accentColor, secondaryColor, aiSettings } = profile;
     const [activeTier, setActiveTier] = useState('mid');
@@ -4728,7 +4730,22 @@ export default function MultiBudgetModal({ isOpen, onClose, originalTables, onAp
                         <div className={styles.title}>
                              Multi-Budget Offers
                         </div>
-                        <button className={styles.closeBtn} onClick={onClose}>×</button>
+                        <div className={styles.headerActions}>
+                            <button
+                                type="button"
+                                className={`${styles.projectPillBtn} ${projectMeta.hasBasics ? styles.projectPillReady : ''}`}
+                                onClick={() => openProjectSettings('core')}
+                                title={projectMeta.displayLabel
+                                    ? `Project: ${project.projectName || 'Untitled'}${project.clientName ? ` · ${project.clientName}` : ''} — Click to edit`
+                                    : 'Set Project Name, Client, Revision, VAT & Submittal details'}
+                            >
+                                <span className={`${styles.projectPillDot} ${projectMeta.hasBasics ? styles.projectPillDotReady : ''}`} aria-hidden="true" />
+                                <span className={styles.projectPillLabel}>
+                                    {projectMeta.displayLabel || 'Project Details'}
+                                </span>
+                            </button>
+                            <button className={styles.closeBtn} onClick={onClose}>×</button>
+                        </div>
                     </div>
 
                     <div className={styles.content}>

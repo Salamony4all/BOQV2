@@ -74,7 +74,6 @@ function isNonTotalRow(row) {
     return Boolean(row && (row.isOptionRow || row.isSetSubItem));
 }
 import ValueEngineeredModal from './ValueEngineeredModal';
-import ProjectSettingsPanel from './ProjectSettingsPanel';
 import TenderAutofillModal from './TenderAutofillModal';
 import PptxTemplateModal from './PptxTemplateModal';
 import { recordDeck, deckToPdfBlob } from '../utils/slideDeckPdf';
@@ -116,7 +115,7 @@ function TableViewer({
 }) {
     const profile = useCompanyProfile();
     const { companyName, logoOriginal, logoWhite, website, accentColor, secondaryColor } = profile;
-    const { project, updateProject } = useProject();
+    const { project, projectMeta, updateProject, openProjectSettings } = useProject();
     const [selectedImage, setSelectedImage] = useState(null);
     const [tables, setTables] = useState([]); // Base Data
     const [recategorizeMode, setRecategorizeMode] = useState('original');
@@ -124,7 +123,6 @@ function TableViewer({
     const [isCostingOpen, setCostingOpen] = useState(false);
     const [isMultiBudgetOpen, setMultiBudgetOpen] = useState(false);
     const [isValueEngineeredOpen, setValueEngineeredOpen] = useState(false);
-    const [isProjectPanelOpen, setProjectPanelOpen] = useState(false);
     const [isTenderAutofillOpen, setTenderAutofillOpen] = useState(false);
     // Per-table VAT rate for extracted summary (GCC default = 5%)
     const [vatRates, setVatRates] = useState({});
@@ -4997,14 +4995,26 @@ function TableViewer({
             {/* 1. Original Data Top Header */}
             <div className={styles.header}>
                 <h2 className={styles.title}> Extracted Data ({tables.length} {tables.length === 1 ? 'Table' : 'Tables'})</h2>
-                {renderRecategorizeControl('original')}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                    <button
+                        type="button"
+                        className={actionStyles.projectSettingsBtn}
+                        onClick={() => openProjectSettings('core')}
+                        title="Open Project Settings — fills project name, client, logo, revision & submittal codes on all generated documents"
+                    >
+                        <span>{projectMeta.displayLabel ? 'Project:' : 'Project Settings'}</span>
+                        {projectMeta.displayLabel ? (
+                            <span className={actionStyles.projectBadge}>{projectMeta.displayLabel}</span>
+                        ) : (
+                            <span className={actionStyles.projectBadge}>Set up</span>
+                        )}
+                    </button>
+                    {renderRecategorizeControl('original')}
+                </div>
             </div>
 
             {/* Render Original Tables */}
             {renderTableList(tablesWithSummary, false)}
-
-            {/* Project Settings Panel */}
-            <ProjectSettingsPanel isOpen={isProjectPanelOpen} onClose={() => setProjectPanelOpen(false)} />
 
             {/* The pipeline, top to bottom: match the lines, value-engineer, compare budgets
                 (each puts its offer in the costed results), then the exports. */}
@@ -5015,8 +5025,9 @@ function TableViewer({
                 tools={(
                     <>
                         <button
+                            type="button"
                             className={actionStyles.projectSettingsBtn}
-                            onClick={() => setProjectPanelOpen(true)}
+                            onClick={() => openProjectSettings('core')}
                             title="Project Settings — fills info on all generated documents"
                         >
                             Project Settings
@@ -5123,6 +5134,31 @@ function TableViewer({
                         <ExportSource value={exportOffer ? 'offer' : 'original'} onChange={setExportSource} offerName={offerName} />
                     ) : null}
                 >
+                    <div className={`${pipeStyles.projectStrip} ${projectMeta.hasBasics ? pipeStyles.projectStripReady : pipeStyles.projectStripWarn}`}>
+                        <div className={pipeStyles.projectStripLeft}>
+                            <span className={`${pipeStyles.projectStripDot} ${projectMeta.hasBasics ? pipeStyles.projectStripDotReady : ''}`} aria-hidden="true" />
+                            <div className={pipeStyles.projectStripText}>
+                                <span className={pipeStyles.projectStripTitle}>
+                                    {projectMeta.hasBasics
+                                        ? `Document header: ${project.projectName}`
+                                        : 'Project details not set yet'}
+                                </span>
+                                <span className={pipeStyles.projectStripSub}>
+                                    {projectMeta.hasBasics
+                                        ? [project.clientName, project.projectNumber, project.revision, project.locationZone, project.vatPercent ? `VAT ${project.vatPercent}%` : ''].filter(Boolean).join(' · ')
+                                        : 'Add Project Name, Client, Logo, Revision & Submittal references — stamped automatically on all exports below'}
+                                </span>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            className={pipeStyles.projectStripBtn}
+                            onClick={() => openProjectSettings('core')}
+                        >
+                            {projectMeta.hasBasics ? 'Edit Project Details' : 'Set Project Details'}
+                        </button>
+                    </div>
+
                     <div className={pipeStyles.costing}>
                         {exportOffer && appliedOffer && !quickOfferActive ? (
                             <span className={pipeStyles.costingNote}>

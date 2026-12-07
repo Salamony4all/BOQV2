@@ -418,9 +418,100 @@
     to { opacity: 1; transform: translateY(0); }
 }
 
+/* Project Details Quick-Access Banner */
+.projectQuickBanner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 16px 32px;
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(59, 130, 246, 0.08) 100%);
+    border-bottom: 1px solid var(--border-muted);
+}
+
+.projectQuickLeft {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.projectQuickDot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #f59e0b;
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.18);
+    flex-shrink: 0;
+}
+
+.projectQuickDotReady {
+    background: #10b981;
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+}
+
+.projectQuickTitle {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.projectQuickBadge {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.18);
+    color: #d97706;
+}
+
+.projectQuickSub {
+    margin-top: 3px;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    line-height: 1.35;
+}
+
+.projectQuickBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 14px;
+    border-radius: 9px;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    color: #0f172a;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.projectQuickBtn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px rgba(245, 158, 11, 0.3);
+}
+
 /* Mobile Optimizations */
 @media (max-width: 640px) {
     .logoGrid, .aiGrid {
         grid-template-columns: 1fr;
+    }
+
+    .projectQuickBanner {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 14px 20px;
+    }
+
+    .projectQuickBtn {
+        width: 100%;
+        justify-content: center;
     }
 }

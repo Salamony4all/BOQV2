@@ -112,7 +112,79 @@
 .headerActions {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.55rem;
+}
+
+.projectPillBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.28rem 0.72rem;
+    border-radius: 999px;
+    border: 1px solid rgba(245, 158, 11, 0.48);
+    background: rgba(245, 158, 11, 0.12);
+    color: #fbbf24;
+    font-size: 0.76rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    max-width: 240px;
+    transition: all 0.18s ease;
+}
+
+.projectPillBtn:hover {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: #f59e0b;
+    transform: translateY(-1px);
+}
+
+.projectPillReady {
+    border-color: rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.12);
+    color: #34d399;
+}
+
+.projectPillReady:hover {
+    background: rgba(16, 185, 129, 0.22);
+    border-color: #10b981;
+}
+
+.modalContainer.light .projectPillBtn {
+    background: #fffbeb;
+    border-color: #f59e0b;
+    color: #b45309;
+}
+
+.modalContainer.light .projectPillBtn:hover {
+    background: #fef3c7;
+}
+
+.modalContainer.light .projectPillReady {
+    background: #ecfdf5;
+    border-color: #34d399;
+    color: #047857;
+}
+
+.modalContainer.light .projectPillReady:hover {
+    background: #d1fae5;
+}
+
+.projectPillDot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #f59e0b;
+    flex-shrink: 0;
+}
+
+.projectPillDotReady {
+    background: #10b981;
+}
+
+.projectPillLabel {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .minimizeBtn {
