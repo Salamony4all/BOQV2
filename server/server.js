@@ -90,7 +90,7 @@ import { resolveItemFinishes } from '../src/utils/officialBrandFinishes.js';
 import { verifyImagePairing } from './utils/veImageVerification.js';
 import { discoverOfficialOriginViaWeb } from './utils/webSearchUtils.js';
 import { assertSafeExternalUrl, safeAxiosGet } from './utils/urlSecurity.js';
-import { resolveProductGlbUrl, packShapeOnlyGlb } from './utils/glbModelCatalog.js';
+import { resolveProductGlbUrl, resolveGlbUpstreamSource, packShapeOnlyGlb } from './utils/glbModelCatalog.js';
 import { resolveProductTier } from './utils/productTierUtils.js';
 import { resolveSafeSessionPrefix } from './utils/sessionStorage.js';
 import {
@@ -2375,41 +2375,71 @@ app.post('/api/models/refresh-routing', async (req, res) => {
   res.json(getRouterHealthSnapshot(aiKeyStorage));
 });
 
-// Self-contained binary GLB 2.0 endpoint backed by Poly Haven CC0 furniture models
+// Self-contained binary GLB 2.0 endpoint backed by our 68-model commercial CC-BY-4.0 PBR
+// library (full Meshopt + 1024px WebP PBR textures preserved, legacy Poly Haven IDs
+// upgraded transparently), with Poly Haven fallback only for unmapped legacy IDs.
 const GLB_MEMORY_CACHE = new Map();
 app.get('/api/models/glb/:id', async (req, res) => {
   const cleanId = String(req.params.id || '').replace(/\.glb$/i, '');
   if (!/^[A-Za-z0-9_-]{2,80}$/.test(cleanId)) {
     return res.status(400).json({ error: 'Invalid model id' });
   }
-  const cached = GLB_MEMORY_CACHE.get(cleanId);
+  const upstream = resolveGlbUpstreamSource(cleanId);
+  const cacheKey = upstream.slug;
+  const cached = GLB_MEMORY_CACHE.get(cacheKey);
   if (cached) {
     res.setHeader('Content-Type', 'model/gltf-binary');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800');
+    res.setHeader('Cache-Control', 'public, max-age=604800, s-maxage=2592000');
+    res.setHeader('X-Model-License', upstream.license);
+    if (upstream.upgradedFrom) res.setHeader('X-Model-Upgraded-From', upstream.upgradedFrom);
     return res.send(cached);
   }
   try {
-    const filesRes = await axios.get(`https://api.polyhaven.com/files/${encodeURIComponent(cleanId)}`, { timeout: 15000 });
-    const gltfEntry = filesRes.data?.gltf?.['1k']?.gltf;
-    const gltfUrl = gltfEntry?.url;
-    if (!gltfUrl || !/^https:\/\/dl\.polyhaven\.org\//.test(gltfUrl)) {
-      return res.status(404).json({ error: 'Model glTF not found' });
+    let glb = null;
+    if (upstream.kind === 'commercial-glb' && upstream.urls.length) {
+      let lastErr = null;
+      for (const url of upstream.urls) {
+        try {
+          const r = await axios.get(url, {
+            responseType: 'arraybuffer',
+            timeout: 20000,
+            headers: { 'User-Agent': 'BOQFlowCommercialGLB/1.0' },
+          });
+          const buf = Buffer.from(r.data);
+          if (buf.length >= 28 && buf.readUInt32LE(0) === 0x46546c67) {
+            glb = buf;
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      if (!glb) throw lastErr || new Error(`Commercial GLB fetch failed for ${cacheKey}`);
+    } else {
+      const filesRes = await axios.get(`https://api.polyhaven.com/files/${encodeURIComponent(cleanId)}`, { timeout: 15000 });
+      const gltfEntry = filesRes.data?.gltf?.['1k']?.gltf;
+      const gltfUrl = gltfEntry?.url;
+      if (!gltfUrl || !/^https:\/\/dl\.polyhaven\.org\//.test(gltfUrl)) {
+        return res.status(404).json({ error: 'Model glTF not found' });
+      }
+      const gltfRes = await axios.get(gltfUrl, { timeout: 15000 });
+      const gltf = gltfRes.data;
+      const binName = gltf?.buffers?.[0]?.uri || '';
+      const binUrl = (binName && gltfEntry?.include?.[binName]?.url) || (binName ? new URL(binName, gltfUrl).toString() : '');
+      if (!binUrl || !/^https:\/\/dl\.polyhaven\.org\//.test(binUrl)) {
+        return res.status(404).json({ error: 'Model geometry buffer not found' });
+      }
+      const binRes = await axios.get(binUrl, { responseType: 'arraybuffer', timeout: 15000 });
+      glb = packShapeOnlyGlb(gltf, Buffer.from(binRes.data));
     }
-    const gltfRes = await axios.get(gltfUrl, { timeout: 15000 });
-    const gltf = gltfRes.data;
-    const binName = gltf?.buffers?.[0]?.uri || '';
-    const binUrl = (binName && gltfEntry?.include?.[binName]?.url) || (binName ? new URL(binName, gltfUrl).toString() : '');
-    if (!binUrl || !/^https:\/\/dl\.polyhaven\.org\//.test(binUrl)) {
-      return res.status(404).json({ error: 'Model geometry buffer not found' });
-    }
-    const binRes = await axios.get(binUrl, { responseType: 'arraybuffer', timeout: 15000 });
-    const glb = packShapeOnlyGlb(gltf, Buffer.from(binRes.data));
-    if (GLB_MEMORY_CACHE.size >= 32) GLB_MEMORY_CACHE.delete(GLB_MEMORY_CACHE.keys().next().value);
-    GLB_MEMORY_CACHE.set(cleanId, glb);
+    if (GLB_MEMORY_CACHE.size >= 64) GLB_MEMORY_CACHE.delete(GLB_MEMORY_CACHE.keys().next().value);
+    GLB_MEMORY_CACHE.set(cacheKey, glb);
     res.setHeader('Content-Type', 'model/gltf-binary');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800');
+    res.setHeader('Cache-Control', 'public, max-age=604800, s-maxage=2592000');
+    res.setHeader('X-Model-License', upstream.license);
+    if (upstream.upgradedFrom) res.setHeader('X-Model-Upgraded-From', upstream.upgradedFrom);
     return res.send(glb);
   } catch (err) {
     return res.status(502).json({ error: err.message || 'GLB fetch failed' });

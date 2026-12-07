@@ -3,7 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { packShapeOnlyGlb, resolveProductGlbUrl } from '../server/utils/glbModelCatalog.js';
+import {
+  packShapeOnlyGlb,
+  resolveGlbUpstreamSource,
+  resolveProductGlbUrl,
+} from '../server/utils/glbModelCatalog.js';
 import { resolveProductTier } from '../server/utils/productTierUtils.js';
 import { extractSpecifiedProductDetails } from '../server/utils/veAutoDetectUtils.js';
 import {
@@ -29,7 +33,7 @@ function check(name, fn) {
 
 console.log('\n🔬 Cross-System Upgrade & Anti-Hardcoding Test Suite\n');
 
-check('1. resolveProductGlbUrl keeps brand .glb URL when present and falls back to CC0 /api/models/glb/<id>.glb', () => {
+check('1. resolveProductGlbUrl keeps brand .glb URL when present and resolves commercial CC-BY-4.0 GLBs + legacy upgrades', () => {
   const brandOwn = resolveProductGlbUrl(
     {
       model: 'Custom Chair',
@@ -48,15 +52,59 @@ check('1. resolveProductGlbUrl keeps brand .glb URL when present and falls back 
     { model: 'Cloud Nine King Divan Bed Set', itemType: 'double-bed' },
     { origin: 'https://boqv-2.vercel.app/' },
   );
-  assert.equal(bedFallback.modelGlbUrl, 'https://boqv-2.vercel.app/api/models/glb/GothicBed_01.glb');
-  assert.equal(bedFallback.modelGlbSource, 'free-cc0');
-  assert.equal(bedFallback.modelGlbLicense, 'CC0');
+  assert.equal(bedFallback.modelGlbUrl, 'https://boqv-2.vercel.app/api/models/glb/hotel-bed-king-tufted.glb');
+  assert.equal(bedFallback.modelGlbSource, 'commercial-cc-by');
+  assert.equal(bedFallback.modelGlbLicense, 'CC-BY-4.0');
+  assert.ok(Array.isArray(bedFallback.modelGlbDimensionsM) && bedFallback.modelGlbDimensionsM.length === 3);
 
   const roundTable = resolveProductGlbUrl(
     { model: 'Round Meeting Table Ø1200', itemType: 'meeting-table', itemShape: 'round' },
     { origin: 'https://boqv-2.vercel.app' },
   );
-  assert.equal(roundTable.modelGlbUrl, 'https://boqv-2.vercel.app/api/models/glb/round_wooden_table_01.glb');
+  assert.equal(roundTable.modelGlbUrl, 'https://boqv-2.vercel.app/api/models/glb/meeting-table-round.glb');
+
+  const taskChair = resolveProductGlbUrl(
+    { brand: 'Herman Miller', model: 'Sayl Ergonomic Mesh Task Chair', itemType: 'task-chair' },
+    { origin: 'https://boqv-2.vercel.app' },
+  );
+  assert.equal(taskChair.modelGlbUrl, 'https://boqv-2.vercel.app/api/models/glb/task-chair-mesh.glb');
+
+  const execChair = resolveProductGlbUrl(
+    { brand: 'Sedus', model: 'Executive High-Back Leather Director Chair', itemType: 'task-chair' },
+    { origin: 'https://boqv-2.vercel.app' },
+  );
+  assert.equal(execChair.modelGlbUrl, 'https://boqv-2.vercel.app/api/models/glb/executive-chair-leather.glb');
+
+  const lDesk = resolveProductGlbUrl(
+    { brand: 'Narbutas', model: 'Air Executive L-Shaped Desk with Return', itemType: 'l-desk' },
+    { origin: 'https://boqv-2.vercel.app' },
+  );
+  assert.equal(lDesk.modelGlbUrl, 'https://boqv-2.vercel.app/api/models/glb/l-desk-executive-return.glb');
+
+  const lSofa = resolveProductGlbUrl(
+    { brand: 'Minotti', model: 'Freeman Corner Sectional Sofa', itemType: 'l-sofa' },
+    { origin: 'https://boqv-2.vercel.app' },
+  );
+  assert.equal(lSofa.modelGlbUrl, 'https://boqv-2.vercel.app/api/models/glb/l-sofa-sectional-corner.glb');
+
+  const kitchenBase = resolveProductGlbUrl(
+    { brand: 'Nolte', model: 'Handleless Matte Lacquer Kitchen Base Unit', itemType: 'kitchen' },
+    { origin: 'https://boqv-2.vercel.app' },
+  );
+  assert.equal(kitchenBase.modelGlbUrl, 'https://boqv-2.vercel.app/api/models/glb/kitchen-cabinet-handleless.glb');
+
+  const kitchenFluted = resolveProductGlbUrl(
+    { brand: 'Poliform', model: 'Fluted Oak Branded Kitchen Cabinet 1200mm', itemType: 'kitchen-counter' },
+    { origin: 'https://boqv-2.vercel.app' },
+  );
+  assert.equal(kitchenFluted.modelGlbUrl, 'https://boqv-2.vercel.app/api/models/glb/kitchen-cabinet-fluted-1200.glb');
+
+  const upgradedLegacy = resolveGlbUpstreamSource('GothicBed_01.glb');
+  assert.equal(upgradedLegacy.kind, 'commercial-glb');
+  assert.equal(upgradedLegacy.slug, 'hotel-bed-king-tufted');
+  assert.equal(upgradedLegacy.upgradedFrom, 'GothicBed_01');
+  assert.equal(upgradedLegacy.license, 'CC-BY-4.0');
+  assert.ok(upgradedLegacy.urls.length >= 1);
 });
 
 check('2. packShapeOnlyGlb emits valid GLB 2.0 binary with JSON + inline BIN chunk', () => {
