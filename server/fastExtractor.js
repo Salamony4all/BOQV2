@@ -18,8 +18,52 @@ import { convertXlsToXlsx } from './utils/xlsToXlsxConverter.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const parser = new xml2js.Parser({ explicitArray: false, mergeAttrs: true });
+const parser = new xml2js.Parser({
+    explicitArray: false,
+    mergeAttrs: true,
+    tagNameProcessors: [xml2js.processors.stripPrefix]
+});
 const parseString = promisify(parser.parseString);
+
+function getRelId(node) {
+    if (!node || typeof node !== 'object') return '';
+    return String(node['r:id'] || node.id || node.Id || '').trim();
+}
+
+function getBlipRelId(blip) {
+    if (!blip || typeof blip !== 'object') return '';
+    return String(blip['r:embed'] || blip.embed || blip['r:link'] || blip.link || '').trim();
+}
+
+function getImageMimeType(fileName) {
+    const ext = path.extname(String(fileName || '')).toLowerCase();
+    switch (ext) {
+        case '.png': return 'image/png';
+        case '.jpg':
+        case '.jpeg': return 'image/jpeg';
+        case '.webp': return 'image/webp';
+        case '.gif': return 'image/gif';
+        case '.bmp': return 'image/bmp';
+        case '.svg': return 'image/svg+xml';
+        case '.tif':
+        case '.tiff': return 'image/tiff';
+        case '.avif': return 'image/avif';
+        default: return 'application/octet-stream';
+    }
+}
+
+function excelColLettersToNumber(letters) {
+    const s = String(letters || '').toUpperCase();
+    let num = 0;
+    for (let i = 0; i < s.length; i++) {
+        const code = s.charCodeAt(i);
+        if (code < 65 || code > 90) return 0;
+        num = num * 26 + (code - 64);
+    }
+    return num;
+}
+
+const IN_CELL_IMAGE_ERROR_RE = /^(#VALUE!|#UNKNOWN!|#NAME\?|#REF!|=?DISPIMG\(|ID_[A-F0-9]{16,})/i;
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Sheet-level & Table-level Classification Rules
@@ -31,7 +75,7 @@ const SUMMARY_SHEET_NAME_RE = /\b(summary|recap|recapitulation|grand\s*summary|c
 
 const COLUMN_ROLE_PATTERNS = [
     { role: 'sn', pattern: /^(s\.?\s*n\.?o?\.?|sr\.?\s*n\.?o?\.?|sl\.?\s*n\.?o?\.?|item\s*(no\.?|#)|line\s*(no\.?|#)|no\.?|#)$/i },
-    { role: 'image', pattern: /\b(image|img|photo|picture|pic|indicative\s*image|reference\s*image|illustration|sketch|visual)s?\b/i },
+    { role: 'image', pattern: /\b(image|img|photo|photograph|picture|pic|indicative\s*image|reference\s*image|brand\s*image|brand\s*img|product\s*image|item\s*image|illustration|drawing|sketch|visual|thumbnail|figure|render|swatch|preview|graphic|snapshot)s?\b|صورة|صور/i },
     { role: 'code', pattern: /\b(code|item\s*code|product\s*code|ref(\.?|erence)?(\s*no\.?)?|tag|id|mark|symbol|type\s*code|cat(\.?|alog)\s*no)\b/i },
     { role: 'desc', pattern: /\b(descriptions?|desc\.?|particulars?|items?\s*descriptions?|work\s*descriptions?|material\s*descriptions?|product\s*name|item\s*name|furniture\s*descriptions?|boq\s*descriptions?|scope(\s*of\s*works?)?)\b/i },
     { role: 'spec', pattern: /\b(spec(ification)?s?|details?|technical\s*spec|material\s*&?\s*finish|finish(es)?|dimensions?|size|model|brand|make|manufacturer|supplier|reference|type)\b/i },
@@ -628,42 +672,116 @@ function detectSectionTitle(cells, roleInfo) {
     return title;
 }
 
-function matchAnchorsToRows(anchors, validRows, headerInfo, roleInfo) {
+function matchAnchorsToRows(anchors, validRows, headerInfo, roleInfo, sheetMerges = []) {
     if (!anchors || anchors.length === 0 || validRows.length === 0) return new Map();
 
     const firstItemRow = validRows[0].rowNumber;
-    const lastItemRow = validRows[validRows.length - 1].rowNumber;
     const firstColGlobal = headerInfo.firstCol + 1;
     const lastColGlobal = headerInfo.lastCol + 1;
     const imageColLocal = roleInfo.byRole.image?.[0] ?? -1;
     const imageColGlobal = imageColLocal !== -1 ? firstColGlobal + imageColLocal : -1;
 
+    // Build per-row vertical bands accounting for vertically merged cells
+    const merges = Array.isArray(sheetMerges) ? sheetMerges : [];
+    const rowBands = validRows.map((vr, i) => {
+        const bandStart = vr.rowNumber;
+        let mergedEnd = bandStart;
+        for (const m of merges) {
+            if (!m?.s || !m?.e) continue;
+            const mStartRow = m.s.r + 1;
+            const mEndRow = m.e.r + 1;
+            const mStartCol = m.s.c + 1;
+            const mEndCol = m.e.c + 1;
+            if (
+                mStartRow === bandStart &&
+                mEndRow > mergedEnd &&
+                mEndCol >= firstColGlobal &&
+                mStartCol <= lastColGlobal
+            ) {
+                mergedEnd = mEndRow;
+            }
+        }
+        const nextRowStart = i + 1 < validRows.length ? validRows[i + 1].rowNumber : Infinity;
+        const bandEnd = Number.isFinite(nextRowStart)
+            ? Math.min(nextRowStart - 1, Math.max(bandStart, mergedEnd))
+            : Math.max(bandStart, mergedEnd);
+        return {
+            bandStart,
+            bandEnd: Math.max(bandStart, bandEnd),
+            bandCenter: (bandStart + Math.max(bandStart, bandEnd)) / 2
+        };
+    });
+
+    const lastBandEnd = rowBands[rowBands.length - 1].bandEnd;
+
+    const isInsideHorizontalMerge = (anchor) => merges.some(m => {
+        if (!m?.s || !m?.e) return false;
+        const mStartCol = m.s.c + 1;
+        const mEndCol = m.e.c + 1;
+        const mStartRow = m.s.r + 1;
+        const mEndRow = m.e.r + 1;
+        return anchor.fromCol >= mStartCol && anchor.toCol <= mEndCol &&
+            anchor.fromRow <= mEndRow && anchor.toRow >= mStartRow;
+    });
+
     const rowMap = new Map(); // validRowIndex -> Map<localCol, anchor[]>
 
     for (const anchor of anchors) {
-        if (anchor.colSpan >= 3) continue;
-        if (anchor.centerRow < firstItemRow - 0.5 || anchor.centerRow > lastItemRow + 0.5) continue;
+        const overlapsImageCol = imageColGlobal !== -1 &&
+            ((anchor.fromCol <= imageColGlobal && imageColGlobal <= anchor.toCol) ||
+                Math.abs(anchor.centerCol - imageColGlobal) <= 1);
+
+        // Skip wide table-spanning banners/logos, unless the anchor fits inside a merged cell or narrow image merge
+        const inHorizMerge = isInsideHorizontalMerge(anchor);
+        if (anchor.colSpan >= 4 && !inHorizMerge) continue;
+        if (anchor.colSpan >= 3 && !inHorizMerge && !overlapsImageCol) continue;
+
+        // Skip cover/header logos strictly above the first item or large banners starting above the table
+        if (anchor.toRow < firstItemRow) continue;
+        if (anchor.fromRow < firstItemRow && anchor.rowSpan >= 3) continue;
+        // Skip footer stamps strictly below the last item band
+        if (anchor.fromRow > lastBandEnd + 1) continue;
         if (anchor.centerCol < firstColGlobal - 0.5 || anchor.centerCol > lastColGlobal + 0.5) continue;
 
-        // Match closest valid item row
+        // Match best valid item row: prefer direct vertical overlap with [bandStart..bandEnd], then nearest center
         let bestRowIdx = -1;
+        let bestOverlap = 0;
         let bestDist = Infinity;
-        for (let i = 0; i < validRows.length; i++) {
-            const rn = validRows[i].rowNumber;
-            const d = Math.abs(rn - anchor.centerRow);
-            if (d < bestDist || (d === bestDist && rn === anchor.fromRow)) {
-                bestDist = d;
-                bestRowIdx = i;
+
+        for (let i = 0; i < rowBands.length; i++) {
+            const { bandStart, bandEnd, bandCenter } = rowBands[i];
+            const overlapStart = Math.max(anchor.fromRow, bandStart);
+            const overlapEnd = Math.min(anchor.toRow, bandEnd);
+            const overlap = overlapEnd >= overlapStart ? (overlapEnd - overlapStart + 1) : 0;
+            const d = Math.abs(bandCenter - anchor.centerRow);
+
+            if (overlap > 0) {
+                const isBetter =
+                    overlap > bestOverlap ||
+                    (overlap === bestOverlap && (
+                        d < bestDist ||
+                        (d === bestDist && bandStart === anchor.fromRow)
+                    ));
+                if (isBetter) {
+                    bestOverlap = overlap;
+                    bestDist = d;
+                    bestRowIdx = i;
+                }
+            } else if (bestOverlap === 0) {
+                const edgeDist = anchor.centerRow < bandStart
+                    ? (bandStart - anchor.centerRow)
+                    : (anchor.centerRow - bandEnd);
+                if (edgeDist < bestDist || (edgeDist === bestDist && bandStart === anchor.fromRow)) {
+                    bestDist = edgeDist;
+                    bestRowIdx = i;
+                }
             }
         }
-        if (bestRowIdx === -1 || bestDist > 1.5) continue;
+
+        if (bestRowIdx === -1 || (bestOverlap === 0 && bestDist > 1.5)) continue;
 
         let localCol;
-        if (
-            imageColGlobal !== -1 &&
-            ((anchor.fromCol <= imageColGlobal && imageColGlobal <= anchor.toCol) ||
-                Math.abs(anchor.centerCol - imageColGlobal) <= 1)
-        ) {
+        if (overlapsImageCol) {
             localCol = imageColLocal;
         } else {
             localCol = Math.min(
@@ -675,7 +793,11 @@ function matchAnchorsToRows(anchors, validRows, headerInfo, roleInfo) {
         if (!rowMap.has(bestRowIdx)) rowMap.set(bestRowIdx, new Map());
         const colMap = rowMap.get(bestRowIdx);
         if (!colMap.has(localCol)) colMap.set(localCol, []);
-        colMap.get(localCol).push(anchor);
+        const existing = colMap.get(localCol);
+        // Deduplicate stacked duplicate anchors referencing the exact same media file in the same cell
+        if (!existing.some(a => a.mediaFileName === anchor.mediaFileName)) {
+            existing.push(anchor);
+        }
     }
 
     return rowMap;
@@ -821,10 +943,11 @@ function stitchSheetTables(sheetTables) {
  * @param {Object} options Optional anchor lookup & sheet metadata
  */
 function extractCleanBoqTablesFromMatrix(sheetsData, options = {}) {
-    const { anchorsBySheetId = {}, anchorsBySheetName = {} } = options;
+    const { anchorsBySheetId = {}, anchorsBySheetName = {}, anchorsBySheetIndex = {} } = options;
     const candidates = [];
 
-    for (const sheet of sheetsData) {
+    for (let sheetIdx = 0; sheetIdx < sheetsData.length; sheetIdx++) {
+        const sheet = sheetsData[sheetIdx];
         if (!sheet || sheet.state === 'hidden' || sheet.state === 'veryHidden') continue;
         if (isNonBoqSheetName(sheet.name)) continue;
 
@@ -837,6 +960,7 @@ function extractCleanBoqTablesFromMatrix(sheetsData, options = {}) {
         const sheetAnchors =
             (sheet.sheetId !== undefined && anchorsBySheetId[sheet.sheetId]) ||
             anchorsBySheetName[String(sheet.name || '').trim()] ||
+            anchorsBySheetIndex[sheetIdx] ||
             [];
 
         // Pass 1: headers recognised by wording (with a shape fallback for the description).
@@ -896,8 +1020,41 @@ function extractCleanBoqTablesFromMatrix(sheetsData, options = {}) {
 
         if (!headerMatch || preAnchoredRows.length === 0) continue;
 
-        // Pass 2: scoped anchor matching within [firstItemRow .. lastItemRow] & [firstCol .. lastCol]
-        const rawMatchedAnchorsByRow = matchAnchorsToRows(sheetAnchors, preAnchoredRows, headerMatch, roleInfo);
+        // If an unlabelled image column sits immediately adjacent to the detected table bounds,
+        // expand the table by 1 column so its images are captured and auto-labelled "IMAGE".
+        if (sheetAnchors.length > 0 && !(roleInfo?.byRole?.image?.length > 0)) {
+            const firstItemRow = preAnchoredRows[0].rowNumber;
+            const lastItemRow = preAnchoredRows[preAnchoredRows.length - 1].rowNumber;
+            const rightAdjacentCol = headerMatch.lastCol + 2; // 1-based Excel column right of lastCol
+            const leftAdjacentCol = headerMatch.firstCol;     // 1-based Excel column left of firstCol (when firstCol >= 1)
+            const inRowSpan = (a) => a.toRow >= firstItemRow && a.fromRow <= lastItemRow + 2 && a.colSpan <= 2;
+
+            const rightCount = sheetAnchors.filter(a => inRowSpan(a) && Math.round(a.centerCol) === rightAdjacentCol).length;
+            if (rightCount >= 2) {
+                headerMatch = {
+                    ...headerMatch,
+                    header: [...headerMatch.header, ''],
+                    lastCol: headerMatch.lastCol + 1
+                };
+                preAnchoredRows = preAnchoredRows.map(r => ({ ...r, cells: [...r.cells, ''] }));
+                roleInfo = buildRoleIndices(headerMatch.header, headerMatch.roleOverrides);
+            } else if (leftAdjacentCol >= 1) {
+                const leftCount = sheetAnchors.filter(a => inRowSpan(a) && Math.round(a.centerCol) === leftAdjacentCol).length;
+                if (leftCount >= 2) {
+                    headerMatch = {
+                        ...headerMatch,
+                        header: ['', ...headerMatch.header],
+                        firstCol: headerMatch.firstCol - 1,
+                        roleOverrides: headerMatch.roleOverrides ? [null, ...headerMatch.roleOverrides] : null
+                    };
+                    preAnchoredRows = preAnchoredRows.map(r => ({ ...r, cells: ['', ...r.cells] }));
+                    roleInfo = buildRoleIndices(headerMatch.header, headerMatch.roleOverrides);
+                }
+            }
+        }
+
+        // Pass 2: scoped anchor matching within [firstItemRow .. lastBandEnd] & [firstCol .. lastCol]
+        const rawMatchedAnchorsByRow = matchAnchorsToRows(sheetAnchors, preAnchoredRows, headerMatch, roleInfo, sheet.merges || []);
 
         // Prune empty internal spacer columns and infer label for populated unlabelled columns
         const colHasAnchor = new Set();
@@ -987,8 +1144,11 @@ function extractCleanBoqTablesFromMatrix(sheetsData, options = {}) {
                         url: a.uploadedUrl || '',
                         extension: path.extname(a.mediaFileName || '').substring(1)
                     })).filter(x => x.url);
+                    const cleanVal = (cellAnchors.some(a => a.isInCellImage) && IN_CELL_IMAGE_ERROR_RE.test(String(val || '').trim()))
+                        ? ''
+                        : (val || '');
                     return {
-                        value: val || '',
+                        value: cleanVal,
                         images: imgs,
                         isMerged: false,
                         image: imgs.length > 0 ? imgs[0] : null
@@ -1021,14 +1181,218 @@ function normalizeZipPath(baseDir, target) {
     return path.posix.normalize(path.posix.join(baseDir, cleaned));
 }
 
+function asArray(v) {
+    if (!v) return [];
+    return Array.isArray(v) ? v : [v];
+}
+
+/**
+ * Recursively extracts all image relationship IDs (`r:embed` / `r:link`) from a drawing anchor,
+ * supporting `<pic>`, `<grpSp>` (grouped shapes), `<sp>` with `<blipFill>`, and `<mc:AlternateContent>`
+ * (preferring `<Choice>` over `<Fallback>` so images are never double-counted).
+ */
+function extractBlipRelIdsFromNode(node) {
+    if (!node || typeof node !== 'object') return [];
+    const ids = [];
+
+    // 1. Handle mc:AlternateContent without double-counting Choice + Fallback
+    for (const ac of asArray(node.AlternateContent)) {
+        let choiceIds = [];
+        for (const ch of asArray(ac?.Choice)) {
+            choiceIds.push(...extractBlipRelIdsFromNode(ch));
+        }
+        if (choiceIds.length > 0) {
+            ids.push(...choiceIds);
+        } else {
+            for (const fb of asArray(ac?.Fallback)) {
+                ids.push(...extractBlipRelIdsFromNode(fb));
+            }
+        }
+    }
+
+    // 2. Direct pictures (<pic>)
+    for (const pic of asArray(node.pic)) {
+        const directId = getBlipRelId(pic?.blipFill?.blip);
+        if (directId) {
+            ids.push(directId);
+        } else {
+            ids.push(...extractBlipRelIdsFromNode(pic?.blipFill));
+            ids.push(...extractBlipRelIdsFromNode(pic));
+        }
+    }
+
+    // 3. Picture-filled shapes (<sp><spPr><blipFill><blip .../></blipFill></spPr></sp>)
+    for (const sp of asArray(node.sp)) {
+        const spId = getBlipRelId(sp?.spPr?.blipFill?.blip);
+        if (spId) ids.push(spId);
+    }
+
+    // 4. Grouped shapes (<grpSp>)
+    for (const grp of asArray(node.grpSp)) {
+        ids.push(...extractBlipRelIdsFromNode(grp));
+    }
+
+    return Array.from(new Set(ids));
+}
+
+function collectAnchorsFromWsDr(wsDr) {
+    if (!wsDr || typeof wsDr !== 'object') return [];
+    const rawAnchors = [];
+    rawAnchors.push(...asArray(wsDr.twoCellAnchor));
+    rawAnchors.push(...asArray(wsDr.oneCellAnchor));
+    for (const ac of asArray(wsDr.AlternateContent)) {
+        const choiceAnchors = [];
+        for (const ch of asArray(ac?.Choice)) {
+            choiceAnchors.push(...collectAnchorsFromWsDr(ch));
+        }
+        if (choiceAnchors.length > 0) {
+            rawAnchors.push(...choiceAnchors);
+        } else {
+            for (const fb of asArray(ac?.Fallback)) {
+                rawAnchors.push(...collectAnchorsFromWsDr(fb));
+            }
+        }
+    }
+    return rawAnchors;
+}
+
+/**
+ * Parses Excel 365 "Place in Cell" images (xl/metadata.xml + xl/richData/rdrichvalue*.xml + richValueRel.xml)
+ * into a map of 1-based `vm` attribute -> media file basename.
+ */
+async function parseExcel365RichDataImages(findEntry, mediaEntriesByName) {
+    const vmToMedia = {};
+    try {
+        const relXmlEntry = findEntry('xl/richData/richValueRel.xml');
+        const relRelsEntry = findEntry('xl/richData/_rels/richValueRel.xml.rels');
+        const rvEntry = findEntry('xl/richData/rdrichvalue.xml');
+        const metaEntry = findEntry('xl/metadata.xml');
+        if (!relXmlEntry || !relRelsEntry || !rvEntry || !metaEntry) return vmToMedia;
+
+        // 1. richValueRel.xml.rels: rId -> media basename
+        const relRelsParsed = await parseString(relRelsEntry.getData().toString('utf8'));
+        const rIdToMedia = {};
+        for (const r of asArray(relRelsParsed?.Relationships?.Relationship)) {
+            const id = getRelId(r);
+            if (id && r.Target) {
+                const bn = path.basename(String(r.Target));
+                if (mediaEntriesByName[bn]) rIdToMedia[id] = bn;
+            }
+        }
+
+        // 2. richValueRel.xml: 0-based rel index -> media basename
+        const relXmlParsed = await parseString(relXmlEntry.getData().toString('utf8'));
+        const relRoot = relXmlParsed?.richValueRels;
+        const relIdxToMedia = asArray(relRoot?.rel).map(rel => rIdToMedia[getRelId(rel)] || null);
+        if (!relIdxToMedia.some(Boolean)) return vmToMedia;
+
+        // 3. Optional rdrichvaluestructure.xml: find which field index holds _rvRel:LocalImageIdentifier per structure
+        const structImgFieldIdx = {};
+        const structEntry = findEntry('xl/richData/rdrichvaluestructure.xml');
+        if (structEntry) {
+            const structParsed = await parseString(structEntry.getData().toString('utf8'));
+            const structs = asArray(structParsed?.rvStructures?.s);
+            structs.forEach((st, sIdx) => {
+                const keys = asArray(st?.k);
+                const imgKeyIdx = keys.findIndex(k => /LocalImageIdentifier/i.test(String(k?.n || '')));
+                if (imgKeyIdx !== -1) {
+                    structImgFieldIdx[sIdx] = imgKeyIdx;
+                } else if (/localImage/i.test(String(st?.t || ''))) {
+                    structImgFieldIdx[sIdx] = 0;
+                }
+            });
+        }
+
+        // 4. rdrichvalue.xml: 0-based rv index -> media basename
+        const rvParsed = await parseString(rvEntry.getData().toString('utf8'));
+        const rvs = asArray(rvParsed?.rvData?.rv);
+        const rvIdxToMedia = rvs.map((rv) => {
+            const sIdx = parseInt(rv?.s ?? '0', 10);
+            const vals = asArray(rv?.v);
+            const fieldIdx = structImgFieldIdx[sIdx] !== undefined ? structImgFieldIdx[sIdx] : 0;
+            const rawRelIdx = vals[fieldIdx];
+            const relIdx = parseInt(typeof rawRelIdx === 'object' ? rawRelIdx?._ : rawRelIdx, 10);
+            return Number.isFinite(relIdx) && relIdx >= 0 ? (relIdxToMedia[relIdx] || null) : null;
+        });
+
+        // 5. metadata.xml: 1-based vm index -> valueMetadata.bk[vm - 1].rc.v -> rvIdx -> media basename
+        const metaParsed = await parseString(metaEntry.getData().toString('utf8'));
+        const bks = asArray(metaParsed?.metadata?.valueMetadata?.bk);
+        bks.forEach((bk, idx) => {
+            const rcs = asArray(bk?.rc);
+            for (const rc of rcs) {
+                const rvIdx = parseInt(rc?.v, 10);
+                if (Number.isFinite(rvIdx) && rvIdxToMedia[rvIdx]) {
+                    vmToMedia[idx + 1] = rvIdxToMedia[rvIdx];
+                    break;
+                }
+            }
+        });
+    } catch (err) {
+        console.warn('[FastExtractor] RichData Place-in-Cell parse warning:', err.message);
+    }
+    return vmToMedia;
+}
+
+/**
+ * Parses WPS Office `xl/cellimages.xml` (`=DISPIMG("ID_...", 1)`) into a map of image ID -> media basename.
+ */
+async function parseWpsCellImages(findEntry, mediaEntriesByName) {
+    const idToMedia = {};
+    try {
+        const ciEntry = findEntry('xl/cellimages.xml');
+        const ciRelsEntry = findEntry('xl/_rels/cellimages.xml.rels');
+        if (!ciEntry || !ciRelsEntry) return idToMedia;
+
+        const relsParsed = await parseString(ciRelsEntry.getData().toString('utf8'));
+        const rIdToMedia = {};
+        for (const r of asArray(relsParsed?.Relationships?.Relationship)) {
+            const id = getRelId(r);
+            if (id && r.Target) {
+                const bn = path.basename(String(r.Target));
+                if (mediaEntriesByName[bn]) rIdToMedia[id] = bn;
+            }
+        }
+
+        const ciParsed = await parseString(ciEntry.getData().toString('utf8'));
+        const cellImages = asArray(ciParsed?.cellImages?.cellImage);
+        for (const ci of cellImages) {
+            const name = String(ci?.pic?.nvPicPr?.cNvPr?.name || '').trim();
+            const relIds = extractBlipRelIdsFromNode(ci);
+            if (name && relIds[0] && rIdToMedia[relIds[0]]) {
+                idToMedia[name] = rIdToMedia[relIds[0]];
+            }
+        }
+    } catch (err) {
+        console.warn('[FastExtractor] WPS cellimages parse warning:', err.message);
+    }
+    return idToMedia;
+}
+
 async function parseDrawingAnchors(filePath) {
     const anchorsBySheetId = {};
     const anchorsBySheetName = {};
+    const anchorsBySheetIndex = {};
     const mediaEntriesByName = {};
     let zip;
 
+    const pushAnchor = (meta, desc) => {
+        if (!anchorsBySheetId[meta.sheetId]) anchorsBySheetId[meta.sheetId] = [];
+        anchorsBySheetId[meta.sheetId].push(desc);
+        if (meta.sheetName) {
+            if (!anchorsBySheetName[meta.sheetName]) anchorsBySheetName[meta.sheetName] = [];
+            anchorsBySheetName[meta.sheetName].push(desc);
+        }
+        if (meta.sheetIndex !== undefined) {
+            if (!anchorsBySheetIndex[meta.sheetIndex]) anchorsBySheetIndex[meta.sheetIndex] = [];
+            anchorsBySheetIndex[meta.sheetIndex].push(desc);
+        }
+    };
+
     try {
-        if (!fsSync.existsSync(filePath)) return { anchorsBySheetId, anchorsBySheetName, mediaEntriesByName };
+        if (!fsSync.existsSync(filePath)) {
+            return { anchorsBySheetId, anchorsBySheetName, anchorsBySheetIndex, mediaEntriesByName };
+        }
         zip = new AdmZip(filePath);
         const zipEntries = zip.getEntries();
         const findEntry = (entryPath) => {
@@ -1043,7 +1407,7 @@ async function parseDrawingAnchors(filePath) {
         }
 
         if (Object.keys(mediaEntriesByName).length === 0) {
-            return { anchorsBySheetId, anchorsBySheetName, mediaEntriesByName };
+            return { anchorsBySheetId, anchorsBySheetName, anchorsBySheetIndex, mediaEntriesByName };
         }
 
         const wbRelsEntry = findEntry('xl/_rels/workbook.xml.rels');
@@ -1054,31 +1418,30 @@ async function parseDrawingAnchors(filePath) {
             const relsResult = await parseString(wbRelsEntry.getData().toString('utf8'));
             const rels = relsResult.Relationships?.Relationship;
             const rIdToTarget = {};
-            if (rels) {
-                (Array.isArray(rels) ? rels : [rels]).forEach(r => {
-                    if (r.Id && r.Target) rIdToTarget[r.Id] = r.Target;
-                });
+            for (const r of asArray(rels)) {
+                const id = getRelId(r);
+                if (id && r.Target) rIdToTarget[id] = r.Target;
             }
 
             const wbResult = await parseString(wbEntry.getData().toString('utf8'));
             const sheets = wbResult.workbook?.sheets?.sheet;
-            if (sheets) {
-                (Array.isArray(sheets) ? sheets : [sheets]).forEach(s => {
-                    const rId = s['r:id'];
-                    const sheetId = parseInt(s.sheetId, 10);
-                    const sheetName = String(s.name || '').trim();
-                    const target = rIdToTarget[rId];
-                    if (target) {
-                        sheetMetaList.push({
-                            sheetId,
-                            sheetName,
-                            sheetPath: normalizeZipPath('xl', target)
-                        });
-                    }
-                });
-            }
+            asArray(sheets).forEach((s, idx) => {
+                const rId = getRelId(s);
+                const sheetId = parseInt(s.sheetId, 10);
+                const sheetName = String(s.name || '').trim();
+                const target = rIdToTarget[rId];
+                if (target) {
+                    sheetMetaList.push({
+                        sheetId,
+                        sheetName,
+                        sheetIndex: idx,
+                        sheetPath: normalizeZipPath('xl', target)
+                    });
+                }
+            });
         } else {
             // Binary .xlsb or non-standard workbook fallback: discover sheet*.(xml|bin).rels directly
+            let idx = 0;
             for (const entry of zipEntries) {
                 const normalized = entry.entryName.replace(/\\/g, '/');
                 const match = normalized.match(/^xl\/worksheets\/_rels\/sheet(\d+)\.(?:xml|bin)\.rels$/i);
@@ -1087,6 +1450,7 @@ async function parseDrawingAnchors(filePath) {
                     sheetMetaList.push({
                         sheetId,
                         sheetName: '',
+                        sheetIndex: idx++,
                         sheetPath: `xl/worksheets/sheet${sheetId}.bin`,
                         directRelsEntry: entry
                     });
@@ -1095,91 +1459,192 @@ async function parseDrawingAnchors(filePath) {
         }
 
         if (sheetMetaList.length === 0) {
-            return { anchorsBySheetId, anchorsBySheetName, mediaEntriesByName };
+            return { anchorsBySheetId, anchorsBySheetName, anchorsBySheetIndex, mediaEntriesByName };
+        }
+
+        // Parse modern Excel 365 Place-in-Cell images and WPS DISPIMG cell images (if present)
+        const vmToMedia = await parseExcel365RichDataImages(findEntry, mediaEntriesByName);
+        const wpsIdToMedia = await parseWpsCellImages(findEntry, mediaEntriesByName);
+        const hasVmImages = Object.keys(vmToMedia).length > 0;
+        const hasWpsImages = Object.keys(wpsIdToMedia).length > 0;
+
+        let sharedStrings = [];
+        if (hasWpsImages) {
+            const ssEntry = findEntry('xl/sharedStrings.xml');
+            if (ssEntry) {
+                try {
+                    const ssParsed = await parseString(ssEntry.getData().toString('utf8'));
+                    sharedStrings = asArray(ssParsed?.sst?.si).map(si => {
+                        if (typeof si?.t === 'string') return si.t;
+                        if (si?.t?._) return si.t._;
+                        if (si?.r) return asArray(si.r).map(run => (typeof run?.t === 'string' ? run.t : (run?.t?._ || ''))).join('');
+                        return '';
+                    });
+                } catch { /* ignore */ }
+            }
         }
 
         for (const meta of sheetMetaList) {
+            // A. Standard floating drawings (xl/drawings/drawing*.xml)
             const dir = path.posix.dirname(meta.sheetPath);
             const base = path.posix.basename(meta.sheetPath);
             const relsPath = `${dir}/_rels/${base}.rels`;
             const relsEntry = meta.directRelsEntry || findEntry(relsPath);
-            if (!relsEntry) continue;
 
-            const result = await parseString(relsEntry.getData().toString('utf8'));
-            const sheetRels = result.Relationships?.Relationship;
-            if (!sheetRels) continue;
+            if (relsEntry) {
+                const result = await parseString(relsEntry.getData().toString('utf8'));
+                const sheetRels = result.Relationships?.Relationship;
+                const drawingRels = asArray(sheetRels).filter(
+                    r => r?.Type && r.Type.includes('drawing') && !r.Type.includes('vmlDrawing') && r.Target
+                );
 
-            const drawingRels = (Array.isArray(sheetRels) ? sheetRels : [sheetRels]).filter(
-                r => r.Type && r.Type.includes('drawing') && r.Target
-            );
+                for (const drawingRel of drawingRels) {
+                    const drawingPath = normalizeZipPath(dir, drawingRel.Target);
+                    const drawingEntry = findEntry(drawingPath);
+                    if (!drawingEntry) continue;
 
-            for (const drawingRel of drawingRels) {
-                const drawingPath = normalizeZipPath(dir, drawingRel.Target);
-                const drawingEntry = findEntry(drawingPath);
-                if (!drawingEntry) continue;
+                    const drawingDir = path.posix.dirname(drawingPath);
+                    const drawingName = path.posix.basename(drawingPath);
+                    const drawingRelsEntry = findEntry(`${drawingDir}/_rels/${drawingName}.rels`);
+                    const rIdToMedia = {};
 
-                const drawingDir = path.posix.dirname(drawingPath);
-                const drawingName = path.posix.basename(drawingPath);
-                const drawingRelsEntry = findEntry(`${drawingDir}/_rels/${drawingName}.rels`);
-                const rIdToMedia = {};
+                    if (drawingRelsEntry) {
+                        const drRes = await parseString(drawingRelsEntry.getData().toString('utf8'));
+                        for (const r of asArray(drRes.Relationships?.Relationship)) {
+                            const id = getRelId(r);
+                            if (id && r.Target) rIdToMedia[id] = path.basename(r.Target);
+                        }
+                    }
 
-                if (drawingRelsEntry) {
-                    const drRes = await parseString(drawingRelsEntry.getData().toString('utf8'));
-                    const drRels = drRes.Relationships?.Relationship;
-                    if (drRels) {
-                        (Array.isArray(drRels) ? drRels : [drRels]).forEach(r => {
-                            if (r.Id && r.Target) rIdToMedia[r.Id] = path.basename(r.Target);
-                        });
+                    const drawingResult = await parseString(drawingEntry.getData().toString('utf8'));
+                    const wsDr = drawingResult?.wsDr;
+                    if (!wsDr) continue;
+
+                    const rawAnchors = collectAnchorsFromWsDr(wsDr);
+
+                    for (const anchor of rawAnchors) {
+                        const from = anchor?.from;
+                        if (!from || from.row === undefined || from.col === undefined) continue;
+
+                        const fromRow = parseInt(from.row, 10) + 1;
+                        const fromCol = parseInt(from.col, 10) + 1;
+                        const to = anchor.to;
+                        let toRow = to && to.row !== undefined ? parseInt(to.row, 10) + 1 : fromRow;
+                        let toCol = to && to.col !== undefined ? parseInt(to.col, 10) + 1 : fromCol;
+
+                        // Trim exact cell-boundary touches (EMU offset <= ~2.6px into adjacent row/col)
+                        if (to) {
+                            const toRowOff = parseInt(to.rowOff || '0', 10) || 0;
+                            const toColOff = parseInt(to.colOff || '0', 10) || 0;
+                            if (toRow > fromRow && toRowOff <= 25000) toRow -= 1;
+                            if (toCol > fromCol && toColOff <= 25000) toCol -= 1;
+                        }
+
+                        const relIds = extractBlipRelIdsFromNode(anchor);
+                        for (const rId of relIds) {
+                            const mediaFileName = rIdToMedia[rId] || null;
+                            if (!mediaFileName || !mediaEntriesByName[mediaFileName]) continue;
+
+                            pushAnchor(meta, {
+                                sheetId: meta.sheetId,
+                                sheetName: meta.sheetName,
+                                fromRow,
+                                fromCol,
+                                toRow,
+                                toCol,
+                                centerRow: (fromRow + toRow) / 2,
+                                centerCol: (fromCol + toCol) / 2,
+                                rowSpan: Math.max(1, toRow - fromRow + 1),
+                                colSpan: Math.max(1, toCol - fromCol + 1),
+                                mediaFileName,
+                                isInCellImage: false,
+                                uploadedUrl: null
+                            });
+                        }
                     }
                 }
+            }
 
-                const drawingResult = await parseString(drawingEntry.getData().toString('utf8'));
-                const wsDr = drawingResult['xdr:wsDr'];
-                if (!wsDr) continue;
+            // B. Excel 365 "Place in Cell" (vm="...") & WPS DISPIMG cell images
+            if ((hasVmImages || hasWpsImages) && meta.sheetPath.toLowerCase().endsWith('.xml')) {
+                const sheetEntry = findEntry(meta.sheetPath);
+                if (sheetEntry) {
+                    const sheetXml = sheetEntry.getData().toString('utf8');
 
-                const rawAnchors = [];
-                if (wsDr['xdr:twoCellAnchor']) {
-                    rawAnchors.push(...(Array.isArray(wsDr['xdr:twoCellAnchor']) ? wsDr['xdr:twoCellAnchor'] : [wsDr['xdr:twoCellAnchor']]));
-                }
-                if (wsDr['xdr:oneCellAnchor']) {
-                    rawAnchors.push(...(Array.isArray(wsDr['xdr:oneCellAnchor']) ? wsDr['xdr:oneCellAnchor'] : [wsDr['xdr:oneCellAnchor']]));
-                }
+                    if (hasVmImages) {
+                        const cellVmRe = /<c\b([^>]*\bvm="(\d+)"[^>]*)>/g;
+                        let m;
+                        while ((m = cellVmRe.exec(sheetXml)) !== null) {
+                            const attrs = m[1];
+                            const vm = parseInt(m[2], 10);
+                            const mediaFileName = vmToMedia[vm];
+                            if (!mediaFileName) continue;
+                            const refMatch = attrs.match(/\br="([A-Z]+)(\d+)"/i);
+                            if (!refMatch) continue;
+                            const col = excelColLettersToNumber(refMatch[1]);
+                            const row = parseInt(refMatch[2], 10);
+                            if (col > 0 && row > 0) {
+                                pushAnchor(meta, {
+                                    sheetId: meta.sheetId,
+                                    sheetName: meta.sheetName,
+                                    fromRow: row,
+                                    fromCol: col,
+                                    toRow: row,
+                                    toCol: col,
+                                    centerRow: row,
+                                    centerCol: col,
+                                    rowSpan: 1,
+                                    colSpan: 1,
+                                    mediaFileName,
+                                    isInCellImage: true,
+                                    uploadedUrl: null
+                                });
+                            }
+                        }
+                    }
 
-                for (const anchor of rawAnchors) {
-                    const from = anchor['xdr:from'];
-                    if (!from) continue;
-
-                    const fromRow = parseInt(from['xdr:row'], 10) + 1;
-                    const fromCol = parseInt(from['xdr:col'], 10) + 1;
-                    const to = anchor['xdr:to'];
-                    const toRow = to ? parseInt(to['xdr:row'], 10) + 1 : fromRow;
-                    const toCol = to ? parseInt(to['xdr:col'], 10) + 1 : fromCol;
-
-                    const pic = anchor['xdr:pic'];
-                    const rId = pic?.['xdr:blipFill']?.['a:blip']?.['r:embed'];
-                    const mediaFileName = rId ? rIdToMedia[rId] : null;
-                    if (!mediaFileName || !mediaEntriesByName[mediaFileName]) continue;
-
-                    const desc = {
-                        sheetId: meta.sheetId,
-                        sheetName: meta.sheetName,
-                        fromRow,
-                        fromCol,
-                        toRow,
-                        toCol,
-                        centerRow: (fromRow + toRow) / 2,
-                        centerCol: (fromCol + toCol) / 2,
-                        rowSpan: Math.max(1, toRow - fromRow + 1),
-                        colSpan: Math.max(1, toCol - fromCol + 1),
-                        mediaFileName,
-                        uploadedUrl: null
-                    };
-
-                    if (!anchorsBySheetId[meta.sheetId]) anchorsBySheetId[meta.sheetId] = [];
-                    anchorsBySheetId[meta.sheetId].push(desc);
-                    if (meta.sheetName) {
-                        if (!anchorsBySheetName[meta.sheetName]) anchorsBySheetName[meta.sheetName] = [];
-                        anchorsBySheetName[meta.sheetName].push(desc);
+                    if (hasWpsImages) {
+                        const cellBlockRe = /<c\b([^>]*)>([\s\S]*?)<\/c>/g;
+                        let cm;
+                        while ((cm = cellBlockRe.exec(sheetXml)) !== null) {
+                            const attrs = cm[1];
+                            const inner = cm[2];
+                            let imgId = null;
+                            const dispMatch = inner.match(/DISPIMG\s*\(\s*(?:&quot;|")([^"&]+)(?:&quot;|")/i);
+                            if (dispMatch) {
+                                imgId = dispMatch[1];
+                            } else if (/\bt="s"/.test(attrs)) {
+                                const vMatch = inner.match(/<v>(\d+)<\/v>/);
+                                if (vMatch) {
+                                    const strVal = sharedStrings[parseInt(vMatch[1], 10)] || '';
+                                    const strDisp = strVal.match(/DISPIMG\s*\(\s*"([^"]+)"/i);
+                                    if (strDisp) imgId = strDisp[1];
+                                    else if (wpsIdToMedia[strVal.trim()]) imgId = strVal.trim();
+                                }
+                            }
+                            if (!imgId || !wpsIdToMedia[imgId]) continue;
+                            const refMatch = attrs.match(/\br="([A-Z]+)(\d+)"/i);
+                            if (!refMatch) continue;
+                            const col = excelColLettersToNumber(refMatch[1]);
+                            const row = parseInt(refMatch[2], 10);
+                            if (col > 0 && row > 0) {
+                                pushAnchor(meta, {
+                                    sheetId: meta.sheetId,
+                                    sheetName: meta.sheetName,
+                                    fromRow: row,
+                                    fromCol: col,
+                                    toRow: row,
+                                    toCol: col,
+                                    centerRow: row,
+                                    centerCol: col,
+                                    rowSpan: 1,
+                                    colSpan: 1,
+                                    mediaFileName: wpsIdToMedia[imgId],
+                                    isInCellImage: true,
+                                    uploadedUrl: null
+                                });
+                            }
+                        }
                     }
                 }
             }
@@ -1188,7 +1653,7 @@ async function parseDrawingAnchors(filePath) {
         console.error('[FastExtractor] Drawing anchor parse error:', error.message);
     }
 
-    return { anchorsBySheetId, anchorsBySheetName, mediaEntriesByName };
+    return { anchorsBySheetId, anchorsBySheetName, anchorsBySheetIndex, mediaEntriesByName };
 }
 
 async function uploadMatchedMedia(matchedCandidates, mediaEntriesByName, imagesDir, onBlobCreated = null, sessionId = '') {
@@ -1230,7 +1695,9 @@ async function uploadMatchedMedia(matchedCandidates, mediaEntriesByName, imagesD
                     const pngPath = await convertEmfToPng(tempInputPath);
                     if (pngPath && fsSync.existsSync(pngPath)) {
                         data = fsSync.readFileSync(pngPath);
-                        currentFileName = path.basename(pngPath).replace(/^temp_/, '');
+                        currentFileName = path.basename(pngPath)
+                            .replace(new RegExp(`^temp_${timestamp}_`), '')
+                            .replace(/^temp_/, '');
                         try { fsSync.unlinkSync(tempInputPath); } catch (e) { }
                         try { fsSync.unlinkSync(pngPath); } catch (e) { }
                     } else {
@@ -1268,9 +1735,7 @@ async function uploadMatchedMedia(matchedCandidates, mediaEntriesByName, imagesD
                         supabasePath,
                         data,
                         {
-                            contentType: currentFileName.toLowerCase().endsWith('.png')
-                                ? 'image/png'
-                                : (currentFileName.toLowerCase().match(/\.(jpg|jpeg)$/) ? 'image/jpeg' : 'application/octet-stream'),
+                            contentType: getImageMimeType(currentFileName),
                             cacheControl: '31536000',
                             public: true
                         }
@@ -1322,18 +1787,26 @@ async function readWorkbookSheets(filePath) {
             const parsedId = meta?.sheetId ? parseInt(meta.sheetId, 10) : NaN;
             const sheetId = Number.isFinite(parsedId) ? parsedId : (idx + 1);
             const ws = wb.Sheets[name];
+            // Decode !ref so sheets whose data doesn't start at A1 (e.g. !ref="B3:K50") preserve exact
+            // 1-based Excel row numbers and 0-based absolute column indices matching drawing anchors.
+            const decodedRef = ws?.['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : null;
+            const startRow = decodedRef ? decodedRef.s.r : 0;
+            const startCol = decodedRef ? decodedRef.s.c : 0;
             const rawRows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
             const rows = [];
+            const leadingPad = startCol > 0 ? Array(startCol).fill('') : null;
             for (let r = 0; r < rawRows.length; r++) {
-                const cells = (rawRows[r] || []).map(v => String(v ?? '').trim());
-                if (cells.some(Boolean)) {
-                    rows.push({ rowNumber: r + 1, cells });
+                const rawCells = (rawRows[r] || []).map(v => String(v ?? '').trim());
+                if (rawCells.some(Boolean)) {
+                    const cells = leadingPad ? [...leadingPad, ...rawCells] : rawCells;
+                    rows.push({ rowNumber: startRow + r + 1, cells });
                 }
             }
             return {
                 name,
                 sheetId,
                 state,
+                merges: Array.isArray(ws?.['!merges']) ? ws['!merges'] : [],
                 rows
             };
         });
@@ -1353,8 +1826,8 @@ async function readWorkbookSheets(filePath) {
             order++;
             const rows = [];
             for await (const row of ws) {
-                if (!row.values || row.values.length === 0) continue;
-                const cells = row.values.slice(1).map(extractText);
+                if (!row.values || row.values.length <= 1) continue;
+                const cells = Array.from({ length: row.values.length - 1 }, (_, i) => extractText(row.values[i + 1]));
                 if (cells.some(Boolean)) {
                     rows.push({ rowNumber: row.number, cells });
                 }
@@ -1363,6 +1836,7 @@ async function readWorkbookSheets(filePath) {
                 name: ws.name || `Sheet${order}`,
                 sheetId: ws.id || order,
                 state: ws.state || 'visible',
+                merges: [],
                 rows
             });
         }
@@ -1399,7 +1873,7 @@ async function extractExcelData(filePath, progressCallback = () => { }, onBlobCr
             console.log(`[FastExtractor] Legacy .xls detected. Attempting high-fidelity conversion...`);
             try {
                 const convertedPath = await convertXlsToXlsx(filePath);
-                return await extractExcelData(convertedPath, progressCallback, onBlobCreated);
+                return await extractExcelData(convertedPath, progressCallback, onBlobCreated, sessionId);
             } catch (convErr) {
                 console.warn(`[FastExtractor] High-fidelity conversion failed, falling back to basic extractor:`, convErr.message);
                 return await extractLegacyExcelData(filePath);
@@ -1427,7 +1901,8 @@ async function extractExcelData(filePath, progressCallback = () => { }, onBlobCr
     // Filter sheets & rows first so non-product figures (cover logos, banners, stamps) are excluded before uploading
     const preResult = extractCleanBoqTablesFromMatrix(sheetsData, {
         anchorsBySheetId: anchorData.anchorsBySheetId,
-        anchorsBySheetName: anchorData.anchorsBySheetName
+        anchorsBySheetName: anchorData.anchorsBySheetName,
+        anchorsBySheetIndex: anchorData.anchorsBySheetIndex
     });
 
     if (preResult.matchedCandidates.length > 0 && Object.keys(anchorData.mediaEntriesByName).length > 0) {
@@ -1461,19 +1936,27 @@ async function extractExcelData(filePath, progressCallback = () => { }, onBlobCr
                 return {
                     cells: r.cells.map((val, cIdx) => {
                         const cellAnchors = colMap?.get(cIdx) || [];
-                        const imgs = cellAnchors
-                            .filter(a => a.uploadedUrl)
-                            .map(a => ({
+                        const seenUrls = new Set();
+                        const imgs = [];
+                        for (const a of cellAnchors) {
+                            if (!a.uploadedUrl || seenUrls.has(a.uploadedUrl)) continue;
+                            seenUrls.add(a.uploadedUrl);
+                            imgs.push({
                                 url: a.uploadedUrl,
-                                extension: path.extname(a.mediaFileName || '').substring(1)
-                            }));
+                                extension: path.extname(a.uploadedUrl.split('?')[0] || a.mediaFileName || '').substring(1)
+                            });
+                        }
+                        const cleanVal = (cellAnchors.some(a => a.isInCellImage) && IN_CELL_IMAGE_ERROR_RE.test(String(val || '').trim()))
+                            ? ''
+                            : (val || '');
                         return {
-                            value: val || '',
+                            value: cleanVal,
                             images: imgs,
                             isMerged: false,
                             image: imgs.length > 0 ? imgs[0] : null
                         };
                     }),
+                    sectionLabel: r.sectionLabel || '',
                     isHeader: false,
                     isSummary: false
                 };
@@ -1495,4 +1978,4 @@ async function extractExcelData(filePath, progressCallback = () => { }, onBlobCr
     };
 }
 
-export { extractExcelData, extractCleanBoqTablesFromMatrix };
+export { extractExcelData, extractCleanBoqTablesFromMatrix, parseDrawingAnchors, readWorkbookSheets };

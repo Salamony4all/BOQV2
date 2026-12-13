@@ -2,6 +2,132 @@ import { spawn, execSync } from 'child_process';
 import path from 'path';
 import { promises as fs } from 'fs';
 import os from 'os';
+import zlib from 'zlib';
+
+// Precomputed CRC32 table for pure-JS PNG chunk encoding (zero external dependencies)
+const CRC_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) {
+            c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        table[n] = c >>> 0;
+    }
+    return table;
+})();
+
+function crc32(buf) {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) {
+        c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+    }
+    return (c ^ 0xffffffff) >>> 0;
+}
+
+function makePngChunk(type, data) {
+    const typeBuf = Buffer.from(type, 'ascii');
+    const lenBuf = Buffer.alloc(4);
+    lenBuf.writeUInt32BE(data.length, 0);
+    const crcInput = Buffer.concat([typeBuf, data]);
+    const crcBuf = Buffer.alloc(4);
+    crcBuf.writeUInt32BE(crc32(crcInput), 0);
+    return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
+}
+
+/**
+ * Encodes an uncompressed 24-bit or 32-bit Windows DIB (BITMAPINFOHEADER + pixel bits)
+ * directly to a valid PNG Buffer using Node's built-in zlib.
+ * Returns null if the DIB format is compressed or unsupported so caller can fall back to BMP.
+ */
+export function encodeUncompressedDibToPng(bmi, bits) {
+    if (!Buffer.isBuffer(bmi) || !Buffer.isBuffer(bits) || bmi.length < 40) return null;
+    const headerSize = bmi.readUInt32LE(0);
+    if (headerSize < 40) return null;
+
+    const width = bmi.readInt32LE(4);
+    const rawHeight = bmi.readInt32LE(8);
+    const planes = bmi.readUInt16LE(12);
+    const bpp = bmi.readUInt16LE(14);
+    const compression = bmi.readUInt32LE(16);
+
+    if (planes !== 1 || width <= 0 || rawHeight === 0 || width > 8192 || Math.abs(rawHeight) > 8192) {
+        return null;
+    }
+    // Support BI_RGB (0) for 24/32bpp; BI_BITFIELDS (3) only for standard 32bpp BGRA
+    if (!((compression === 0 && (bpp === 24 || bpp === 32)) || (compression === 3 && bpp === 32))) {
+        return null;
+    }
+
+    const height = Math.abs(rawHeight);
+    const topDown = rawHeight < 0;
+    const bytesPerPixel = bpp / 8;
+    const srcStride = Math.floor((width * bpp + 31) / 32) * 4;
+    if (srcStride * height > bits.length) return null;
+
+    // For 32bpp DIBs in EMF, check whether alpha bytes are actually populated (some GDI DIBs set alpha=0 everywhere)
+    let hasNonZeroAlpha = false;
+    if (bpp === 32) {
+        for (let y = 0; y < height && !hasNonZeroAlpha; y++) {
+            const rowOff = y * srcStride;
+            for (let x = 0; x < width; x++) {
+                if (bits[rowOff + x * 4 + 3] !== 0) {
+                    hasNonZeroAlpha = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    const colorType = bpp === 32 && hasNonZeroAlpha ? 6 : 2; // 6 = RGBA, 2 = RGB
+    const dstChannels = colorType === 6 ? 4 : 3;
+    const dstRowBytes = width * dstChannels;
+    const rawScanlines = Buffer.alloc((dstRowBytes + 1) * height);
+
+    for (let y = 0; y < height; y++) {
+        const srcY = topDown ? y : (height - 1 - y);
+        const srcRowOff = srcY * srcStride;
+        const dstRowOff = y * (dstRowBytes + 1);
+        rawScanlines[dstRowOff] = 0; // filter type 0 (None)
+
+        if (dstChannels === 4) {
+            for (let x = 0; x < width; x++) {
+                const s = srcRowOff + x * 4;
+                const d = dstRowOff + 1 + x * 4;
+                rawScanlines[d] = bits[s + 2];     // R
+                rawScanlines[d + 1] = bits[s + 1]; // G
+                rawScanlines[d + 2] = bits[s];     // B
+                rawScanlines[d + 3] = bits[s + 3]; // A
+            }
+        } else {
+            for (let x = 0; x < width; x++) {
+                const s = srcRowOff + x * bytesPerPixel;
+                const d = dstRowOff + 1 + x * 3;
+                rawScanlines[d] = bits[s + 2];     // R
+                rawScanlines[d + 1] = bits[s + 1]; // G
+                rawScanlines[d + 2] = bits[s];     // B
+            }
+        }
+    }
+
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(width, 0);
+    ihdr.writeUInt32BE(height, 4);
+    ihdr[8] = 8; // bit depth
+    ihdr[9] = colorType;
+    ihdr[10] = 0; // compression
+    ihdr[11] = 0; // filter
+    ihdr[12] = 0; // interlace
+
+    const idatData = zlib.deflateSync(rawScanlines, { level: 6 });
+    const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    return Buffer.concat([
+        pngSig,
+        makePngChunk('IHDR', ihdr),
+        makePngChunk('IDAT', idatData),
+        makePngChunk('IEND', Buffer.alloc(0))
+    ]);
+}
 
 /**
  * Checks if a command exists in the system path (Linux/macOS)
@@ -59,6 +185,28 @@ export function extractEmbeddedRasterFromMetafile(buffer) {
                 if (cbBmi >= 40 && cbBits > 0 && offBmi + cbBmi <= recSize && offBits + cbBits <= recSize) {
                     const bmi = buffer.subarray(offset + offBmi, offset + offBmi + cbBmi);
                     const bits = buffer.subarray(offset + offBits, offset + offBits + cbBits);
+                    const pngBuf = encodeUncompressedDibToPng(bmi, bits);
+                    if (pngBuf) {
+                        return { ext: '.png', data: pngBuf };
+                    }
+                    const fileHeader = Buffer.alloc(14);
+                    fileHeader.write('BM', 0, 'ascii');
+                    fileHeader.writeUInt32LE(14 + cbBmi + cbBits, 2);
+                    fileHeader.writeUInt32LE(14 + cbBmi, 10);
+                    return { ext: '.bmp', data: Buffer.concat([fileHeader, bmi, bits]) };
+                }
+            } else if (recType === 76 && recSize >= 100) { // EMR_BITBLT
+                const offBmi = buffer.readUInt32LE(offset + 84);
+                const cbBmi = buffer.readUInt32LE(offset + 88);
+                const offBits = buffer.readUInt32LE(offset + 92);
+                const cbBits = buffer.readUInt32LE(offset + 96);
+                if (cbBmi >= 40 && cbBits > 0 && offBmi + cbBmi <= recSize && offBits + cbBits <= recSize) {
+                    const bmi = buffer.subarray(offset + offBmi, offset + offBmi + cbBmi);
+                    const bits = buffer.subarray(offset + offBits, offset + offBits + cbBits);
+                    const pngBuf = encodeUncompressedDibToPng(bmi, bits);
+                    if (pngBuf) {
+                        return { ext: '.png', data: pngBuf };
+                    }
                     const fileHeader = Buffer.alloc(14);
                     fileHeader.write('BM', 0, 'ascii');
                     fileHeader.writeUInt32LE(14 + cbBmi + cbBits, 2);

@@ -26,7 +26,9 @@ const MAX_DEPTH = 8;
 
 /** Sanitize a session ID for safe Supabase storage prefixes (returns '' if invalid). */
 export function normalizeSessionId(raw) {
-    const clean = String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+    // Handle comma-joined duplicate headers (e.g. "sess_abc, sess_abc") by taking the first valid token
+    const first = Array.isArray(raw) ? raw[0] : String(raw || '').split(',')[0];
+    const clean = String(first || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
     if (!clean || clean === 'default' || clean === 'undefined' || clean === 'null' || clean.length < 4) return '';
     return clean;
 }

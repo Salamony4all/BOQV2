@@ -169,19 +169,28 @@ export function installAuthFetch() {
     const XHR = window.XMLHttpRequest;
     if (XHR?.prototype) {
         const open = XHR.prototype.open;
+        const setRequestHeader = XHR.prototype.setRequestHeader;
         const send = XHR.prototype.send;
         XHR.prototype.open = function (method, url, ...rest) {
             this.__boqflowOwnApi = isOwnApi(url);
+            this.__boqflowHeaders = new Set();
             return open.call(this, method, url, ...rest);
+        };
+        XHR.prototype.setRequestHeader = function (name, value) {
+            if (this.__boqflowHeaders && typeof name === 'string') {
+                this.__boqflowHeaders.add(name.toLowerCase());
+            }
+            return setRequestHeader.call(this, name, value);
         };
         XHR.prototype.send = function (body) {
             if (this.__boqflowOwnApi) {
-                if (token) {
-                    try { this.setRequestHeader('Authorization', `Bearer ${token}`); } catch { /* already sent */ }
+                const seen = this.__boqflowHeaders || new Set();
+                if (token && !seen.has('authorization')) {
+                    try { setRequestHeader.call(this, 'Authorization', `Bearer ${token}`); } catch { /* already sent */ }
                 }
                 try {
                     const sid = typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('boq_session_id') || '') : '';
-                    if (sid) this.setRequestHeader('x-session-id', sid);
+                    if (sid && !seen.has('x-session-id')) setRequestHeader.call(this, 'x-session-id', sid);
                 } catch { /* ignore */ }
                 this.addEventListener('load', () => {
                     announce(this.status, () => (this.responseType === '' || this.responseType === 'text' ? JSON.parse(this.responseText) : this.response));

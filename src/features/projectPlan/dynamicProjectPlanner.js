@@ -17,11 +17,13 @@ function offerColumns(table) {
   const description = described >= 0 ? described : find(/item|product/i, /\bno\b|no\.|number|code|ref|#/i);
   let sn = find(/^(s\.?n\.?|sr\.?\s*no\.?|sl\.?\s*no\.?|ref\.?|code|no\.?|#)$/i);
   if (sn < 0) sn = header.findIndex((h, i) => /^item$/i.test(h) && i !== description);
+  const nonBrandImg = find(/image|img|photo|picture|pic|visual/i, /brand|logo/i);
+  const image = nonBrandImg >= 0 ? nonBrandImg : find(/image|img|photo|picture|pic|visual/i, /logo/i);
   return {
     sn,
-    image: find(/image|photo|picture/i, /brand|logo/i),
+    image,
     description,
-    brand: find(/brand|manufacturer|make/i),
+    brand: find(/brand|manufacturer|make/i, /image|img|photo|picture|logo/i),
     model: find(/model|sku|series/i),
     qty: find(/qty|quantity/i),
     unit: find(/^(unit|uom|u\.?o\.?m\.?)$/i),

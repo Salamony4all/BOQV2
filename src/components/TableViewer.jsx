@@ -88,7 +88,42 @@ import { useProject } from '../context/ProjectContext';
 import { fixArabic, hasArabic, loadArabicFont } from '../utils/arabicPdfUtils';
 
 import { getApiBase } from '../utils/apiBase';
-import { getFullUrl, loadExportImageData, extractImageUrl } from '../utils/urlUtils';
+import { getFullUrl, loadExportImageData, extractImageUrl, getBrandLogo as getVerifiedBrandLogo } from '../utils/urlUtils';
+
+const IMAGE_COL_HEADER_RE = /\b(image|img|photo|photograph|picture|pic|illustration|drawing|sketch|visual|thumbnail|figure|render|swatch|preview|graphic|snapshot)s?\b|\b(image|photo|pic)\s*ref\b|صورة|صور/i;
+const BRAND_LOGO_COL_RE = /\bbrand\s*logo\b/i;
+
+function isBrandLogoColumnHeader(h) {
+    return BRAND_LOGO_COL_RE.test(String(h || '').trim());
+}
+
+function isImageColumnHeader(h) {
+    const clean = String(h || '').trim();
+    if (!clean || isBrandLogoColumnHeader(clean)) return false;
+    return IMAGE_COL_HEADER_RE.test(clean);
+}
+
+function extractCellRawImages(cell) {
+    if (!cell || typeof cell !== 'object') return [];
+    const list = Array.isArray(cell.images) && cell.images.length > 0
+        ? cell.images
+        : (cell.image ? [cell.image] : []);
+    return list.filter(img => Boolean(extractImageUrl(img)));
+}
+
+function findImageColumnIndex(header = [], rows = []) {
+    const hList = Array.isArray(header) ? header : [];
+    const byHeader = hList.findIndex(h => isImageColumnHeader(h));
+    if (byHeader !== -1) return byHeader;
+    if (Array.isArray(rows) && rows.length > 0) {
+        for (let i = 0; i < hList.length; i++) {
+            if (rows.some(r => extractCellRawImages(r?.cells?.[i]).length > 0)) {
+                return i;
+            }
+        }
+    }
+    return -1;
+}
 import { exportRfqByBrandFromTables } from '../utils/rfqExportUtils';
 import {
     recategorizeTables,
@@ -257,7 +292,7 @@ function TableViewer({
                                 const matchedMetaRow = meta.rows.find(mr => mr.pageNum === row.pageNum && mr.rowIdx === rIdx);
                                 if (matchedMetaRow) {
                                     const newCells = [...row.cells];
-                                    const imgIdx = table.header.findIndex(h => /\b(image|photo|picture|img|pic|illustration|drawing|sketch)\b/i.test(h) || /\b(image\s*ref|photo\s*ref|pic\s*ref)\b/i.test(h));
+                                    const imgIdx = findImageColumnIndex(table.header, table.rows);
                                     if (imgIdx !== -1 && newCells[imgIdx]) {
                                         newCells[imgIdx] = {
                                             ...newCells[imgIdx],
@@ -313,7 +348,7 @@ function TableViewer({
             const { rateIdx, amountIdx, qtyIdx } = getMoneyColumns(header);
             const unitIdx = header.findIndex(h => /unit|uom/i.test(h));
             const descIdx = header.findIndex(h => /description|desc|disc|item|product/i.test(h));
-            const imgIdx = header.findIndex(h => /\b(image|photo|picture|img|pic|illustration|drawing|sketch)\b/i.test(h) || /\b(image\s*ref|photo\s*ref|pic\s*ref)\b/i.test(h));
+            const imgIdx = findImageColumnIndex(header, table.rows);
 
             // Calculate totals
             let totalRate = 0;
@@ -549,9 +584,9 @@ function TableViewer({
         const modelIdx = header.findIndex(h => /model|code|item_code|product/i.test(h));
         const qtyIdx = header.findIndex(h => /qty|quantity|qt/i.test(h));
         const unitIdx = header.findIndex(h => /unit|uom/i.test(h));
-        const brandIdx = header.findIndex(h => /brand|maker|manufacturer/i.test(h));
+        const brandIdx = header.findIndex(h => /brand|maker|manufacturer/i.test(h) && !isImageColumnHeader(h) && !isBrandLogoColumnHeader(h));
         const snIdx = header.findIndex(h => /sn|s\.n|item\s*no|pos|#/i.test(h));
-        const imgIdx = header.findIndex(h => /\b(image|photo|picture|img|pic|illustration|drawing|sketch)\b/i.test(h) || /\b(image\s*ref|photo\s*ref|pic\s*ref)\b/i.test(h));
+        const imgIdx = findImageColumnIndex(header, tables[tableIndex]?.rows);
 
         const cellImages = (imgIdx !== -1 && row.cells[imgIdx])
             ? (row.cells[imgIdx].images || (row.cells[imgIdx].image ? [row.cells[imgIdx].image] : []))
@@ -568,7 +603,7 @@ function TableViewer({
         const excludedRegex = /^(s\.?n\.?|item\s*no|pos|#|qty|quantity|qt|unit\s*rate|unit\s*price|rate|price|amount|total|image|photo|picture|img|pic)$/i;
 
         header.forEach((h, cIdx) => {
-            if (excludedRegex.test(h.trim())) return;
+            if (excludedRegex.test(h.trim()) || isImageColumnHeader(h) || isBrandLogoColumnHeader(h)) return;
             const cellVal = (row.cells[cIdx]?.value || '').trim();
             if (cellVal && cellVal !== '-' && cellVal !== 'NO REF' && cellVal !== 'BOQ_ONLY' && !descParts.includes(cellVal)) {
                 descParts.push(cellVal);
@@ -621,11 +656,11 @@ function TableViewer({
             const newCells = [...targetRow.cells];
 
             const modelIdx = header.findIndex(h => /model|code|item_code|product/i.test(h));
-            const brandIdx = header.findIndex(h => /brand|maker|manufacturer/i.test(h));
+            const brandIdx = header.findIndex(h => /brand|maker|manufacturer/i.test(h) && !isImageColumnHeader(h) && !isBrandLogoColumnHeader(h));
             const rateIdx = header.findIndex(h => /unit\s*rate|unit\s*price|rate|price/i.test(h));
             const amountIdx = header.findIndex(h => /amount|total(?!.*(qty|quantity))/i.test(h));
             const qtyIdx = header.findIndex(h => /qty|quantity|qt/i.test(h));
-            const imgIdx = header.findIndex(h => /\b(image|photo|picture|img|pic|illustration|drawing|sketch)\b/i.test(h) || /\b(image\s*ref|photo\s*ref|pic\s*ref)\b/i.test(h));
+            const imgIdx = findImageColumnIndex(header, targetTable.rows);
 
             if (modelIdx !== -1 && newCells[modelIdx]) {
                 newCells[modelIdx] = { ...newCells[modelIdx], value: product.model || newCells[modelIdx].value };
@@ -670,9 +705,9 @@ function TableViewer({
         const modelIdx = header.findIndex(h => /model|code|item_code|product/i.test(h));
         const qtyIdx = header.findIndex(h => /qty|quantity|qt/i.test(h));
         const unitIdx = header.findIndex(h => /unit|uom/i.test(h));
-        const brandIdx = header.findIndex(h => /brand|maker|manufacturer/i.test(h));
+        const brandIdx = header.findIndex(h => /brand|maker|manufacturer/i.test(h) && !isImageColumnHeader(h) && !isBrandLogoColumnHeader(h));
         const snIdx = header.findIndex(h => /sn|s\.n|item\s*no|pos|#/i.test(h));
-        const imgIdx = header.findIndex(h => /image|photo|picture|img|pic|ref/i.test(h));
+        const imgIdx = findImageColumnIndex(header, tables[tableIndex]?.rows);
 
         const cellImages = (imgIdx !== -1 && row.cells[imgIdx])
             ? (row.cells[imgIdx].images || (row.cells[imgIdx].image ? [row.cells[imgIdx].image] : []))
@@ -748,11 +783,11 @@ function TableViewer({
                     const newCells = [...targetRow.cells];
 
                     const mIdx = tHeader.findIndex(h => /model|code|item_code|product/i.test(h));
-                    const bIdx = tHeader.findIndex(h => /brand|maker|manufacturer/i.test(h));
+                    const bIdx = tHeader.findIndex(h => /brand|maker|manufacturer/i.test(h) && !isImageColumnHeader(h) && !isBrandLogoColumnHeader(h));
                     const rIdx = tHeader.findIndex(h => /unit\s*rate|unit\s*price|rate|price/i.test(h));
                     const aIdx = tHeader.findIndex(h => /amount|total(?!.*(qty|quantity))/i.test(h));
                     const qIdx = tHeader.findIndex(h => /qty|quantity|qt/i.test(h));
-                    const iIdx = tHeader.findIndex(h => /image|photo|picture|img|pic|ref/i.test(h));
+                    const iIdx = findImageColumnIndex(tHeader, targetTable.rows);
 
                     if (mIdx !== -1 && newCells[mIdx]) {
                         newCells[mIdx] = { ...newCells[mIdx], value: matchedProduct.model || newCells[mIdx].value };
@@ -1172,25 +1207,14 @@ function TableViewer({
 
             // Find column indices
             const header = table.header || [];
-            let imgColIdx = header.findIndex(h => /\b(image|photo|picture|img|pic|illustration|drawing|sketch)\b/i.test(h) || /\b(image\s*ref|photo\s*ref|pic\s*ref)\b/i.test(h));
-
-            // Robust check: if no "Image" header, find column that actually has images
-            if (imgColIdx === -1) {
-                for (let i = 0; i < header.length; i++) {
-                    const hasImages = table.rows.some(r => r.cells?.[i]?.images?.length > 0 || r.cells?.[i]?.image);
-                    if (hasImages) {
-                        imgColIdx = i;
-                        break;
-                    }
-                }
-            }
+            const imgColIdx = findImageColumnIndex(header, table.rows);
 
             const descColIdx = header.findIndex(h => /description|desc|disc|item|product/i.test(h));
             const snColIdx = header.findIndex(h => /s\.?n|no|#|sr|item|sl/i.test(h));
             const qtyColIdx = header.findIndex(h => /qty|quantity|qt/i.test(h));
             const rateColIdx = header.findIndex(h => /rate|price|unit.*price|unit.*rate/i.test(h));
             const amountColIdx = header.findIndex(h => /amount|total(?!.*(qty|quantity))/i.test(h));
-            const brandColIdx = header.findIndex(h => /brand|maker|country|origin/i.test(h));
+            const brandColIdx = header.findIndex(h => /brand|maker|country|origin/i.test(h) && !isImageColumnHeader(h) && !isBrandLogoColumnHeader(h));
             const uomColIdx = header.findIndex(h => /uom|unit/i.test(h));
 
             // Detect currency from amount or rate header (e.g. "Amount OMR" -> "OMR", "Total (USD)" -> "USD")
@@ -1726,18 +1750,7 @@ function TableViewer({
             const hasCosting = !appliedOffer;
 
             const header = table.header || [];
-            let imgColIdx = header.findIndex(h => /\b(image|photo|picture|img|pic|illustration|drawing|sketch)\b/i.test(h) || /\b(image\s*ref|photo\s*ref|pic\s*ref)\b/i.test(h));
-
-            // Robust check: if no "Image" header, find column that actually has images
-            if (imgColIdx === -1) {
-                for (let i = 0; i < header.length; i++) {
-                    const hasImages = table.rows.some(r => r.cells?.[i]?.images?.length > 0 || r.cells?.[i]?.image);
-                    if (hasImages) {
-                        imgColIdx = i;
-                        break;
-                    }
-                }
-            }
+            const imgColIdx = findImageColumnIndex(header, table.rows);
 
             const cleanHeader = header.map(h => String(h || '').replace(/\s+/g, ' ').trim());
             const descColIdx = cleanHeader.findIndex(h => /description|desc|disc|item|product/i.test(h));
@@ -4569,30 +4582,14 @@ function TableViewer({
         });
     };
 
-    // Helper to get brand logo URL (Clearbit API fallback)
+    // Helper to get verified brand logo URL (static registry / brand DB / SVG monogram — never dead Clearbit API)
     const getBrandLogo = (brandName) => {
         if (!brandName) return null;
         const cleanName = String(brandName).trim();
         if (!cleanName || cleanName === '-' || cleanName.toLowerCase() === 'n/a') return null;
 
-        // 1. Try to find website in allBrands first
         const brandObj = (allBrands || []).find(b => b.name?.toLowerCase() === cleanName.toLowerCase());
-
-        // 2. Clearbit API with target domain if website exists
-        if (brandObj && brandObj.website) {
-            try {
-                const domain = brandObj.website.replace(/^https?:\/\//, '').split('/')[0];
-                if (domain && domain.includes('.')) {
-                    return `https://logo.clearbit.com/${domain}?size=200`;
-                }
-            } catch (e) {
-                // Ignore parsing errors
-            }
-        }
-
-        // 3. Fallback: Guess domain (works for 90% of global brands like Herman Miller => hermanmiller.com)
-        const guessDomain = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '') + '.com';
-        return `https://logo.clearbit.com/${guessDomain}?size=200`;
+        return getVerifiedBrandLogo(brandObj || cleanName) || null;
     };
 
     // Helper to render a table list
@@ -4690,38 +4687,17 @@ function TableViewer({
                                                 const cellValue = cell && cell.value !== undefined ? cell.value : '';
                                                 const isSnCol = cellIndex === 0 || /^(s\.?n\.?|sl\.?no\.?|sr\.?no\.?|item\s*#?|item\s*no\.?|#|no\.?)$/i.test(String(table.header?.[cellIndex] || '').trim());
 
+                                                const headerName = table.header?.[cellIndex] || '';
+                                                const rawImages = extractCellRawImages(cell);
+                                                const hasCellImages = rawImages.length > 0;
+                                                const isBrandLogoCol = isBrandLogoColumnHeader(headerName);
+                                                const isImageCol = !isBrandLogoCol && (isImageColumnHeader(headerName) || hasCellImages);
+
                                                 return (
-                                                    <CellTag key={cellIndex} className={`${styles.cell} ${cell?.images?.length || /brand\s*(img|logo|image)/i.test(table.header?.[cellIndex]) ? styles.imageCell : ''}`}>
+                                                    <CellTag key={cellIndex} className={`${styles.cell} ${hasCellImages || isImageCol || isBrandLogoCol ? styles.imageCell : ''}`}>
                                                         {(() => {
-                                                            const headerName = table.header?.[cellIndex] || '';
-                                                            const isBrandImgCol = /brand\s*(img|logo|image)/i.test(headerName);
-
-                                                            if (isBrandImgCol) {
-                                                                // Find the BRAND column name to fetch the correct logo
-                                                                const brandIdx = table.header.findIndex(h => /brand/i.test(h) && !/img|logo|image/i.test(h));
-                                                                const brandName = brandIdx !== -1 ? row.cells[brandIdx]?.value : null;
-                                                                const logo = getBrandLogo(brandName);
-
-                                                                if (logo) {
-                                                                    return (
-                                                                        <div className={styles.brandLogoWrapper}>
-                                                                            <img
-                                                                                src={logo}
-                                                                                alt={brandName}
-                                                                                className={styles.brandLogo}
-                                                                                onClick={() => setSelectedImage(logo)}
-                                                                                onError={(e) => { e.target.style.display = 'none'; }}
-                                                                                style={{ cursor: 'pointer' }}
-                                                                            />
-                                                                        </div>
-                                                                    );
-                                                                }
-                                                            }
-
-                                                            // Standard extraction image fallback or image column (strictly verified)
-                                                            const isImageCol = /\b(image|photo|picture|img|pic|illustration|drawing|sketch)\b/i.test(headerName) || /\b(image\s*ref|photo\s*ref|pic\s*ref)\b/i.test(headerName);
-                                                            if (cell && isImageCol) {
-                                                                const rawImages = cell.images && cell.images.length > 0 ? cell.images : (cell.image ? [cell.image] : []);
+                                                            // Always prioritize actual extracted/matched product images (including "Brand Image" / "Brand Img" columns)
+                                                            if (cell && (hasCellImages || isImageCol)) {
                                                                 const cellId = `tbl_${tableIndex}_row_${rowIndex}_col_${cellIndex}`;
                                                                 const descIdx = table.header?.findIndex(h => /description|desc|item/i.test(h));
                                                                 const rowTitle = descIdx !== -1 ? row.cells[descIdx]?.value : `Row #${rowIndex + 1}`;
@@ -4754,6 +4730,29 @@ function TableViewer({
                                                                     </div>
                                                                 );
                                                             }
+
+                                                            // Dedicated "Brand Logo" column fallback (only when cell has no product images)
+                                                            if (isBrandLogoCol) {
+                                                                const brandIdx = table.header.findIndex(h => /brand/i.test(h) && !/img|logo|image/i.test(h));
+                                                                const brandName = brandIdx !== -1 ? row.cells[brandIdx]?.value : null;
+                                                                const logo = getBrandLogo(brandName);
+
+                                                                if (logo) {
+                                                                    return (
+                                                                        <div className={styles.brandLogoWrapper}>
+                                                                            <img
+                                                                                src={logo}
+                                                                                alt={brandName}
+                                                                                className={styles.brandLogo}
+                                                                                onClick={() => setSelectedImage(logo)}
+                                                                                onError={(e) => { e.target.style.display = 'none'; }}
+                                                                                style={{ cursor: 'pointer' }}
+                                                                            />
+                                                                        </div>
+                                                                    );
+                                                                }
+                                                            }
+
                                                             return null;
                                                         })()}
                                                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

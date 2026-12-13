@@ -148,6 +148,7 @@ await check('wipeSingleSessionStorage removes 100% of one session immediately wi
     assert.deepEqual(left('plan-uploads'), ['sessions/sess_beta/plan.pdf']);
     assert.deepEqual(left('product-images'), ['raha/ahlam.jpg']);
     assert.equal(resolveSafeSessionPrefix({ headers: { 'x-session-id': 'sess_alpha' } }), 'sessions/sess_alpha');
+    assert.equal(resolveSafeSessionPrefix({ headers: { 'x-session-id': 'sess_alpha, sess_alpha' } }), 'sessions/sess_alpha');
 });
 
 console.log(`✅ ${passed}/5 session storage checks passed`);
