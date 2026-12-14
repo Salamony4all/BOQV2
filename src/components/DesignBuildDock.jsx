@@ -395,6 +395,10 @@ function DockSession({ s }) {
                 logo: company.logoOriginal || company.logoWhite || null,
                 logoWhite: company.logoWhite || null,
                 logoIsLight: !!company.logo?.isLight,
+                logoWidth: company.logo?.width || undefined,
+                logoHeight: company.logo?.height || undefined,
+                accentColor: company.accentColor || undefined,
+                secondaryColor: company.secondaryColor || undefined,
             },
             project,
         };
@@ -406,6 +410,12 @@ function DockSession({ s }) {
         win.postMessage({ ...BRIDGE, type, ...payload }, DESIGN_BUILD_ORIGIN);
         return true;
     }, []);
+
+    const sendProjectSettingsSync = useCallback(() => {
+        if (!readyRef.current || !brandingRef.current) return;
+        const { brand, project: proj } = brandingRef.current;
+        post('project-settings-sync', { brand, project: proj });
+    }, [post]);
 
     const sendPlanIfNeeded = useCallback(() => {
         const plan = designBuild.getState().plan;
@@ -543,6 +553,7 @@ function DockSession({ s }) {
                     readyRef.current = true;
                     setTimedOut(false);
                     sendAuthAiSync();
+                    sendProjectSettingsSync();
                     sendPlanIfNeeded();
                     break;
                 case 'progress':
@@ -615,7 +626,12 @@ function DockSession({ s }) {
         };
         window.addEventListener('message', onMessage);
         return () => window.removeEventListener('message', onMessage);
-    }, [sendPlanIfNeeded, sendProductsIfNeeded]);
+    }, [sendPlanIfNeeded, sendProductsIfNeeded, sendProjectSettingsSync]);
+
+    // Forward live project details, company logo, and client logo updates to Design & Build.
+    useEffect(() => {
+        sendProjectSettingsSync();
+    }, [project, company.companyName, company.website, company.logoOriginal, company.logoWhite, company.accentColor, company.secondaryColor, sendProjectSettingsSync]);
 
     // Products arrive (an offer was applied) or the model became ready: furnish.
     useEffect(() => {

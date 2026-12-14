@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useProject } from '../context/ProjectContext';
+import { useCompanyProfile } from '../context/CompanyContext';
 import styles from '../styles/ProjectSettingsPanel.module.css';
 
 const SECTIONS = [
@@ -74,6 +75,7 @@ export default function ProjectSettingsPanel({ isOpen: propIsOpen, onClose: prop
         setSettingsTab,
         closeProjectSettings,
     } = useProject();
+    const company = useCompanyProfile();
 
     const isOpen = typeof propIsOpen === 'boolean' ? propIsOpen : isSettingsOpen;
     const onClose = propOnClose || closeProjectSettings;
@@ -168,6 +170,37 @@ export default function ProjectSettingsPanel({ isOpen: propIsOpen, onClose: prop
         const reader = new FileReader();
         reader.onload = (e) => handleChange(key, e.target.result);
         reader.readAsDataURL(file);
+    };
+
+    const handleExportJson = () => {
+        const payload = {
+            schema: 'boqflow-designbuild-project-settings-v1',
+            exportedAt: new Date().toISOString(),
+            brand: {
+                company: company?.companyName || '',
+                website: company?.website || '',
+                logo: company?.logoOriginal || company?.logoWhite || null,
+                logoWhite: company?.logoWhite || null,
+                logoIsLight: !!company?.logo?.isLight,
+                logoWidth: company?.logo?.width || undefined,
+                logoHeight: company?.logo?.height || undefined,
+                accentColor: company?.accentColor || undefined,
+                secondaryColor: company?.secondaryColor || undefined,
+            },
+            project: local,
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const slug = String(local.projectName || company?.companyName || 'boqflow_project')
+            .replace(/[^A-Za-z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '') || 'boqflow_project';
+        a.href = url;
+        a.download = `${slug}_Project_Settings.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1200);
     };
 
     const handleReset = () => {
@@ -469,14 +502,24 @@ export default function ProjectSettingsPanel({ isOpen: propIsOpen, onClose: prop
 
                 {/* Footer Actions */}
                 <div className={styles.drawerFooter}>
-                    <button
-                        type="button"
-                        className={`${styles.resetBtn} ${confirmReset ? styles.resetBtnConfirm : ''}`}
-                        onClick={handleReset}
-                        title={confirmReset ? 'Click again to clear all project fields' : 'Reset all project fields'}
-                    >
-                        {confirmReset ? 'Confirm Clear?' : '↺ Reset'}
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <button
+                            type="button"
+                            className={`${styles.resetBtn} ${confirmReset ? styles.resetBtnConfirm : ''}`}
+                            onClick={handleReset}
+                            title={confirmReset ? 'Click again to clear all project fields' : 'Reset all project fields'}
+                        >
+                            {confirmReset ? 'Confirm Clear?' : '↺ Reset'}
+                        </button>
+                        <button
+                            type="button"
+                            className={styles.resetBtn}
+                            onClick={handleExportJson}
+                            title="Export project details + Company & Client logos (.json) to import into Design & Build"
+                        >
+                            ⤓ Export for Design &amp; Build
+                        </button>
+                    </div>
 
                     <div className={styles.footerRight}>
                         {isDirty && !saved && (
